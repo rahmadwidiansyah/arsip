@@ -1,0 +1,55 @@
+name: ocr-arsip
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: ocr-arsip:latest
+    container_name: ocr-arsip_web
+    restart: unless-stopped
+    command: ["web"]
+    env_file:
+      - .env
+    environment:
+      APP_HOST: 0.0.0.0
+      APP_PORT: ${APP_PORT:-8000}
+      IN_DOCKER: "1"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./config:/app/config
+      - ./skills:/app/skills
+      - ./output:/app/output
+      - ./cache:/app/cache
+      - ./data:/app/data
+      - ./.env:/app/.env
+    ports:
+      - "${APP_PORT:-8000}:${APP_PORT:-8000}"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:${APP_PORT:-8000}/api/init"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  worker:
+    image: ocr-arsip:latest
+    container_name: ocr-arsip_worker
+    restart: unless-stopped
+    command: ["worker"]
+    env_file:
+      - .env
+    environment:
+      IN_DOCKER: "1"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./config:/app/config
+      - ./skills:/app/skills
+      - ./output:/app/output
+      - ./cache:/app/cache
+      - ./data:/app/data
+      - ./.env:/app/.env
+    depends_on:
+      - web

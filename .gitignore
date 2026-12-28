@@ -1,0 +1,37 @@
+# Python & virtual environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.key
+
+# Runtime data, cache, and generated outputs
+cache/*
+!cache/.gitkeep
+output/*
+!output/.gitkeep
+data/
+config/master_reference.xlsx
+
+# Test reports & logs
+playwright-report/
+test-results/
+*.log
+
+# Editor & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

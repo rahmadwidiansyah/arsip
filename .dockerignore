@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+cache/
+output/*.xlsx
+anti-slop/
+playwright-report/
+node_modules/
+.env
+*.md
+!skills/*.md

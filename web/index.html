@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OCR Arsip</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="app" id="appRoot">
+  <aside class="sidebar" aria-label="Navigasi utama">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6 3h9l4 4v14H6z" stroke="currentColor" stroke-width="1.6"/><path d="M14 3v5h5M9 13h7M9 17h7" stroke="currentColor" stroke-width="1.6"/></svg>
+      </span>
+      <span class="brand-text">
+        <strong>OCR Arsip</strong>
+        <small>Arsip TVRI</small>
+      </span>
+    </div>
+
+    <nav class="nav">
+      <button type="button" class="nav-item nav-active" data-view="dashboardView" onclick="switchView('dashboardView')" title="Dashboard">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z" stroke="currentColor" stroke-width="1.6"/></svg>
+        <span class="nav-long">Dashboard</span><span class="nav-short">Beranda</span>
+      </button>
+      <button type="button" class="nav-item" data-view="tasksView" onclick="switchView('tasksView')" title="Tugas">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Tugas</span>
+      </button>
+      <button type="button" class="nav-item hidden" id="reviewNavBtn" data-view="reviewView" onclick="switchView('reviewView')" title="Review">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 4h11l4 4v12H5z" stroke="currentColor" stroke-width="1.8"/><path d="M9 13l2 2 4-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="reviewNavLabel">Review</span>
+      </button>
+      <button type="button" class="nav-item" data-view="savedView" onclick="switchView('savedView')" title="Baris Tersimpan">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M10 10v9" stroke="currentColor" stroke-width="1.6"/></svg>
+        <span class="nav-long">Baris Tersimpan</span><span class="nav-short">Tersimpan</span>
+      </button>
+      <button type="button" class="nav-item" data-view="aiView" onclick="switchView('aiView')" title="Pengaturan">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="8" cy="17" r="2" fill="currentColor"/></svg>
+        <span class="nav-long">Pengaturan</span><span class="nav-short">Setting</span>
+      </button>
+    </nav>
+
+    <div class="nav-foot">
+      <button type="button" class="icon-btn" id="themeBtn" onclick="cycleTheme()" title="Ganti tema" aria-label="Ganti tema">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6 6l1.5 1.5M16.5 16.5L18 18M18 6l-1.5 1.5M7.5 16.5L6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+      <button type="button" class="icon-btn" id="collapseBtn" onclick="toggleSidebar()" title="Ciutkan sidebar" aria-label="Ciutkan sidebar" aria-expanded="true">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 6l-6 6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <main class="page">
+      <div id="globalAlert" class="banner hidden" role="status" aria-live="polite"></div>
+
+      <section id="dashboardView" class="view">
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">RINGKASAN</p>
+            <h1 class="page-title">Dashboard</h1>
+            <p class="page-desc">Kondisi tugas ekstraksi dan hasil tersimpan saat ini.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-filled btn-sm" onclick="openNewJobModal()">Buat Tugas Baru</button>
+          </div>
+        </div>
+        <div class="stat-row" id="dashboardStats">
+          <div class="stat"><span class="stat-label">Total tugas</span><strong id="dashTotal">0</strong></div>
+          <div class="stat"><span class="stat-label">Perlu review</span><strong id="dashReview">0</strong></div>
+          <div class="stat"><span class="stat-label">Gagal</span><strong id="dashFailed">0</strong></div>
+          <div class="stat"><span class="stat-label">Baris tersimpan</span><strong id="dashSaved">0</strong></div>
+        </div>
+        <div class="card">
+          <div class="card-head row">
+            <h2>Aktivitas terbaru</h2>
+            <button type="button" class="btn btn-tonal btn-sm" onclick="switchView('tasksView')">Lihat semua tugas</button>
+          </div>
+          <div id="recentJobs" class="jobs-list"><p class="muted">Memuat aktivitas terbaru...</p></div>
+        </div>
+      </section>
+
+      <section id="tasksView" class="view hidden">
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">PROYEK</p>
+            <h1 class="page-title">Tugas</h1>
+            <p class="page-desc" id="tasksDesc">Memuat daftar tugas...</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-tonal btn-sm" onclick="loadJobs()">Muat ulang</button>
+            <button type="button" class="btn btn-filled btn-sm" onclick="openNewJobModal()">Buat Tugas Baru</button>
+          </div>
+        </div>
+
+        <div id="masterWarning" class="banner banner-warn hidden" role="alert" aria-live="polite"></div>
+
+        <div class="card status-strip">
+          <div>
+            <strong id="statusTitle">Memuat status file...</strong>
+            <p id="statusMeta">Menyiapkan master referensi...</p>
+          </div>
+          <span class="status-pill" id="providerBadge">GEMINI</span>
+        </div>
+
+        <div class="card toolbar">
+          <div class="search">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.7"/><path d="M16 16l4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <input id="jobSearchInput" type="search" placeholder="Cari nama PDF" aria-label="Cari nama tugas" oninput="renderJobsList()">
+          </div>
+          <select id="jobStatusFilter" aria-label="Filter status" onchange="renderJobsList()">
+            <option value="all">Semua status</option>
+            <option value="queued">Queued</option>
+            <option value="running">Running</option>
+            <option value="review">Review</option>
+            <option value="completed">Completed</option>
+            <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <button type="button" class="btn btn-tonal btn-sm" onclick="toggleCleanupForm()" aria-expanded="false">Bersihkan</button>
+        </div>
+
+        <div id="cleanupForm" class="card cleanup-form hidden">
+          <label class="check"><input id="cleanupCompleted" type="checkbox" checked><span>Hapus tugas selesai</span></label>
+          <label class="check"><input id="cleanupOthers" type="checkbox"><span>Hapus juga tugas gagal dan dibatalkan</span></label>
+          <label class="check"><input id="cleanupCache" type="checkbox" checked><span>Hapus PDF cache yang tidak dipakai</span></label>
+          <div id="cleanupAlert" class="banner hidden" role="status" aria-live="polite"></div>
+          <button type="button" class="btn btn-danger btn-sm" onclick="cleanupJobs()">Hapus sekarang</button>
+        </div>
+
+        <div class="card">
+          <div class="card-head row">
+            <h2>Daftar Tugas</h2>
+            <span class="card-note" id="jobCountBadge">0</span>
+          </div>
+          <div id="jobsList" class="jobs-list" role="list" aria-live="polite"><p class="muted">Memuat daftar tugas...</p></div>
+        </div>
+
+      </section>
+
+      <section id="detailView" class="view hidden">
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">TUGAS</p>
+            <h1 class="page-title">Detail Tugas</h1>
+            <p class="page-desc">Proses ekstraksi satu berkas PDF dari awal sampai selesai.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-tonal btn-sm" onclick="switchView('tasksView')">Kembali ke Daftar</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head row">
+            <div>
+              <h2 id="jobDetailTitle">Nama tugas</h2>
+              <span id="jobStatusChip" class="status-chip">queued</span>
+            </div>
+            <div class="hstack gap-8">
+              <button type="button" class="btn btn-tonal btn-sm hidden" id="jobCancelBtn" onclick="cancelCurrentJob()">Batalkan</button>
+              <button type="button" class="btn btn-tonal btn-sm hidden" id="jobRetryBtn" onclick="retryCurrentJob()">Ulangi</button>
+              <button type="button" class="btn btn-filled btn-sm hidden" id="jobReviewBtn" onclick="openJobReview()">Buka Review</button>
+              <button type="button" class="btn btn-tonal btn-sm hidden" id="jobPreviewBtn" onclick="previewCompletedJob()">Preview</button>
+              <button type="button" class="btn btn-danger-ghost btn-sm" onclick="deleteCurrentJob()">Hapus</button>
+            </div>
+          </div>
+          <div class="job-progress-block">
+            <div class="progress" role="progressbar" aria-label="Progres tugas" aria-valuemin="0" aria-valuemax="100" id="jobProgressBar"><div id="jobProgressFill"></div></div>
+            <span class="mono-sm"><strong id="jobProgressLabel">0%</strong> <span id="jobStageLabel">Menunggu antrean</span></span>
+          </div>
+          <div id="jobErrorBox" class="banner banner-error hidden" role="alert" aria-live="polite"></div>
+          <label class="field" style="max-width:320px;margin-top:10px">
+            <span>Label tugas</span>
+            <input id="jobLabelInput" type="text" placeholder="Nama tampilan" onchange="saveCurrentJobLabel()">
+          </label>
+          <details class="detail-section" open>
+            <summary>Alur Kerja</summary>
+            <div id="workflowGraph" class="wf-graph" aria-label="Diagram alur kerja tugas"></div>
+            <p id="jobAiInfo" class="muted" style="margin-top:8px">Belum ada informasi AI.</p>
+          </details>
+          <details class="detail-section">
+            <summary>Log Progres</summary>
+            <ol id="jobEvents" class="event-list"><li class="muted">Memuat riwayat...</li></ol>
+          </details>
+        </div>
+      </section>
+
+      <section id="reviewView" class="view hidden">
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">VERIFIKASI</p>
+            <h1 class="page-title">Review Dokumen</h1>
+            <p class="page-desc" id="reviewJobLabel">Pilih tugas yang siap direview dari halaman Tugas.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" id="reviewBackBtn" class="btn btn-tonal btn-sm" onclick="switchView('tasksView')">Kembali ke Tugas</button>
+            <button type="button" class="btn btn-tonal btn-sm" onclick="toggleOcrRaw()">Lihat teks OCR</button>
+            <button type="button" id="saveRecordBtn" class="btn btn-filled btn-sm" data-save-record onclick="saveRecordToXlsx()">Simpan ke XLSX</button>
+          </div>
+        </div>
+
+        <div id="previewNotice" class="banner banner-warn hidden" role="status" aria-live="polite">Mode pratinjau. Hasil ini sudah disimpan sebelumnya dan tidak dapat diubah.</div>
+
+        <div id="confidenceBanner" class="card conf-banner">
+          <div class="conf-row">
+            <div>
+              <strong id="confHeadline">Skor Keyakinan</strong>
+              <p id="pageCountMeta" class="muted"></p>
+            </div>
+            <span id="confBadge" class="status-pill ok">SIAP SIMPAN</span>
+          </div>
+          <p id="reasoningText" class="muted"></p>
+          <ul id="flagList" class="flag-list"></ul>
+        </div>
+
+        <pre id="ocrRawBox" class="ocr-raw hidden"></pre>
+
+        <div class="card">
+          <div class="card-head"><h2>Metadata berkas</h2></div>
+          <div class="field-grid">
+            <label class="field"><span>No. Berkas (Kolom A) <b>*</b></span><input id="f_noBerkas" type="text" placeholder="Contoh: 312 atau 312A"><small>Ditulis satu kali di baris pertama berkas.</small></label>
+            <label class="field"><span>Baris Mulai di XLSX <em class="optional">Opsional</em></span><input id="f_rowOverride" type="number" min="10" placeholder="Otomatis"></label>
+            <label class="field full"><span>Kode Klasifikasi Master (Kolom B) <b>*</b></span><input id="f_kodeKlasifikasi" list="clsDataList" placeholder="Mis. PB.01.01 atau HM.00.07" autocomplete="off"><datalist id="clsDataList"></datalist><div id="suggestedCodesRow" class="chip-row"></div></label>
+            <label class="field full"><span>Indeks 2 (Kolom E)</span><input id="f_indeks2" list="idx2DataList" placeholder="Pilih dari master atau tulis frasa baru" autocomplete="off" oninput="onIndex2Input()"><datalist id="idx2DataList"></datalist><label class="check"><input id="f_saveNewIndex2" type="checkbox"><span id="newIndex2Label">Simpan istilah baru ke Master Indeks 2</span></label></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head row">
+            <h2>Dokumen <span id="reviewItemIndex" class="mono-sm">1 / 1</span></h2>
+            <div class="hstack gap-6">
+              <button type="button" class="btn btn-tonal btn-sm" id="prevItemBtn" onclick="prevReviewItem()">Sebelumnya</button>
+              <button type="button" class="btn btn-tonal btn-sm" id="nextItemBtn" onclick="nextReviewItem()">Berikutnya</button>
+              <button type="button" id="addItemBtn" class="btn btn-tonal btn-sm" onclick="addEmptyItem()">Tambah Item</button>
+            </div>
+          </div>
+          <p class="muted" id="pageCountMetaReview"></p>
+          <div id="itemsContainer"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Penyimpanan dan tautan bukti</h2></div>
+          <div class="field-grid">
+            <label class="field"><span>Tingkat Perkembangan (I)</span><select id="f_development"><option value="Copy">Copy</option><option value="Asli">Asli</option><option value="Asli &amp; Copy">Asli &amp; Copy</option></select></label>
+            <label class="field"><span>Unit Pengolah (K)</span><select id="f_unit"></select></label>
+            <label class="field"><span>Lokasi Simpan (L)</span><input id="f_location" type="text"></label>
+            <label class="field"><span>No. Rak (Q)</span><input id="f_rack" type="text"></label>
+            <label class="field"><span>No. Box (R)</span><input id="f_box" type="text"></label>
+            <label class="field"><span>No. Folder (S)</span><input id="f_folder" type="text"></label>
+            <label class="field full"><span>Keterangan / Link Drive PDF (Kolom T)</span><input id="f_driveUrl" type="url"></label>
+          </div>
+          <div id="saveAlert" class="banner hidden" role="status" aria-live="polite"></div>
+          <div id="tsvCopyBox" class="tsv-box hidden">
+            <div class="tsv-head"><strong>Siap disalin ke Google Sheets Master DIB.</strong><button type="button" class="btn btn-tonal btn-sm" onclick="copyLastTsv()">Salin Baris</button></div>
+            <textarea id="lastTsvArea" rows="3" readonly aria-label="Data TSV"></textarea>
+          </div>
+        </div>
+        <div id="reviewMobileBar" class="mobile-save-bar hidden">
+          <button type="button" class="btn btn-filled" data-save-record onclick="saveRecordToXlsx()">Simpan ke XLSX</button>
+        </div>
+      </section>
+
+      <section id="savedView" class="view hidden">
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">OUTPUT</p>
+            <h1 class="page-title">Baris Tersimpan</h1>
+            <p class="page-desc">Data yang sudah ditulis ke hasil_input_dib.xlsx.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-danger-ghost btn-sm" onclick="resetOutputXlsx()">Reset output</button>
+            <button type="button" class="btn btn-tonal btn-sm" onclick="buildSavedTsv()">Salin TSV</button>
+            <button type="button" class="btn btn-tonal btn-sm" onclick="downloadXlsx()">Unduh XLSX</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head row"><h2>Baris tersimpan</h2><span class="card-note" id="savedCountBadge">0</span></div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>No.</th><th>No. Berkas</th><th>Kode</th><th>Indeks 2</th><th>Item</th><th>Uraian Informasi</th><th>Tanggal</th><th>Jml</th></tr></thead>
+              <tbody id="savedTableBody"></tbody>
+            </table>
+          </div>
+          <div class="pagination-bar" id="savedPaginationBar">
+            <button type="button" class="btn btn-ghost btn-sm" id="savedPrevBtn" onclick="loadSavedRows(STATE.savedPage - 1)" disabled>&#8592; Sebelumnya</button>
+            <div class="pagination-pages" id="savedPageButtons"></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="savedNextBtn" onclick="loadSavedRows(STATE.savedPage + 1)" disabled>Berikutnya &#8594;</button>
+          </div>
+          <p class="muted pagination-info" id="savedPaginationInfo"></p>
+        </div>
+      </section>
+
+      <section id="aiView" class="view hidden">
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">KONFIGURASI</p>
+            <h1 class="page-title">Pengaturan</h1>
+            <p class="page-desc">Kelola akun AI, skill ekstraksi, dan preferensi aplikasi.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-tonal btn-sm" onclick="reloadCurrentSettingsTab()">Muat ulang</button>
+          </div>
+        </div>
+
+        <div class="settings-tabs" role="tablist" aria-label="Topik pengaturan">
+          <button type="button" class="settings-tab active" role="tab" aria-selected="true" aria-controls="settingsPanelAccounts" data-settings-tab="accounts" onclick="switchSettingsTab('accounts')">Akun &amp; Model</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelRouting" data-settings-tab="routing" onclick="switchSettingsTab('routing')">Routing AI</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelSkill" data-settings-tab="skill" onclick="switchSettingsTab('skill')">Skill &amp; Prompt</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelArchive" data-settings-tab="archive" onclick="switchSettingsTab('archive')">Default Arsip</button>
+          <button type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settingsPanelTelegram" data-settings-tab="telegram" onclick="switchSettingsTab('telegram')">Notifikasi</button>
+        </div>
+
+        <div id="settingsPanelAccounts" class="settings-panel" role="tabpanel">
+          <div class="card">
+            <div class="card-head row">
+              <h2>Akun API AI</h2>
+              <button type="button" class="btn btn-tonal btn-sm" onclick="toggleAiAccountForm()">Tambah Akun</button>
+            </div>
+            <div id="aiAccountForm" class="inline-form hidden">
+              <div class="field-grid">
+                <label class="field"><span>Provider</span><select id="aiProviderSelect" onchange="toggleOpenaiFields()"><option value="gemini">Gemini</option><option value="openai_compatible">OpenAI-compatible</option></select></label>
+                <label class="field"><span>Alias</span><input id="aiAliasInput" type="text" placeholder="Contoh: Key Utama"></label>
+                <label class="field"><span>API Key <b>*</b></span><input id="aiKeyInput" type="password" placeholder="AIzaSy... atau sk-..." autocomplete="off"></label>
+                <label class="field hidden" id="aiBaseUrlField"><span>Base URL (OpenAI-compatible) <b>*</b></span><input id="aiBaseUrlInput" type="url" placeholder="https://openrouter.ai/api/v1"></label>
+                <label class="field hidden" id="aiModelField"><span>Nama Model <b>*</b></span><input id="aiModelInput" type="text" placeholder="google/gemini-2.5-flash"><small>Disimpan manual, tanpa pemindaian model seperti Gemini.</small></label>
+                <label class="field"><span>Prioritas (kecil = utama)</span><input id="aiPriorityInput" type="number" min="1" value="1"></label>
+              </div>
+              <div class="hstack gap-8" style="margin-top:10px">
+                <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAiAccountForm()">Batal</button>
+                <button type="button" class="btn btn-filled btn-sm" id="addAiAccountBtn" onclick="addAiAccount()">Tambah dan cari model</button>
+              </div>
+            </div>
+            <div id="aiAccountAlert" class="banner hidden" role="status" aria-live="polite"></div>
+            <div id="aiAccountsList" class="ai-accounts" role="status" aria-live="polite"><p class="muted">Memuat daftar akun...</p></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2>Model Tersedia</h2></div>
+            <p class="muted">Daftar per akun. Buka akun untuk melihat model.</p>
+            <div id="aiModelsList" class="ai-models" role="status" aria-live="polite"><p class="muted">Mencari model...</p></div>
+          </div>
+        </div>
+
+        <div id="settingsPanelRouting" class="settings-panel" role="tabpanel" hidden>
+          <div class="card">
+            <div class="card-head"><h2>Model Cadangan Otomatis</h2></div>
+            <label class="check"><input id="r_allowPaid" type="checkbox" onchange="saveAiRouting()"><span>Izinkan model berbayar sebagai cadangan</span></label>
+            <div id="aiStatusBox" class="status-box hidden" style="margin-top:12px"><strong>Kandidat aktif:</strong><div id="aiCandidateList" class="chip-row" style="margin-top:6px"></div></div>
+            <div id="routingAlert" class="banner hidden" role="status" aria-live="polite"></div>
+          </div>
+
+          <details class="card detail-collapsible">
+            <summary class="card-head row"><h2>Pengaturan Lanjutan</h2><svg class="chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+            <div class="card-body">
+              <div class="field-grid">
+                <label class="field"><span>Mode</span><select id="r_mode"><option value="auto">Otomatis</option><option value="manual">Manual</option></select></label>
+                <label class="field"><span>Kebijakan model gratis</span><select id="r_freePolicy"><option value="free_first">Gratis didahulukan</option><option value="free_only">Hanya gratis</option><option value="paid_allowed">Semua model</option></select></label>
+                <label class="field"><span>Maks kandidat</span><input id="r_maxCandidates" type="number" min="1" max="12" value="12"></label>
+                <label class="field"><span>Maks percobaan</span><input id="r_maxAttempts" type="number" min="1" max="12" value="12"></label>
+                <label class="field"><span>Provider utama (manual)</span><select id="r_primaryProvider"><option value="">Otomatis</option><option value="gemini">gemini</option><option value="openai_compatible">openai_compatible</option></select></label>
+                <label class="field"><span>Model utama (manual)</span><input id="r_primaryModel" type="text" placeholder="gemini-3.6-flash"></label>
+                <label class="field full"><span>Model cadangan (pisahkan koma)</span><input id="r_fallbackModels" type="text" placeholder="gemini/gemini-2.5-flash, gemini/gemini-3.7-flash"></label>
+              </div>
+              <button type="button" class="btn btn-filled btn-sm" style="margin-top:12px" onclick="saveAiRouting()">Simpan Pengaturan Lanjutan</button>
+            </div>
+          </details>
+        </div>
+
+        <div id="settingsPanelSkill" class="settings-panel" role="tabpanel" hidden>
+          <div class="card">
+            <div class="card-head row">
+              <h2>Skill &amp; System Prompt Ekstraksi</h2>
+              <span id="skillMeta" class="card-note">Memuat...</span>
+            </div>
+            <div class="card-body">
+              <p class="muted" id="skillDescription">Memuat deskripsi skill...</p>
+              <label class="field">
+                <span>Isi Skill (Markdown)</span>
+                <textarea id="skillContent" class="skill-textarea" rows="18" spellcheck="false" aria-describedby="skillHint" oninput="updateSkillMeta()"></textarea>
+              </label>
+              <small id="skillHint" class="muted">Isi lengkap file <code>skills/arsip_tvri_extractor.md</code>, termasuk baris <code>---</code> bila ada. Perubahan dipakai agent untuk tugas baru.</small>
+              <div id="skillAlert" class="banner hidden" role="status" aria-live="polite"></div>
+              <div class="hstack gap-8" style="margin-top:12px">
+                <button type="button" class="btn btn-filled btn-sm" onclick="saveSkill()">Simpan Skill</button>
+                <button type="button" class="btn btn-tonal btn-sm" onclick="loadSkill()">Muat ulang dari file</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="resetSkill()">Kembalikan ke Bawaan</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="settingsPanelArchive" class="settings-panel" role="tabpanel" hidden>
+          <div class="card">
+            <div class="card-head"><h2>Default Pengisian Arsip</h2></div>
+            <div class="card-body">
+              <div class="field-grid">
+                <label class="field"><span>Disposisi Dari</span><input id="s_dispFrom" type="text"></label>
+                <label class="field"><span>Disposisi Kepada</span><input id="s_dispTo" type="text"></label>
+                <label class="field"><span>Tingkat Perkembangan (I)</span><select id="s_development"><option value="Copy">Copy</option><option value="Asli">Asli</option><option value="Asli &amp; Copy">Asli &amp; Copy</option></select></label>
+                <label class="field"><span>Unit Pengolah (K)</span><select id="s_unit"></select></label>
+                <label class="field"><span>Lokasi Simpan (L)</span><input id="s_location" type="text"></label>
+                <label class="field"><span>No. Rak (Q)</span><input id="s_rack" type="text"></label>
+              </div>
+              <div id="settingsAlert" class="banner hidden" role="status" aria-live="polite"></div>
+              <button type="button" class="btn btn-filled btn-sm" style="margin-top:12px" onclick="saveAppSettings()">Simpan Pengaturan</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="settingsPanelTelegram" class="settings-panel" role="tabpanel" hidden>
+          <details class="card detail-collapsible" open>
+            <summary class="card-head row">
+              <h2>Notifikasi Telegram</h2>
+              <span id="telegramSummaryStatus" class="muted" style="margin-left:auto;margin-right:8px">Nonaktif</span>
+              <svg class="chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </summary>
+            <div class="card-body">
+              <p class="muted" style="margin-bottom:10px">Kirim ringkasan hasil ekstraksi ke Telegram saat AI selesai atau job gagal.</p>
+              <label class="check"><input id="tg_enabled" type="checkbox"><span>Aktifkan notifikasi Telegram</span></label>
+              <div class="field-grid" style="margin-top:10px">
+                <label class="field"><span>Bot Token</span><input id="tg_token" type="password" placeholder="123456789:AA..." autocomplete="off"><small id="tgTokenHint">Belum ada token tersimpan.</small></label>
+                <label class="field"><span>Chat ID</span><input id="tg_chatId" type="text" placeholder="123456789 atau -1001234567890"><small>Angka, angka negatif untuk grup, atau @username.</small></label>
+              </div>
+              <div class="field-stack" style="margin-top:10px">
+                <label class="check"><input id="tg_notifyFinished" type="checkbox" checked><span>Selesai diproses (termasuk perlu review)</span></label>
+                <label class="check"><input id="tg_notifyFailed" type="checkbox" checked><span>Job gagal</span></label>
+              </div>
+              <div id="telegramAlert" class="banner hidden" role="status" aria-live="polite"></div>
+              <div class="hstack gap-8" style="margin-top:12px">
+                <button type="button" class="btn btn-filled btn-sm" onclick="saveTelegramSettings()">Simpan</button>
+                <button type="button" class="btn btn-tonal btn-sm" id="telegramTestBtn" onclick="testTelegram()">Tes kirim</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<div id="newJobModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="newJobModalTitle">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div><p class="eyebrow">PINDA DOKUMEN BARU</p><h2 id="newJobModalTitle">Buat Tugas Ekstraksi</h2></div>
+      <button type="button" class="icon-btn" onclick="closeNewJobModal()" aria-label="Tutup dialog">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="muted">Satu tautan menghasilkan satu tugas. Maksimal 10 tautan per pengiriman.</p>
+      <div id="newJobRows" class="new-job-rows"></div>
+      <div id="modalAlert" class="banner hidden" role="status" aria-live="polite"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeNewJobModal()">Batal</button>
+      <button id="processBtn" type="button" class="btn btn-filled btn-sm" onclick="submitNewJobs()"><span id="processBtnText">Buat tugas dan mulai ekstraksi</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="buildModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="buildModalTitle" aria-describedby="buildModalMessage">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div><p class="eyebrow">MEMPROSES</p><h2 id="buildModalTitle">Menyiapkan...</h2></div>
+    </div>
+    <div class="modal-body build-status">
+      <span class="build-spinner" aria-hidden="true"></span>
+      <p id="buildModalMessage" class="muted" role="status" aria-live="polite">Menyusun data dari database.</p>
+    </div>
+  </div>
+</div>
+
+<div id="tsvModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tsvModalTitle">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div><p class="eyebrow">HASIL BUILD TSV</p><h2 id="tsvModalTitle">Salin TSV ke Spreadsheet</h2></div>
+      <button type="button" class="icon-btn" onclick="closeTsvModal()" aria-label="Tutup dialog">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <span>Pemisah rumus</span>
+        <div class="segmented" role="group" aria-label="Pemisah argumen rumus">
+          <button type="button" class="btn btn-tonal btn-sm active" id="tsvSepSemicolon" onclick="setTsvSeparator('semicolon')" aria-pressed="true">Titik koma (;)</button>
+          <button type="button" class="btn btn-tonal btn-sm" id="tsvSepComma" onclick="setTsvSeparator('comma')" aria-pressed="false">Koma (,)</button>
+        </div>
+      </div>
+      <p id="tsvModalMeta" class="muted" role="status" aria-live="polite"></p>
+      <div class="field-grid tsv-range-grid">
+        <label class="field"><span>Dari baris</span><input type="number" id="tsvRowFrom" min="1" placeholder="1 (awal)"></label>
+        <label class="field"><span>Sampai baris</span><input type="number" id="tsvRowTo" min="1" placeholder="akhir"></label>
+      </div>
+      <div class="hstack gap-8" style="margin-bottom:4px">
+        <p class="muted tsv-range-hint" id="tsvRangeHint" style="flex:1;margin:0">Kosongkan untuk menyalin semua baris.</p>
+        <button type="button" class="btn btn-tonal btn-sm" onclick="applyTsvRange()">Terapkan</button>
+      </div>
+      <textarea id="tsvModalArea" rows="9" readonly aria-label="Data TSV dengan rumus"></textarea>
+      <p class="muted">Paste mulai kolom A. Pastikan sheet 'Master Klas JRA SKKAAD' tersedia di spreadsheet tujuan.</p>
+      <div id="tsvModalAlert" class="banner hidden" role="status" aria-live="polite"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeTsvModal()">Tutup</button>
+      <button type="button" class="btn btn-filled btn-sm" onclick="copySavedTsv()">Salin TSV</button>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>
