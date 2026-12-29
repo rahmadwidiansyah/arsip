@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF
 from PIL import Image
 
 _OCR_ENGINE = None
@@ -90,7 +90,7 @@ def _get_ocr_engine() -> tuple[Any, str]:
 
 
 def _run_rapidocr_on_pixmap(
-    pix: fitz.Pixmap, page_num: Optional[int] = None
+    pix: pymupdf.Pixmap, page_num: Optional[int] = None
 ) -> str:
     engine, api = _get_ocr_engine()
     image_bytes = pix.tobytes("png")
@@ -121,8 +121,8 @@ def _run_rapidocr_on_pixmap(
     return "\n".join(lines)
 
 
-def _encode_page_jpeg_b64(page: fitz.Page, dpi: int = 150) -> str:
-    matrix = fitz.Matrix(dpi / 72.0, dpi / 72.0)
+def _encode_page_jpeg_b64(page: pymupdf.Page, dpi: int = 150) -> str:
+    matrix = pymupdf.Matrix(dpi / 72.0, dpi / 72.0)
     pix = page.get_pixmap(matrix=matrix, alpha=False)
     try:
         img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
@@ -145,7 +145,7 @@ def extract_pdf_pages(
     if not path.exists():
         raise FileNotFoundError(f"Berkas PDF tidak ditemukan: {path}")
     try:
-        doc = fitz.open(path)
+        doc = pymupdf.open(path)
     except Exception as exc:
         raise ValueError(f"Berkas PDF tidak dapat dibuka: {path} ({exc})") from exc
 
@@ -173,7 +173,7 @@ def extract_pdf_pages(
             else:
                 mode = "ocr_scan"
                 scan_pages += 1
-                matrix = fitz.Matrix(220 / 72.0, 220 / 72.0)
+                matrix = pymupdf.Matrix(220 / 72.0, 220 / 72.0)
                 pix = page.get_pixmap(matrix=matrix, alpha=False)
                 page_text = _run_rapidocr_on_pixmap(pix, page_num=page_num)
 
@@ -221,7 +221,7 @@ def _page_image_b64(pdf_path: Path, page_num: int, ocr_result: Dict[str, Any]) -
     """Gambar halaman tertentu (b64). Halaman 1 memakai hasil extract bila ada."""
     if page_num == 1 and ocr_result.get("page1_image_b64"):
         return ocr_result["page1_image_b64"]
-    doc = fitz.open(str(pdf_path))
+    doc = pymupdf.open(str(pdf_path))
     try:
         page = doc[page_num - 1]
         return _encode_page_jpeg_b64(page, dpi=150)

@@ -21,6 +21,7 @@ a = Analysis(
         'rapidocr_onnxruntime',
         'onnxruntime',
         'keyring.backends',
+        'platformdirs',
     ],
     hookspath=[],
     hooksconfig={},

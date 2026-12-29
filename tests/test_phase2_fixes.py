@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import fitz
 import openpyxl
+import pymupdf
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
@@ -47,7 +47,7 @@ def _make_temp_db(testcase: unittest.TestCase):
 
 
 def _make_pdf(path: Path, pages: list[str]) -> None:
-    doc = fitz.open()
+    doc = pymupdf.open()
     try:
         for text in pages:
             page = doc.new_page()
