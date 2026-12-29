@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 os.environ.setdefault("OCR_ARSIP_DISABLE_KEYRING", "1")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtGui import QGuiApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from core.db import Base
 from modules.sekre.service import SekreService
@@ -223,6 +228,186 @@ class SekreAcceptanceTests(unittest.TestCase):
         nums2 = service.get_next_numbers()
         self.assertEqual(nums2["last_no_berkas"], 25)
         self.assertEqual(nums2["next_no_berkas"], 26)
+
+
+class SekreUiTests(unittest.TestCase):
+    """UI Sekre 4-tab (redesign Task 7): proses PDF async, review, data, pengaturan."""
+
+    BUNDLE_1898 = {
+        "agenda_number": 1898,
+        "no_berkas": 1,
+        "kode_klasifikasi": "KP.16.04",
+        "tanggal_agenda": "2026-12-19",
+        "tanggal_surat": "2026-12-19",
+        "asal_surat": "Direktur Umum LPP TVRI",
+        "nomor_surat": "16119/KP.16.04/I.5/XII/2026",
+        "hal": "Sosialisasi Layanan Pengelolaan Jabatan Fungsional",
+        "lampiran": "-",
+        "jenis_surat": "Surat",
+        "sifat": "Biasa",
+        "kategori": "Ekstern",
+        "tingkat_kk": "Asli",
+        "unit_pengolah": "Tata Usaha",
+        "lokasi_simpan": "Drive Kesekretariatan",
+        "items": [
+            {
+                "no_item": 1,
+                "uraian": "Sosialisasi Layanan Pengelolaan Jabatan Fungsional",
+                "tanggal_surat": "2026-12-19",
+                "tingkat": "Asli",
+                "jumlah": 2,
+            },
+        ],
+    }
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _start_service_patches(self, extra=()):
+        from modules.sekre.service import service as sekre_service
+
+        patches = [
+            patch.object(
+                sekre_service,
+                "get_next_numbers",
+                return_value={"next_agenda": 1, "next_no_berkas": 1, "last_no_berkas": 0},
+            ),
+            patch.object(sekre_service, "list_bundles", return_value=[]),
+            patch("ui.pages.sekre.settings_tab.load_settings", return_value={"sekre_uraian_disposisi_nomor": "nomor_surat"}),
+            patch("ui.pages.sekre.settings_tab.save_settings", lambda s: s),
+        ] + list(extra)
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        return sekre_service
+
+    # ------------------------------------------------------------------
+    def test_sekre_page_has_four_tabs_and_runs_process_pdf_async(self) -> None:
+        import pymupdf
+
+        from ui.pages.sekre_page import SekrePage
+        from ui.widgets.module_shell import ModuleWorkspaceShell
+
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(str(root), ignore_errors=True))
+        pdf = root / "sekre-test.pdf"
+        doc = pymupdf.open()
+        try:
+            for _ in range(2):
+                doc.new_page()
+            doc.save(pdf)
+        finally:
+            doc.close()
+
+        process_result = {
+            "ok": True,
+            "ocr_meta": {"total_pages": 2, "scan_pages": 1},
+            "result": {"review_flags": ["nomor agenda samar"]},
+            "bundle": dict(self.BUNDLE_1898),
+        }
+        from modules.sekre.service import service as sekre_service
+        process_patch = patch.object(sekre_service, "process_pdf", return_value=process_result)
+        self._start_service_patches((process_patch,))
+        captured: dict = {}
+
+        def fake_submit(fn, **kwargs):
+            captured["fn"] = fn
+            captured["kwargs"] = kwargs
+            return MagicMock()
+
+        patcher = patch("ui.pages.sekre.tasks_tab.submit_task", fake_submit)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        page = SekrePage()
+        self.addCleanup(page.deleteLater)
+        self.assertIsInstance(page, ModuleWorkspaceShell)
+        self.assertEqual(page.tab_keys(), ["tasks", "review", "data", "settings"])
+        self.assertEqual(page.current_tab_key(), "tasks")
+
+        page.tasks_tab.source_edit.setText(str(pdf))
+        page.tasks_tab.process()
+        self.assertTrue(page.tasks_tab.is_busy())
+        self.assertIn("fn", captured)
+
+        result = captured["fn"]()
+        self.assertEqual(result["ocr_meta"]["total_pages"], 2)
+        captured["kwargs"]["on_success"](result)
+        captured["kwargs"]["on_finished"]()
+        self.assertFalse(page.tasks_tab.is_busy())
+        self.assertEqual(page.current_tab_key(), "review")
+        self.assertEqual(page.review_tab.agenda_edit.text(), "1898")
+        self.assertEqual(page.review_tab.viewer.page_count(), 2)
+        self.assertIn("nomor agenda samar", page.review_tab.flags_text())
+        self.assertEqual(page.tasks_tab.session_count(), 1)
+        self.assertIn("Agenda 1898", page.tasks_tab.session_list.item(0).text())
+
+        page.tasks_tab.process()
+        self.assertTrue(page.tasks_tab.is_busy())
+        captured["fn"]()
+        captured["kwargs"]["on_error"]("gagal OCR")
+        captured["kwargs"]["on_finished"]()
+        self.assertFalse(page.tasks_tab.is_busy())
+        self.assertIn("gagal OCR", page.tasks_tab.status_text())
+
+    # ------------------------------------------------------------------
+    def test_sekre_data_tab_exports_kk_and_dib_tsv_with_separator(self) -> None:
+        from modules.sekre.models import SekreBundle, SekreItem
+        from ui.pages.sekre.data_tab import SekreDataTab
+
+        factory, root = _make_temp_db(self)
+        eng = factory.kw["bind"]
+        settings = {
+            "sekre_no_berkas_terakhir": "0",
+            "sekre_uraian_disposisi_nomor": "nomor_surat",
+            "sekre_default_unit": "Tata Usaha",
+            "sekre_default_lokasi": "Drive Kesekretariatan",
+        }
+        patches = [
+            patch("modules.sekre.service.SessionLocal", factory),
+            patch("modules.sekre.service.init_db", lambda: None),
+            patch("modules.sekre.service.load_settings", lambda: dict(settings)),
+            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+            patch("core.db.engine", eng),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        SekreBundle.__table__.create(bind=eng, checkfirst=True)
+        SekreItem.__table__.create(bind=eng, checkfirst=True)
+
+        from modules.sekre.service import service as sekre_service
+
+        res = sekre_service.save_bundle(
+            {"common": dict(SAMPLES[0]["common"]), "items": [dict(i) for i in SAMPLES[0]["items"]]}
+        )
+        self.assertTrue(res["ok"])
+
+        tab = SekreDataTab()
+        self.addCleanup(tab.deleteLater)
+        tab.refresh()
+        self.assertEqual(tab.row_count(), 1)
+        self.assertEqual(tab.table().item(0, 5).text(), "Belum terkirim (lokal)")
+
+        tab.select_row(0)
+        bundle = tab.selected_bundle()
+        self.assertEqual(str(bundle.get("agenda_number")), "1898")
+
+        kk_comma = tab.copy_tsv("kk", ",")
+        dib_comma = tab.copy_tsv("dib", ",")
+        kk_semi = tab.copy_tsv("kk", ";")
+        dib_semi = tab.copy_tsv("dib", ";")
+
+        self.assertIn('","', kk_comma)
+        self.assertIn("","", kk_comma)
+        self.assertIn("\";\"", kk_semi)
+        self.assertIn("VLOOKUP($C2,", dib_comma)
+        self.assertIn("VLOOKUP($C2;", dib_semi)
+        self.assertEqual(QGuiApplication.clipboard().text(), dib_semi)
+
+        tab.sep_combo.setCurrentText(",")
+        self.assertIn("VLOOKUP($C2,", tab.copy_tsv("dib"))
 
 
 if __name__ == "__main__":
