@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set
 
 from PySide6.QtCore import Qt
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -25,12 +27,24 @@ from PySide6.QtWidgets import (
     QTabWidget,
     QVBoxLayout,
     QWidget,
+    QApplication,
 )
 
+from core.backup import create_backup_archive, restore_backup_archive
+from core.paths import CONFIG_DIR, DATA_DIR
 from core.secrets import secret_backend_status
+from core.settings import load_public_settings, save_settings as save_core_settings
 from src.llm.pool import manager as ai_manager
+from src.llm.pool.resolver import resolve as routing_resolve
+from src.notifications import (
+    get_public_settings as telegram_get_public_settings,
+    save_settings as telegram_save_settings,
+    test_connection as telegram_test_connection,
+)
+from src.ocr_processor import _get_ocr_engine
 from ui.async_utils import FunctionTask, submit_task
 from ui.pages.ai_account_dialog import AccountDialog
+from ui.theme import apply_theme
 
 _INK = "#1F2A27"
 _MUTED = "#5E6A63"
@@ -83,6 +97,15 @@ def _status_text(account: Dict[str, Any]) -> tuple[str, str]:
     return "Siap", _ACCENT
 
 
+def probe_ocr_engine() -> Dict[str, Any]:
+    """Periksa kesiapan mesin OCR tanpa memproses halaman (aman dipanggil di thread)."""
+    try:
+        _engine, api = _get_ocr_engine()
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "api": "", "detail": str(exc)}
+    return {"ok": True, "api": api, "detail": f"Mesin OCR {api} siap dipakai."}
+
+
 class SettingsGlobalPage(QWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -116,6 +139,8 @@ class SettingsGlobalPage(QWidget):
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_accounts_tab(), "Akun & Model")
         self.tabs.addTab(self._build_routing_tab(), "Routing AI")
+        self.tabs.addTab(self._build_telegram_tab(), "Notifikasi Telegram")
+        self.tabs.addTab(self._build_theme_tab(), "Tampilan, OCR & Data")
         layout.addWidget(self.tabs)
 
         self.activity_label = QLabel("Siap.")
@@ -362,6 +387,17 @@ class SettingsGlobalPage(QWidget):
             )
         )
 
+        candidates_title = QLabel("Kandidat aktif")
+        candidates_title.setProperty("sectionTitle", True)
+        card_layout.addWidget(candidates_title)
+        self.routing_candidates = QListWidget()
+        self.routing_candidates.setMaximumHeight(140)
+        card_layout.addWidget(self.routing_candidates)
+        self.routing_skipped_label = QLabel("")
+        self.routing_skipped_label.setProperty("helper", True)
+        self.routing_skipped_label.setWordWrap(True)
+        card_layout.addWidget(self.routing_skipped_label)
+
         actions = QHBoxLayout()
         self.routing_save_btn = QPushButton("Simpan routing")
         self.routing_save_btn.setProperty("role", "primary")
@@ -399,7 +435,9 @@ class SettingsGlobalPage(QWidget):
             button = getattr(self, name, None)
             if button is not None:
                 button.setEnabled(has_account and not busy)
-        for name in ("add_btn", "refresh_btn", "routing_save_btn", "routing_reload_btn"):
+        for name in ("add_btn", "refresh_btn", "routing_save_btn", "routing_reload_btn",
+                     "telegram_save_btn", "telegram_test_btn", "ocr_test_btn",
+                     "backup_create_btn", "backup_restore_btn"):
             button = getattr(self, name, None)
             if button is not None:
                 button.setEnabled(not busy)
@@ -462,6 +500,8 @@ class SettingsGlobalPage(QWidget):
         self.refresh_secret_status()
         self.refresh_accounts()
         self.load_routing()
+        self.refresh_telegram()
+        self.refresh_theme_tab()
 
     def refresh_accounts(self, select_id: Optional[int] = None) -> None:
         previous = select_id
@@ -825,6 +865,38 @@ class SettingsGlobalPage(QWidget):
             "Routing mengatur urutan percobaan akun dan model saat AI dipanggil."
         )
         _set_tone(self.routing_status_label, "muted")
+        self.refresh_routing_candidates()
+
+    def refresh_routing_candidates(self) -> None:
+        try:
+            resolved = routing_resolve()
+        except Exception as exc:  # noqa: BLE001
+            self.routing_candidates.clear()
+            self.routing_skipped_label.setText(f"Gagal menghitung kandidat aktif: {exc}")
+            _set_tone(self.routing_skipped_label, "danger")
+            return
+        candidates = list(resolved.get("candidates") or [])
+        self.routing_candidates.clear()
+        for cand in candidates:
+            alias = str(cand.get("alias") or "-")
+            provider = str(cand.get("provider") or "-")
+            model = str(cand.get("model_id") or "-")
+            tier = str(cand.get("free_tier") or "unknown")
+            tier_label = {"free": "gratis", "paid": "berbayar"}.get(tier, "belum diketahui")
+            self.routing_candidates.addItem(f"{alias} • {provider} • {model} ({tier_label})")
+        skipped = list(resolved.get("skipped") or [])
+        if skipped:
+            parts = [
+                f"{s.get('provider', '*')}/{s.get('model', '*')} — {s.get('reason', '')}".strip()
+                for s in skipped
+            ]
+            self.routing_skipped_label.setText("Dilewati: " + "; ".join(parts))
+            _set_tone(self.routing_skipped_label, "warn")
+        else:
+            self.routing_skipped_label.setText(
+                f"{len(candidates)} kandidat aktif, tidak ada yang dilewati."
+            )
+            _set_tone(self.routing_skipped_label, "muted")
 
     def _save_routing(self) -> None:
         payload = {
@@ -850,3 +922,278 @@ class SettingsGlobalPage(QWidget):
         self.routing_status_label.setText("Routing berhasil disimpan.")
         _set_tone(self.routing_status_label, "success")
         self._set_activity("Routing AI berhasil disimpan.", "success")
+        self.refresh_routing_candidates()
+
+    # ---------- Telegram ----------
+    def _build_telegram_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 16, 0, 0)
+        layout.setSpacing(14)
+
+        card = QFrame()
+        card.setProperty("card", True)
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(18, 16, 18, 18)
+        card_layout.setSpacing(10)
+
+        title = QLabel("Notifikasi Telegram")
+        title.setProperty("sectionTitle", True)
+        card_layout.addWidget(title)
+
+        self.telegram_enabled_check = QCheckBox("Aktifkan notifikasi Telegram")
+        card_layout.addWidget(self.telegram_enabled_check)
+
+        token_row = QHBoxLayout()
+        token_row.setSpacing(8)
+        self.telegram_token_edit = QLineEdit()
+        self.telegram_token_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.telegram_token_edit.setPlaceholderText("Bot Token (contoh 123456789:AA…)")
+        token_row.addWidget(self.telegram_token_edit, 1)
+        self.telegram_token_suffix = QLabel("")
+        self.telegram_token_suffix.setProperty("helper", True)
+        token_row.addWidget(self.telegram_token_suffix)
+        card_layout.addLayout(token_row)
+
+        self.telegram_chat_edit = QLineEdit()
+        card_layout.addWidget(
+            _form_field(
+                "Chat ID",
+                self.telegram_chat_edit,
+                "Chat ID grup/personal, contoh: -1001234567890 atau @nama_grup.",
+            )
+        )
+
+        checks_row = QHBoxLayout()
+        self.telegram_finished_check = QCheckBox("Kabari saat job selesai")
+        self.telegram_failed_check = QCheckBox("Kabari saat job gagal")
+        checks_row.addWidget(self.telegram_finished_check)
+        checks_row.addWidget(self.telegram_failed_check)
+        checks_row.addStretch(1)
+        card_layout.addLayout(checks_row)
+
+        actions = QHBoxLayout()
+        self.telegram_save_btn = QPushButton("Simpan")
+        self.telegram_save_btn.setProperty("role", "primary")
+        self.telegram_save_btn.clicked.connect(self.save_telegram)
+        self.telegram_test_btn = QPushButton("Tes kirim")
+        self.telegram_test_btn.setProperty("role", "secondary")
+        self.telegram_test_btn.clicked.connect(self._telegram_test_clicked)
+        actions.addWidget(self.telegram_save_btn)
+        actions.addWidget(self.telegram_test_btn)
+        actions.addStretch(1)
+        card_layout.addLayout(actions)
+
+        self.telegram_status_label = QLabel("")
+        self.telegram_status_label.setProperty("helper", True)
+        self.telegram_status_label.setWordWrap(True)
+        card_layout.addWidget(self.telegram_status_label)
+
+        layout.addWidget(card)
+        layout.addStretch(1)
+        return page
+
+    def refresh_telegram(self) -> None:
+        try:
+            data = telegram_get_public_settings()
+        except Exception as exc:  # noqa: BLE001
+            self.telegram_status_label.setText(f"Gagal memuat notifikasi: {exc}")
+            _set_tone(self.telegram_status_label, "danger")
+            return
+        self.telegram_enabled_check.setChecked(bool(data.get("enabled")))
+        self.telegram_chat_edit.setText(str(data.get("chat_id") or ""))
+        self.telegram_finished_check.setChecked(bool(data.get("notify_finished", True)))
+        self.telegram_failed_check.setChecked(bool(data.get("notify_failed", True)))
+        if data.get("token_configured"):
+            suffix = str(data.get("token_suffix") or "")
+            self.telegram_token_suffix.setText(f"Tersimpan •••• {suffix}" if suffix else "Tersimpan")
+        else:
+            self.telegram_token_suffix.setText("")
+
+    def _telegram_payload(self) -> Dict[str, Any]:
+        return {
+            "enabled": self.telegram_enabled_check.isChecked(),
+            "bot_token": self.telegram_token_edit.text().strip(),
+            "chat_id": self.telegram_chat_edit.text().strip(),
+            "notify_finished": self.telegram_finished_check.isChecked(),
+            "notify_failed": self.telegram_failed_check.isChecked(),
+        }
+
+    def save_telegram(self) -> None:
+        try:
+            result = telegram_save_settings(self._telegram_payload())
+        except Exception as exc:  # noqa: BLE001
+            self.telegram_status_label.setText(f"Gagal menyimpan notifikasi: {exc}")
+            _set_tone(self.telegram_status_label, "danger")
+            return
+        if result.get("token_configured"):
+            suffix = str(result.get("token_suffix") or "")
+            self.telegram_token_suffix.setText(f"Tersimpan •••• {suffix}" if suffix else "Tersimpan")
+            self.telegram_token_edit.clear()
+        self.telegram_status_label.setText("Notifikasi Telegram disimpan.")
+        _set_tone(self.telegram_status_label, "success")
+
+    def _telegram_test_clicked(self) -> None:
+        def on_success(_result: Dict[str, Any]) -> None:
+            self.telegram_status_label.setText("Pesan tes terkirim ke Telegram.")
+            _set_tone(self.telegram_status_label, "success")
+            self._set_activity("Tes notifikasi Telegram berhasil.", "success")
+
+        def on_error(message: str) -> None:
+            self.telegram_status_label.setText(f"Gagal tes kirim: {message}")
+            _set_tone(self.telegram_status_label, "danger")
+
+        self._run_task(
+            lambda: telegram_test_connection(self._telegram_payload()),
+            on_success,
+            on_error,
+        )
+
+    # ---------- Tampilan, OCR & Data ----------
+    def _build_theme_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 16, 0, 0)
+        layout.setSpacing(14)
+
+        theme_card = QFrame()
+        theme_card.setProperty("card", True)
+        theme_layout = QVBoxLayout(theme_card)
+        theme_layout.setContentsMargins(18, 16, 18, 18)
+        theme_layout.setSpacing(10)
+        theme_title = QLabel("Tampilan")
+        theme_title.setProperty("sectionTitle", True)
+        theme_layout.addWidget(theme_title)
+        self.theme_combo = QComboBox()
+        self.theme_combo.addItem("Terang", "light")
+        self.theme_combo.addItem("Gelap", "dark")
+        self.theme_combo.currentIndexChanged.connect(self._apply_theme_changed)
+        theme_layout.addWidget(_form_field("Tema aplikasi", self.theme_combo))
+        layout.addWidget(theme_card)
+
+        ocr_card = QFrame()
+        ocr_card.setProperty("card", True)
+        ocr_layout = QVBoxLayout(ocr_card)
+        ocr_layout.setContentsMargins(18, 16, 18, 18)
+        ocr_layout.setSpacing(10)
+        ocr_title = QLabel("Mesin OCR")
+        ocr_title.setProperty("sectionTitle", True)
+        ocr_layout.addWidget(ocr_title)
+        self.ocr_status_label = QLabel("Belum diuji.")
+        self.ocr_status_label.setProperty("helper", True)
+        self.ocr_status_label.setWordWrap(True)
+        ocr_layout.addWidget(self.ocr_status_label)
+        self.ocr_test_btn = QPushButton("Uji Mesin OCR")
+        self.ocr_test_btn.setProperty("role", "secondary")
+        self.ocr_test_btn.clicked.connect(self._ocr_test_clicked)
+        ocr_layout.addWidget(self.ocr_test_btn)
+        layout.addWidget(ocr_card)
+
+        data_card = QFrame()
+        data_card.setProperty("card", True)
+        data_layout = QVBoxLayout(data_card)
+        data_layout.setContentsMargins(18, 16, 18, 18)
+        data_layout.setSpacing(10)
+        data_title = QLabel("Data & Backup")
+        data_title.setProperty("sectionTitle", True)
+        data_layout.addWidget(data_title)
+        self.paths_label = QLabel("")
+        self.paths_label.setProperty("helper", True)
+        self.paths_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        data_layout.addWidget(self.paths_label)
+        backup_row = QHBoxLayout()
+        self.backup_create_btn = QPushButton("Buat Backup (.zip)")
+        self.backup_create_btn.setProperty("role", "secondary")
+        self.backup_create_btn.clicked.connect(self._backup_create_clicked)
+        self.backup_restore_btn = QPushButton("Pulihkan dari Backup (.zip)")
+        self.backup_restore_btn.setProperty("role", "secondary")
+        self.backup_restore_btn.clicked.connect(self._backup_restore_clicked)
+        backup_row.addWidget(self.backup_create_btn)
+        backup_row.addWidget(self.backup_restore_btn)
+        backup_row.addStretch(1)
+        data_layout.addLayout(backup_row)
+        self.backup_status_label = QLabel("")
+        self.backup_status_label.setProperty("helper", True)
+        self.backup_status_label.setWordWrap(True)
+        data_layout.addWidget(self.backup_status_label)
+        layout.addWidget(data_card)
+        layout.addStretch(1)
+        return page
+
+    def refresh_theme_tab(self) -> None:
+        mode = str(load_public_settings().get("theme", "light"))
+        index = self.theme_combo.findData(mode)
+        self.theme_combo.blockSignals(True)
+        self.theme_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.theme_combo.blockSignals(False)
+        self.paths_label.setText(f"Data: {DATA_DIR}\nKonfigurasi: {CONFIG_DIR}")
+
+    def _apply_theme_changed(self) -> None:
+        mode = str(self.theme_combo.currentData() or "light")
+        app = QApplication.instance()
+        if app is not None:
+            apply_theme(app, mode=mode)
+        save_core_settings({"theme": mode})
+        self._set_activity(f"Tema {mode} diterapkan dan disimpan.", "success")
+
+    def ocr_probe_and_apply(self) -> Dict[str, Any]:
+        """Jalankan probe OCR sinkron dan tampilkan hasilnya (dipakai tombol & test)."""
+        result = probe_ocr_engine()
+        self._on_ocr_probe_result(result)
+        return result
+
+    def _ocr_test_clicked(self) -> None:
+        self._run_task(probe_ocr_engine, self._on_ocr_probe_result)
+
+    def _on_ocr_probe_result(self, result: Dict[str, Any]) -> None:
+        if result.get("ok"):
+            self.ocr_status_label.setText(
+                f"Mesin OCR {result.get('api')} siap dipakai untuk halaman scan."
+            )
+            _set_tone(self.ocr_status_label, "success")
+            self._set_activity("Mesin OCR siap dipakai.", "success")
+        else:
+            self.ocr_status_label.setText(f"Mesin OCR tidak siap: {result.get('detail')}")
+            _set_tone(self.ocr_status_label, "danger")
+            self._set_activity("Mesin OCR tidak siap. Periksa pemasangan onnxruntime/RapidOCR.", "danger")
+
+    def create_backup(self) -> Path:
+        """Buat arsip backup sinkron (dipakai thread pool oleh tombol)."""
+        return create_backup_archive()
+
+    def restore_backup(self, archive_path: Path) -> Dict[str, Any]:
+        """Pulihkan arsip backup sinkron (dipakai thread pool oleh tombol)."""
+        return restore_backup_archive(archive_path)
+
+    def _on_backup_created(self, path: Path) -> None:
+        self.backup_status_label.setText(f"Backup dibuat: {path}")
+        _set_tone(self.backup_status_label, "success")
+        self._set_activity(f"Backup dibuat di {path}.", "success")
+
+    def _on_restored(self, result: Dict[str, Any]) -> None:
+        count = int(result.get("count") or 0)
+        self.backup_status_label.setText(f"Backup dipulihkan: {count} file.")
+        _set_tone(self.backup_status_label, "success")
+        self._set_activity(f"{count} file dipulihkan dari backup.", "success")
+
+    def _backup_create_clicked(self) -> None:
+        self._run_task(lambda: self.create_backup(), self._on_backup_created)
+
+    def _backup_restore_clicked(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Pilih file backup", str(DATA_DIR), "Backup zip (*.zip)"
+        )
+        if not path:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Pulihkan backup",
+            "Pulihkan akan menimpa data lokal (database, konfigurasi, kunci rahasia). Lanjutkan?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._run_task(lambda: self.restore_backup(Path(path)), self._on_restored)
