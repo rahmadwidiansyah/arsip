@@ -230,6 +230,208 @@ class SekreAcceptanceTests(unittest.TestCase):
         self.assertEqual(nums2["next_no_berkas"], 26)
 
 
+class SekreCheckboxTests(unittest.TestCase):
+    """Task 9: deteksi checkbox vektor (sifat/penerima) + persistensi kolom penerima."""
+
+    SIFAT_LABELS = ["Biasa", "Segera", "Penting", "Rahasia"]
+    PENERIMA_LABELS = ["Kasubag TU", "PPK 1", "PPK 2"]
+
+    def _make_checkbox_pdf(
+        self,
+        root: Path,
+        name: str,
+        checked_sifat: set,
+        checked_penerima: set,
+    ) -> Path:
+        import pymupdf
+
+        doc = pymupdf.open()
+        page = doc.new_page()
+
+        def box(x: float, y: float, checked: bool, size: float = 10.0) -> None:
+            page.draw_rect(pymupdf.Rect(x, y, x + size, y + size), color=(0, 0, 0), width=0.8)
+            if checked:
+                page.draw_rect(
+                    pymupdf.Rect(x + 2.5, y + 2.5, x + size - 2.5, y + size - 2.5),
+                    color=(0, 0, 0),
+                    fill=(0, 0, 0),
+                )
+
+        for i, label in enumerate(self.SIFAT_LABELS):
+            y = 100 + i * 14
+            box(40, y, label in checked_sifat)
+            page.insert_text((58, y + 9), label, fontsize=10)
+        for i, label in enumerate(self.PENERIMA_LABELS):
+            y = 190 + i * 14
+            box(40, y, label in checked_penerima)
+            page.insert_text((58, y + 9), label, fontsize=10)
+
+        path = root / name
+        doc.save(path)
+        doc.close()
+        return path
+
+    def test_detect_disposition_checkboxes_digital_pdf(self) -> None:
+        from modules.sekre.checkboxes import detect_disposition_checkboxes
+
+        with tempfile.TemporaryDirectory() as td:
+            pdf = self._make_checkbox_pdf(Path(td), "sifat-penting.pdf", {"Penting"}, {"Kasubag TU", "PPK 1"})
+            out = detect_disposition_checkboxes(pdf)
+            self.assertEqual(out["sifat"], "Penting")
+            self.assertFalse(out["sifat_ambiguous"])
+            self.assertEqual(out["penerima"], ["Kasubag TU", "PPK 1"])
+            self.assertFalse(out["penerima_ambiguous"])
+            self.assertFalse(out["is_scan"])
+
+    def test_detect_disposition_checkboxes_ambiguous_sifat(self) -> None:
+        from modules.sekre.checkboxes import detect_disposition_checkboxes
+
+        with tempfile.TemporaryDirectory() as td:
+            pdf = self._make_checkbox_pdf(Path(td), "dua-sifat.pdf", {"Biasa", "Segera"}, set())
+            out = detect_disposition_checkboxes(pdf)
+            self.assertTrue(out["sifat_ambiguous"])
+            self.assertEqual(out["sifat"], "")
+            self.assertEqual(out["penerima"], [])
+
+    def test_ensure_tables_migrates_penerima_column_without_dropping_rows(self) -> None:
+        import sqlite3
+        from sqlalchemy import create_engine, text
+
+        from modules.sekre.service import service as sekre_service
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db_path = root / "legacy.db"
+            con = sqlite3.connect(db_path)
+            con.executescript(
+                """
+                CREATE TABLE sekre_bundles (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    agenda_number INTEGER NOT NULL,
+                    no_berkas INTEGER NOT NULL,
+                    kode_klasifikasi VARCHAR(64) NOT NULL DEFAULT '',
+                    tanggal_agenda VARCHAR(20) NOT NULL DEFAULT '',
+                    tanggal_surat VARCHAR(20) NOT NULL DEFAULT '',
+                    asal_surat TEXT NOT NULL DEFAULT '',
+                    nomor_surat VARCHAR(255) NOT NULL DEFAULT '',
+                    hal TEXT NOT NULL DEFAULT '',
+                    lampiran VARCHAR(255) NOT NULL DEFAULT '',
+                    jenis_surat VARCHAR(128) NOT NULL DEFAULT '',
+                    sifat VARCHAR(64) NOT NULL DEFAULT '',
+                    kategori VARCHAR(64) NOT NULL DEFAULT '',
+                    tingkat_kk VARCHAR(32) NOT NULL DEFAULT '',
+                    nomor_surat_tugas VARCHAR(255) NOT NULL DEFAULT '',
+                    digitalisasi INTEGER NOT NULL DEFAULT 0,
+                    link_display VARCHAR(255) NOT NULL DEFAULT '',
+                    link_url TEXT NOT NULL DEFAULT '',
+                    bentuk_surat VARCHAR(32) NOT NULL DEFAULT '',
+                    unit_pengolah TEXT NOT NULL DEFAULT '',
+                    lokasi_simpan TEXT NOT NULL DEFAULT '',
+                    rak VARCHAR(64) NOT NULL DEFAULT '',
+                    box VARCHAR(64) NOT NULL DEFAULT '',
+                    folder VARCHAR(64) NOT NULL DEFAULT '',
+                    keterangan TEXT NOT NULL DEFAULT '',
+                    source_name TEXT NOT NULL DEFAULT '',
+                    created_at FLOAT NOT NULL
+                );
+                INSERT INTO sekre_bundles
+                    (agenda_number, no_berkas, sifat, created_at)
+                    VALUES (1898, 1, 'Biasa', 0);
+                """
+            )
+            con.commit()
+            con.close()
+
+            eng = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False}, future=True)
+            self.addCleanup(eng.dispose)
+            patches = [
+                patch("modules.sekre.service.init_db", lambda: None),
+                patch("core.db.engine", eng),
+            ]
+            for p in patches:
+                p.start()
+                self.addCleanup(p.stop)
+
+            sekre_service.ensure_tables()
+
+            with eng.connect() as conn:
+                cols = {row[1] for row in conn.execute(text("PRAGMA table_info(sekre_bundles)"))}
+            self.assertIn("penerima", cols)
+            with eng.connect() as conn:
+                rows = conn.execute(text("SELECT agenda_number, sifat, penerima FROM sekre_bundles")).fetchall()
+            self.assertEqual(rows[0][0], 1898)
+            self.assertEqual(rows[0][1], "Biasa")
+            self.assertEqual(rows[0][2], "")
+
+    def test_map_extraction_builds_disposisi_uraian_with_penerima(self) -> None:
+        from modules.sekre.service import service as sekre_service
+
+        factory, _root = _make_temp_db(self)
+        eng = factory.kw["bind"]
+        settings = {"sekre_no_berkas_terakhir": "0"}
+        patches = [
+            patch("modules.sekre.service.SessionLocal", factory),
+            patch("modules.sekre.service.init_db", lambda: None),
+            patch("modules.sekre.service.load_settings", lambda: dict(settings)),
+            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+            patch("core.db.engine", eng),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        from modules.sekre.models import SekreBundle, SekreItem
+        SekreBundle.__table__.create(bind=eng, checkfirst=True)
+        SekreItem.__table__.create(bind=eng, checkfirst=True)
+
+        extraction = {
+            "no_berkas": "1898",
+            "kode_klasifikasi": "KP.16.04",
+            "items": [
+                {
+                    "jenis_dokumen": "DISPOSISI",
+                    "nama_jenis_surat": "Disposisi",
+                    "nomor_dokumen": "1898",
+                    "tanggal_iso": "2026-12-19",
+                    "dari": "Direktur Umum LPP TVRI",
+                    "perihal": "Sosialisasi Layanan",
+                    "uraian_informasi": "Disposisi awal",
+                },
+                {
+                    "jenis_dokumen": "SURAT",
+                    "nama_jenis_surat": "Surat",
+                    "nomor_dokumen": "16119/X",
+                    "tanggal_iso": "2026-12-19",
+                    "dari": "Direktur Umum LPP TVRI",
+                    "perihal": "Sosialisasi Layanan",
+                    "uraian_informasi": "Surat asli",
+                },
+            ],
+        }
+        checkboxes = {
+            "sifat": "Penting",
+            "sifat_ambiguous": False,
+            "penerima": ["Kasubag TU", "PPK 1"],
+            "penerima_ambiguous": False,
+            "is_scan": False,
+        }
+        bundle = sekre_service.map_extraction_to_bundle(
+            extraction, settings={}, source_name="1898.pdf", checkboxes=checkboxes
+        )
+        uraian_all = " | ".join(str(item["uraian"]) for item in bundle["items"])
+        self.assertIn("Kepada Kasubag TU dan PPK 1", uraian_all)
+        self.assertEqual(bundle["penerima"], "Kasubag TU dan PPK 1")
+        self.assertEqual(bundle["sifat"], "Penting")
+        self.assertEqual(bundle["unit_pengolah"], "Tata Usaha")
+
+        # Tanpa checkbox: uraian disposisi tetap terbentuk, sifat kembali bawaan
+        bundle_plain = sekre_service.map_extraction_to_bundle(extraction, settings={}, source_name="1898.pdf")
+        uraian_plain = " | ".join(str(item["uraian"]) for item in bundle_plain["items"])
+        self.assertIn("Disposisi dari Direktur Umum LPP TVRI", uraian_plain)
+        self.assertNotIn("Kepada", uraian_plain)
+        self.assertEqual(bundle_plain["sifat"], "Biasa")
+        self.assertEqual(bundle_plain["penerima"], "")
+
+
 class SekreUiTests(unittest.TestCase):
     """UI Sekre 4-tab (redesign Task 7): proses PDF async, review, data, pengaturan."""
 

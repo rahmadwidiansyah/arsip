@@ -6,7 +6,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from core.db import SessionLocal, init_db
 from core.settings import load_settings, save_settings
@@ -92,6 +92,16 @@ class SekreService:
 
         SekreBundle.__table__.create(bind=engine, checkfirst=True)
         SekreItem.__table__.create(bind=engine, checkfirst=True)
+
+        # Migrasi ringan: tambahkan kolom penerima pada DB lama tanpa menurunkan ulang tabel.
+        with engine.begin() as conn:
+            existing = {
+                row[1] for row in conn.execute(text("PRAGMA table_info(sekre_bundles)")).fetchall()
+            }
+            if existing and "penerima" not in existing:
+                conn.execute(
+                    text("ALTER TABLE sekre_bundles ADD COLUMN penerima TEXT NOT NULL DEFAULT ''")
+                )
 
     # ---------- nomor ----------
     def get_next_numbers(self) -> Dict[str, int]:
@@ -185,6 +195,7 @@ class SekreService:
             "folder": _clean(common.get("folder") or ""),
             "keterangan": _clean(common.get("keterangan") or ""),
             "source_name": _clean(common.get("source_name") or ""),
+            "penerima": _clean(common.get("penerima") or ""),
             "items": items,
         }
         return bundle
@@ -345,6 +356,7 @@ class SekreService:
                 folder=bundle["folder"],
                 keterangan=bundle["keterangan"],
                 source_name=bundle["source_name"],
+                penerima=bundle["penerima"],
                 created_at=now,
             )
             session.add(row)
@@ -420,7 +432,21 @@ class SekreService:
             no_berkas_override="",
         )
         validated = validate_extraction(extraction, ocr_result, settings)
-        mapped = self.map_extraction_to_bundle(validated, settings=settings, source_name=source_name)
+
+        # Halaman digital: deteksi centang vektor untuk Sifat/Penerima (tanpa OCR).
+        checkbox_result: Optional[Dict[str, Any]] = None
+        try:
+            from modules.sekre.checkboxes import detect_disposition_checkboxes
+
+            probed = detect_disposition_checkboxes(Path(pdf_path))
+            if not probed.get("is_scan"):
+                checkbox_result = probed
+        except Exception:  # noqa: BLE001
+            checkbox_result = None
+
+        mapped = self.map_extraction_to_bundle(
+            validated, settings=settings, source_name=source_name, checkboxes=checkbox_result
+        )
         return {
             "ok": True,
             "ocr_meta": {
@@ -431,10 +457,24 @@ class SekreService:
             },
             "result": validated,
             "bundle": mapped,
+            "checkboxes": checkbox_result,
         }
 
-    def map_extraction_to_bundle(self, extraction: Dict[str, Any], settings: Optional[Dict[str, Any]] = None, source_name: str = "") -> Dict[str, Any]:
+    def map_extraction_to_bundle(
+        self,
+        extraction: Dict[str, Any],
+        settings: Optional[Dict[str, Any]] = None,
+        source_name: str = "",
+        checkboxes: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         settings = settings or load_settings()
+        cb = checkboxes or {}
+        checkbox_sifat = _clean(cb.get("sifat"))
+        penerima_list = [str(x).strip() for x in (cb.get("penerima") or []) if str(x).strip()]
+        penerima_ambiguous = bool(cb.get("penerima_ambiguous"))
+        penerima_text = " dan ".join(penerima_list) if not penerima_ambiguous else ""
+        sifat = checkbox_sifat if checkbox_sifat and not cb.get("sifat_ambiguous") else "Biasa"
+
         items = extraction.get("items") or []
         disposisi = next((i for i in items if isinstance(i, dict) and i.get("jenis_dokumen") == "DISPOSISI"), None)
         main = None
@@ -460,6 +500,17 @@ class SekreService:
             if not isinstance(it, dict):
                 continue
             if it.get("jenis_dokumen") == "DISPOSISI":
+                asal_disposisi = _clean(it.get("dari") or asal)
+                uraian_disposisi = f"Disposisi dari {asal_disposisi}" if asal_disposisi else "Disposisi"
+                if penerima_text:
+                    uraian_disposisi += f" — Kepada {penerima_text}"
+                bundle_items.append({
+                    "no_item": len(bundle_items) + 1,
+                    "uraian": uraian_disposisi,
+                    "tanggal_surat": _norm_date_iso(it.get("tanggal_iso") or tanggal_surat),
+                    "tingkat": "Asli",
+                    "jumlah": 1,
+                })
                 continue
             bundle_items.append({
                 "no_item": len(bundle_items) + 1,
@@ -488,7 +539,8 @@ class SekreService:
             "hal": hal,
             "lampiran": "-",
             "jenis_surat": jenis,
-            "sifat": "Biasa",
+            "sifat": sifat,
+            "penerima": penerima_text,
             "kategori": "Intern",
             "tingkat_perkembangan": "Asli",
             "nomor_surat_tugas": "",

@@ -40,6 +40,7 @@ class SekreBundle(Base):
     folder: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     keterangan: Mapped[str] = mapped_column(Text, default="", nullable=False)
     source_name: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    penerima: Mapped[str] = mapped_column(Text, default="", nullable=False)
     created_at: Mapped[float] = mapped_column(Float, nullable=False)
 
     items: Mapped[List["SekreItem"]] = relationship(
@@ -74,6 +75,7 @@ class SekreBundle(Base):
             "folder": self.folder,
             "keterangan": self.keterangan,
             "source_name": self.source_name,
+            "penerima": self.penerima,
             "created_at": self.created_at,
         }
         if include_items:
