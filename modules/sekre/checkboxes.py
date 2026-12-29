@@ -1,23 +1,30 @@
-"""Deteksi checkbox vektor pada lembar disposisi digital (PyMuPDF, tanpa OCR).
+"""Deteksi centang Sifat/Penerima pada lembar disposisi TVRI (PyMuPDF, tanpa OCR).
 
-Halaman disposisi digital TVRI berisi kotak persegi kecil (8-16pt) di samping
-label Sifat (Biasa/Segera/Penting/Rahasia) dan baris Penerima (Kasubag TU,
-PPK 1, PPK 2). Kotak tercentang ditandai stroke gelap di dalam kotak; kotak
-kosong hanya punya bingkai. Deteksi: ambil kandidat persegi dari
-`page.get_drawings()`, render crop interior (inset 1.5pt) dalam grayscale 4x,
-hitung rasio piksel gelap — di atas ambang berarti centang.
+Lembar disposisi digital memuat kotak persegi kecil (8-16pt) di baris Sifat
+(Biasa/Segera/Penting/Rahasia) dan sel kolom centang pada tabel Penerima.
+Centang dapat digambar sebagai (a) kotak terisi gelap (sketsa/PDF buatan)
+atau (b) tanda centang "✓" berupa segmen garis miring di dalam sel (form
+TVRI asli). Deteksi:
+
+* kandidat kotak persegi diambil dari `page.get_drawings()` (item "re");
+* segmen garis miring (item "l" diagonal) dianggap tanda centang;
+* sel/kotak disebut tercentang bila ada segmen miring di dalamnya ATAU rasio
+  piksel gelap interior melebihi ambang (untuk kotak terisi);
+* label di kanan sel/kotak menentukan apakah itu Sifat atau Penerima;
+* tabel Penerima dibatasi vertikal antara baris Sifat dan seksi
+  "Disposisi/Catatan" agar centang di seksi lain tidak ikut terhitung.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pymupdf
 
-# Label yang dikenali pada lembar disposisi (standar TVRI).
+# Label Sifat yang dikenali pada lembar disposisi (standar TVRI).
 SIFAT_LABELS = ("Biasa", "Segera", "Penting", "Rahasia")
-PEMENERIMA_LABELS = ("Kasubag TU", "PPK 1", "PPK 2")
 
 # Batas ukuran kotak persegi (pt) dan rasio piksel gelap minimum untuk "centang".
 MIN_BOX = 8.0
@@ -26,7 +33,17 @@ BOX_INSET = 1.5
 RENDER_ZOOM = 4.0
 
 _SIFAT_LOOKUP = {label.lower(): label for label in SIFAT_LABELS}
-_PENERIMA_LOOKUP = {label.lower(): label for label in PEMENERIMA_LABELS}
+
+# Kepala seksi penerima pada form: "Ketua Tim PP <bagian>" -> "Katim PP <bagian>".
+_KETUA_TIM_PP = re.compile(r"^Ketua\s+Tim\s+PP\s+(.+)$", flags=re.IGNORECASE)
+
+
+def _normalize_penerima(label: str) -> str:
+    text = " ".join(str(label or "").split())
+    m = _KETUA_TIM_PP.match(text)
+    if m:
+        return f"Katim PP {m.group(1).strip()}"
+    return text
 
 
 def detect_disposition_checkboxes(
@@ -42,9 +59,9 @@ def detect_disposition_checkboxes(
           "sifat": str,                 # label Sifat bila tepat satu tercentang, "" bila ambigu/kosong
           "sifat_matches": List[str],   # semua label Sifat yang tercentang
           "sifat_ambiguous": bool,      # benar bila jumlah centang Sifat != 1
-          "penerima": List[str],        # label Penerima tercentang, urut dari atas ke bawah
-          "penerima_ambiguous": bool,   # benar bila satu baris Penerima punya >1 kotak tercentang
-          "is_scan": bool,              # benar bila tidak ada kotak vektor (halaman scan)
+          "penerima": List[str],        # label Penerima tercentang (dinormalisasi), urut atas->bawah
+          "penerima_ambiguous": bool,   # benar bila satu label Penerima tercentang >1 kali
+          "is_scan": bool,             # benar bila tidak ada kotak vektor (halaman scan)
         }
     """
     doc = pymupdf.open(str(pdf_path))
@@ -54,37 +71,69 @@ def detect_disposition_checkboxes(
         page = doc[page_index]
 
         boxes = _candidate_boxes(page)
-        lines = _line_labels(page)
+        check_segs = _diagonal_segments(page)
+        words = page.get_text("words")
 
-        checked: List[Dict[str, Any]] = []
+        if not boxes:
+            # Tanpa kotak vektor Sifat/Penerima: halaman dianggap hasil scan.
+            return {
+                "sifat": "",
+                "sifat_matches": [],
+                "sifat_ambiguous": True,
+                "penerima": [],
+                "penerima_ambiguous": False,
+                "is_scan": True,
+            }
+
+        # Rentang vertikal tabel Penerima: dari bawah baris Sifat sampai seksi
+        # "Disposisi/Catatan" (atau bawah halaman bila tidak ditemukan).
+        sifat_y1 = max(b.y1 for b in boxes)
+        section_y0s = [
+            w[1]
+            for w in words
+            if w[4].strip() in ("Disposisi", "Catatan") and w[1] > sifat_y1
+        ]
+        penerima_bottom = min(section_y0s) if section_y0s else page.rect.height
+
+        checked_cells: List[Tuple[float, str]] = []  # (y_pusat, label_kiri_kanan)
+
+        # (a) Kotak persegi tercentang (interior gelap atau berisi centang miring).
         for box in boxes:
-            ratio = _fill_ratio(page, box, dark_threshold=dark_threshold)
-            if ratio >= fill_ratio_threshold:
-                checked.append({"box": box, "ratio": ratio})
+            if not _is_box_checked(page, box, check_segs, dark_threshold, fill_ratio_threshold):
+                continue
+            label = _right_label(words, box.x1, (box.y0 + box.y1) / 2.0)
+            if label:
+                checked_cells.append(((box.y0 + box.y1) / 2.0, label))
+
+        # (b) Centang miring di sel tabel Penerima (bukan di dalam kotak Sifat).
+        for seg in check_segs:
+            cx, cy = (seg[0] + seg[2]) / 2.0, (seg[1] + seg[3]) / 2.0
+            if not (sifat_y1 - 2.0 <= cy <= penerima_bottom):
+                continue
+            if any(_segment_inside_box(seg, box) for box in boxes):
+                continue
+            label = _penerima_row_label(words, cx, cy)
+            if label:
+                checked_cells.append((cy, label))
 
         sifat_matches: List[str] = []
-        penerima_hits: Dict[str, List[float]] = {}
-        penerima_y: Dict[str, float] = {}
-        boxes_per_label: Dict[str, int] = {}
+        penerima_hits: List[Tuple[float, str]] = []
+        for y, raw_label in checked_cells:
+            canon = _SIFAT_LOOKUP.get(" ".join(raw_label.lower().split()))
+            if canon is not None:
+                if canon not in sifat_matches:
+                    sifat_matches.append(canon)
+            else:
+                penerima_hits.append((y, _normalize_penerima(raw_label)))
 
-        for hit in checked:
-            label = _nearest_label(hit["box"], lines)
-            if label is None:
-                continue
-            text_norm = " ".join(label["text"].lower().split())
-            if text_norm in _SIFAT_LOOKUP:
-                canonical = _SIFAT_LOOKUP[text_norm]
-                if canonical not in sifat_matches:
-                    sifat_matches.append(canonical)
-            elif text_norm in _PENERIMA_LOOKUP:
-                canonical = _PENERIMA_LOOKUP[text_norm]
-                penerima_hits[canonical] = penerima_hits.get(canonical, [])
-                penerima_hits[canonical].append(1)
-                boxes_per_label[canonical] = boxes_per_label.get(canonical, 0) + 1
-                penerima_y[canonical] = label["y0"]
-
-        penerima = sorted(penerima_hits, key=lambda name: penerima_y.get(name, 0.0))
-        penerima_ambiguous = any(count > 1 for count in boxes_per_label.values())
+        # Urut penerima dari atas ke bawah, buang duplikat label.
+        penerima: List[str] = []
+        count: Dict[str, int] = {}
+        for _y, label in sorted(penerima_hits, key=lambda t: t[0]):
+            count[label] = count.get(label, 0) + 1
+            if label not in penerima:
+                penerima.append(label)
+        penerima_ambiguous = any(n > 1 for n in count.values())
 
         return {
             "sifat": sifat_matches[0] if len(sifat_matches) == 1 else "",
@@ -92,7 +141,7 @@ def detect_disposition_checkboxes(
             "sifat_ambiguous": len(sifat_matches) != 1,
             "penerima": penerima,
             "penerima_ambiguous": penerima_ambiguous,
-            "is_scan": len(boxes) == 0,
+            "is_scan": False,
         }
     finally:
         doc.close()
@@ -118,45 +167,79 @@ def _candidate_boxes(page: pymupdf.Page) -> List[pymupdf.Rect]:
     return boxes
 
 
-def _line_labels(page: pymupdf.Page) -> List[Dict[str, Any]]:
-    """Baris teks dengan bbox (untuk pencocokan label terdekat)."""
-    labels: List[Dict[str, Any]] = []
-    for block in page.get_text("dict")["blocks"]:
-        if block.get("type") != 0:
-            continue
-        for line in block.get("lines", []):
-            text = " ".join(span.get("text", "") for span in line.get("spans", [])).strip()
-            if not text:
+def _diagonal_segments(page: pymupdf.Page) -> List[Tuple[float, float, float, float]]:
+    """Segmen garis miring (bukan grid sumbu) yang dapat menandai centang."""
+    segs: List[Tuple[float, float, float, float]] = []
+    for drawing in page.get_drawings():
+        for item in drawing.get("items", []):
+            if item[0] != "l":
                 continue
-            x0, y0, x1, y1 = line["bbox"]
-            labels.append({"text": text, "x0": x0, "y0": y0, "x1": x1, "y1": y1})
-    return labels
+            a, b = item[1], item[2]
+            if abs(b.x - a.x) > 2.0 and abs(b.y - a.y) > 2.0:
+                segs.append(
+                    (min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
+                )
+    return segs
 
 
-def _nearest_label(
-    box: pymupdf.Rect, lines: List[Dict[str, Any]]
-) -> Optional[Dict[str, Any]]:
-    """Label baris terdekat dengan kotak (horizontal bersebelahan + pusat vertikal)."""
-    best: Optional[Dict[str, Any]] = None
-    best_key: Optional[tuple] = None
-    box_cy = (box.y0 + box.y1) / 2.0
-    for line in lines:
-        line_cy = (line["y0"] + line["y1"]) / 2.0
-        if abs(line_cy - box_cy) > 20:
-            continue
-        if line["x0"] >= box.x1 - 2:
-            hdist = line["x0"] - box.x1  # label di kanan kotak
-        elif line["x1"] <= box.x0 + 2:
-            hdist = box.x0 - line["x1"]  # label di kiri kotak
-        else:
-            continue  # bertumpuk dengan kotak — bukan label pasangan
-        if hdist > 40:
-            continue
-        key = (abs(line_cy - box_cy), hdist)
-        if best_key is None or key < best_key:
-            best_key = key
-            best = line
-    return best
+def _segment_inside_box(
+    seg: Tuple[float, float, float, float], box: pymupdf.Rect
+) -> bool:
+    x0, y0, x1, y1 = seg
+    margin = 0.5
+    return (
+        box.x0 + margin <= x0
+        and x1 <= box.x1 - margin
+        and box.y0 + margin <= y0
+        and y1 <= box.y1 - margin
+    )
+
+
+def _is_box_checked(
+    page: pymupdf.Page,
+    box: pymupdf.Rect,
+    check_segs: List[Tuple[float, float, float, float]],
+    dark_threshold: int,
+    fill_ratio_threshold: float,
+) -> bool:
+    """Sel/kotak tercentang bila ada centang miring di dalam atau interior gelap."""
+    for seg in check_segs:
+        if _segment_inside_box(seg, box):
+            return True
+    return _fill_ratio(page, box, dark_threshold) >= fill_ratio_threshold
+
+
+def _right_label(
+    words: List[List[Any]], x_ref: float, y_center: float
+) -> str:
+    """Teks di kanan kotak/sel pada baris yang sama (pencocokan pusat baris)."""
+    cand = [
+        w
+        for w in words
+        if abs(_word_center_y(w) - y_center) <= 7.0
+        and x_ref - 2.0 <= w[0] <= x_ref + 80.0
+    ]
+    cand.sort(key=lambda w: w[0])
+    return " ".join(str(w[4]).strip() for w in cand if str(w[4]).strip())
+
+
+def _penerima_row_label(words: List[List[Any]], cx: float, cy: float) -> str:
+    """Nama penerima pada baris centang (sel kolom kiri/kanan form)."""
+    if cx < 200.0:
+        x_lo, x_hi = 80.0, 305.0  # sel nama kiri
+    else:
+        x_lo, x_hi = 350.0, 470.0  # sel nama kanan
+    cand = [
+        w
+        for w in words
+        if abs(_word_center_y(w) - cy) <= 7.0 and x_lo <= w[0] <= x_hi
+    ]
+    cand.sort(key=lambda w: w[0])
+    return " ".join(str(w[4]).strip() for w in cand if str(w[4]).strip())
+
+
+def _word_center_y(word: List[Any]) -> float:
+    return (word[1] + word[3]) / 2.0
 
 
 def _fill_ratio(

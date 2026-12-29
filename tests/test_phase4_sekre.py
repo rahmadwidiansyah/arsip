@@ -59,7 +59,7 @@ SAMPLES = [
             "sifat": "Biasa",
             "kategori": "Ekstern",
             "tingkat_perkembangan": "Asli",
-            "kode_klasifikasi": "KP.04.02",
+            "kode_klasifikasi": "KP.16.04",
             "unit_pengolah": "Tata Usaha",
             "lokasi_simpan": "Drive Kesekretariatan",
             "link_url": "",
