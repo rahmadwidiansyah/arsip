@@ -13,6 +13,10 @@ FLAG_MESSAGES = {
         "Kualitas OCR scan rendah atau buram pada sebagian halaman. "
         "Periksa nomor surat dan tanggal."
     ),
+    "TEKS_MENCURIGAKAN": (
+        "Teks dokumen mengandung indikasi upaya injeksi prompt (mis. perintah "
+        "menimpa aturan). Hasil ekstraksi perlu pemeriksaan manual."
+    ),
     "PAGE_COUNT_MISMATCH": (
         "Total kolom Jumlah halaman item tidak sama dengan jumlah halaman PDF."
     ),
@@ -173,13 +177,21 @@ def validate_extraction(
             flags.append("DATE_ANOMALY")
 
     low_text_pages = _coerce_int(ocr_result.get("low_text_pages"), 0)
-    if low_text_pages > 0 and "OCR_LOW_QUALITY" not in flags:
+    low_text_classified = bool(ocr_result.get("classified"))
+    scan_buram_pages = _coerce_int(ocr_result.get("scan_buram_pages"), 0)
+    # Flag kualitas rendah bila ada halaman minim teks DAN (belum terklasifikasi
+    # via vision ATAU ada halaman scan_buram). Halaman foto/lampiran/kosong yang
+    # sudah terklasifikasi tidak memicu penalti.
+    if low_text_pages > 0 and "OCR_LOW_QUALITY" not in flags and (
+        not low_text_classified or scan_buram_pages > 0
+    ):
         flags.append("OCR_LOW_QUALITY")
 
     penalty = 0.0
     for flag in flags:
         if flag in (
             "OCR_LOW_QUALITY",
+            "TEKS_MENCURIGAKAN",
             "KODE_KLASIFIKASI_TIDAK_TERDAFTAR",
             "MISSING_AGENDA_NUMBER",
             "DATE_ANOMALY",
