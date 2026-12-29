@@ -12,31 +12,34 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .paths import (
-    CONFIG_DIR,
-    DATA_DIR,
     DATABASE_PATH,
     MASTER_XLSX_FILE,
-    BASE_DIR,
     SECRET_KEY_PATH,
     SECRET_VAULT_PATH,
     SETTINGS_FILE,
     SKILL_FILE,
+    resolve_runtime_root,
 )
 
 BACKUP_MANIFEST = "backup-manifest.json"
-DEFAULT_INCLUDE = [
-    SETTINGS_FILE,
-    MASTER_XLSX_FILE,
-    SKILL_FILE,
-    DATABASE_PATH,
-    SECRET_VAULT_PATH,
-    SECRET_KEY_PATH,
-]
 
 
-def _safe_rel(path: Path) -> str:
+def _default_include_paths() -> List[Path]:
+    """Daftar file permanen default, relatif terhadap root runtime saat ini."""
+    root = resolve_runtime_root()
+    return [
+        root / "config" / SETTINGS_FILE.name,
+        root / "config" / MASTER_XLSX_FILE.name,
+        root / "skills" / SKILL_FILE.name,
+        root / "data" / DATABASE_PATH.name,
+        root / "data" / SECRET_VAULT_PATH.name,
+        root / "data" / SECRET_KEY_PATH.name,
+    ]
+
+
+def _safe_rel(path: Path, root: Path) -> str:
     try:
-        return str(path.resolve().relative_to(BASE_DIR.resolve())).replace("\\", "/")
+        return str(path.resolve().relative_to(root.resolve())).replace("\\", "/")
     except Exception:
         return path.name
 
@@ -61,10 +64,16 @@ def create_backup_archive(
 ) -> Path:
     """Buat arsip zip berisi data permanen. Arsip dapat berisi rahasia lokal."""
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
-    dest = Path(destination) if destination else (DATA_DIR / "backups" / f"ocr-arsip-backup-{ts}.zip")
+    runtime_root = resolve_runtime_root()
+    default_db = runtime_root / "data" / DATABASE_PATH.name
+    dest = (
+        Path(destination)
+        if destination
+        else (runtime_root / "data" / "backups" / f"ocr-arsip-backup-{ts}.zip")
+    )
     dest.parent.mkdir(parents=True, exist_ok=True)
 
-    items = include_paths or DEFAULT_INCLUDE
+    items = include_paths if include_paths is not None else _default_include_paths()
     manifest: Dict[str, object] = {
         "app": "ocr-arsip",
         "created_at": datetime.now().isoformat(timespec="seconds"),
@@ -78,10 +87,10 @@ def create_backup_archive(
             src = Path(src)
             if not src.exists() or not src.is_file():
                 continue
-            rel = _safe_rel(src)
+            rel = _safe_rel(src, runtime_root)
             out = files_root / rel
             out.parent.mkdir(parents=True, exist_ok=True)
-            if src.resolve() == DATABASE_PATH.resolve():
+            if src.resolve() == default_db.resolve():
                 _backup_sqlite(src, out)
             else:
                 shutil.copy2(src, out)
@@ -101,9 +110,9 @@ def create_backup_archive(
 
 
 def restore_backup_archive(archive_path: Path, target_root: Optional[Path] = None) -> Dict[str, object]:
-    """Pulihkan arsip backup ke root project/data. Menimpa file target yang ada."""
+    """Pulihkan arsip backup ke root runtime. Menimpa file target yang ada."""
     archive = Path(archive_path)
-    root = Path(target_root) if target_root else BASE_DIR
+    root = Path(target_root) if target_root else resolve_runtime_root()
     if not archive.exists():
         raise FileNotFoundError(f"File backup tidak ditemukan: {archive}")
 

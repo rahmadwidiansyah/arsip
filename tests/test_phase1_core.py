@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
+import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -818,6 +821,82 @@ class ReferenceAndBootstrapTests(unittest.TestCase):
             "multiprocessing",
             (repo_root / "src" / "worker.py").read_text(encoding="utf-8"),
         )
+
+
+class PlatformdirsRuntimeRootTests(unittest.TestCase):
+    def test_paths_uses_platformdirs_when_env_or_frozen_and_seeds_defaults(self) -> None:
+        import core.paths as core_paths
+        from core.paths import BASE_DIR, resolve_runtime_root, seed_bundled_defaults
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        runtime_root = Path(tmp.name)
+
+        # Branch frozen: tanpa env var, sys.frozen=1 mengarah ke platformdirs.
+        with patch.object(core_paths, "user_data_dir", return_value=str(runtime_root)), \
+             patch.object(sys, "frozen", True, create=True):
+            self.assertEqual(resolve_runtime_root(), runtime_root)
+
+        # Branch env: OCR_ARSIP_USE_PLATFORMDIRS=1 + seed defaults.
+        with patch.dict(os.environ, {"OCR_ARSIP_USE_PLATFORMDIRS": "1"}), \
+             patch.object(core_paths, "user_data_dir", return_value=str(runtime_root)):
+            self.assertEqual(resolve_runtime_root(), runtime_root)
+            (runtime_root / "config").mkdir(parents=True, exist_ok=True)
+            existing = runtime_root / "config" / "settings.json"
+            existing.write_text('{"llm_provider": "keep"}', encoding="utf-8")
+            seed_bundled_defaults(BASE_DIR, runtime_root)
+
+        # Skill di-seed dari bundle repo; file config yang sudah ada tak ditimpa.
+        self.assertTrue((runtime_root / "skills" / "arsip_tvri_extractor.md").exists())
+        self.assertEqual(existing.read_text(encoding="utf-8"), '{"llm_provider": "keep"}')
+        # Repo tidak tersentuh.
+        self.assertTrue((BASE_DIR / "config" / "settings.json").exists())
+        self.assertTrue((BASE_DIR / "skills" / "arsip_tvri_extractor.md").exists())
+
+    def test_backup_and_restore_work_against_custom_runtime_root(self) -> None:
+        import core.paths as core_paths
+        from core.backup import create_backup_archive, restore_backup_archive
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        runtime_root = Path(tmp.name)
+
+        for sub in ("config", "data", "skills"):
+            (runtime_root / sub).mkdir(parents=True, exist_ok=True)
+        (runtime_root / "config" / "settings.json").write_text(
+            json.dumps({"llm_provider": "openai_compatible"}), encoding="utf-8"
+        )
+        (runtime_root / "skills" / "arsip_tvri_extractor.md").write_text(
+            "# skill", encoding="utf-8"
+        )
+        db = runtime_root / "data" / "ocr_arsip.db"
+        conn = sqlite3.connect(db)
+        conn.execute("create table t(id integer primary key, name text)")
+        conn.execute("insert into t(name) values ('arsip')")
+        conn.commit()
+        conn.close()
+
+        with patch.dict(os.environ, {"OCR_ARSIP_USE_PLATFORMDIRS": "1"}), \
+             patch.object(core_paths, "user_data_dir", return_value=str(runtime_root)):
+            archive = create_backup_archive()
+            self.assertTrue(archive.exists())
+            with zipfile.ZipFile(archive) as zf:
+                names = zf.namelist()
+            self.assertTrue(any(n.endswith("config/settings.json") for n in names))
+            self.assertTrue(any(n.endswith("data/ocr_arsip.db") for n in names))
+
+            target = Path(tmp.name) / "restore-target"
+            result = restore_backup_archive(archive, target_root=target)
+            self.assertTrue(result["ok"])
+
+        restored_settings = target / "config" / "settings.json"
+        restored_db = target / "data" / "ocr_arsip.db"
+        self.assertTrue(restored_settings.exists())
+        self.assertTrue(restored_db.exists())
+        conn2 = sqlite3.connect(restored_db)
+        row = conn2.execute("select name from t").fetchone()
+        conn2.close()
+        self.assertEqual(row[0], "arsip")
 
 
 if __name__ == "__main__":

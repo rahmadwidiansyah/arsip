@@ -23,7 +23,6 @@ from core.paths import (
     SETTINGS_FILE,
     SKILL_FILE,
     SKILLS_DIR,
-    WEB_DIR,
 )
 from core.settings import (
     DEFAULT_SETTINGS as _CORE_DEFAULT_SETTINGS,
@@ -135,7 +134,6 @@ __all__ = [
     "SETTINGS_FILE",
     "SKILLS_DIR",
     "SKILL_FILE",
-    "WEB_DIR",
     "load_public_settings",
     "load_settings",
     "read_env_file",
