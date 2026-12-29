@@ -10,7 +10,7 @@ import httpx
 from sqlalchemy import select
 
 from ...db import SessionLocal
-from .crypto import decrypt
+from .crypto import get_account_api_key
 from .models import AiAccount, AiModel
 from .normalizer import normalize_compatible, normalize_gemini
 
@@ -95,7 +95,7 @@ def discover(account_id: int, force: bool = False, timeout: int = 20) -> Dict[st
             return _result(account_id, "unknown", "error", [], "Akun tidak ditemukan.")
         provider = account.provider
         alias = account.alias
-        api_key = decrypt(account.api_key)
+        api_key = get_account_api_key(account)
         base_url = account.base_url or ""
         last_discovery = account.last_discovery_at
         discovery_status = account.discovery_status

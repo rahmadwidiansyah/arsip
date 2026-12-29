@@ -10,7 +10,7 @@ from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, Text, Unique
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ...db import Base
-from .crypto import decrypt
+from .crypto import get_account_api_key
 
 
 class AiAccount(Base):
@@ -40,7 +40,7 @@ class AiAccount(Base):
     )
 
     def to_safe_dict(self, model_count: int = 0, in_cooldown: bool = False) -> Dict[str, Any]:
-        plain = decrypt(self.api_key)
+        plain = get_account_api_key(self)
         suffix = plain[-4:] if len(plain) >= 4 else ("belum-diisi" if not plain else "••••")
         return {
             "id": self.id,

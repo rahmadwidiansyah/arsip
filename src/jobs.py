@@ -178,16 +178,6 @@ class AiIndex2Entry(Base):
         }
 
 
-class StreamEvent(Base):
-    __tablename__ = "stream_events"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    job_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
-    type: Mapped[str] = mapped_column(String(48), nullable=False)
-    payload: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[float] = mapped_column(Float, nullable=False)
-
-
 class JobEvent(Base):
     __tablename__ = "job_events"
 
@@ -228,6 +218,40 @@ def create_job(
         session.add(job)
     emit_event("job.created", job.id, {"status": "queued", "stage": "queued", "progress": 0})
     return get_job(job.id) or {}
+
+
+def recover_orphaned_running_jobs(session_factory: Any = None) -> int:
+    """Kembalikan job berstatus running yatim ke antrean saat aplikasi dibuka.
+
+    Dipanggil sebelum worker desktop dimulai. Data permanen (DIB, indeks AI,
+    akun AI, dan koreksi pengguna) tidak disentuh.
+    """
+    factory = session_factory or SessionLocal
+    now = time.time()
+    detail = "Dikembalikan ke antrean karena aplikasi sebelumnya berhenti saat job berjalan"
+    with factory.begin() as session:
+        jobs = session.scalars(select(Job).where(Job.status == STATUS_RUNNING)).all()
+        recovered_ids: List[str] = []
+        for job in jobs:
+            job.status = STATUS_QUEUED
+            job.stage = STAGE_QUEUED
+            job.progress = 0
+            job.stage_detail = detail
+            job.error = None
+            job.started_at = None
+            job.finished_at = None
+            job.updated_at = now
+            session.add(
+                JobEvent(
+                    job_id=job.id,
+                    stage=STAGE_QUEUED,
+                    status=STATUS_QUEUED,
+                    detail=detail,
+                    created_at=now,
+                )
+            )
+            recovered_ids.append(job.id)
+    return len(recovered_ids)
 
 
 def get_job(job_id: str, include_events: bool = True) -> Optional[Dict[str, Any]]:
@@ -448,7 +472,11 @@ def set_label(job_id: str, label: str) -> Optional[Dict[str, Any]]:
 
 
 def cleanup_jobs(statuses: List[str], remove_cache: bool = True) -> Dict[str, Any]:
-    """Hapus tugas berdasarkan status, opsional hapus PDF cache yang sudah tak dipakai."""
+    """Hapus tugas sementara berdasarkan status, opsional hapus PDF cache.
+
+    Baris DIB, entri Indeks 2, akun/model AI, dan koreksi pengguna yang sudah
+    tersimpan bersifat permanen dan tidak ikut terhapus.
+    """
     wanted = [status for status in statuses if status in TERMINAL_STATUSES]
     if not wanted and not remove_cache:
         return {"deleted_jobs": 0, "deleted_files": [], "statuses": wanted}
@@ -493,30 +521,8 @@ def cleanup_jobs(statuses: List[str], remove_cache: bool = True) -> Dict[str, An
 
 
 def emit_event(event_type: str, job_id: Optional[str], data: Dict[str, Any]) -> None:
-    payload = {"type": event_type, "job_id": job_id, "data": data}
-    with SessionLocal.begin() as session:
-        session.add(
-            StreamEvent(
-                job_id=job_id,
-                type=event_type,
-                payload=json.dumps(payload, ensure_ascii=False),
-                created_at=time.time(),
-            )
-        )
-
-
-def fetch_stream_events(after_id: int, limit: int = 50) -> List[Dict[str, Any]]:
-    with SessionLocal() as session:
-        rows = session.scalars(
-            select(StreamEvent)
-            .where(StreamEvent.id > after_id)
-            .order_by(StreamEvent.id)
-            .limit(limit)
-        ).all()
-        return [
-            {"id": row.id, "type": row.type, "job_id": row.job_id, "payload": row.payload}
-            for row in rows
-        ]
+    """SSE/stream event dipensiunkan pada Fase 3; dipertahankan sebagai no-op kompatibilitas."""
+    return None
 
 
 def insert_dib_rows(rows: List[Dict[str, Any]]) -> List[int]:

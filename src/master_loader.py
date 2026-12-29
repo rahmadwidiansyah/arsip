@@ -15,7 +15,10 @@ def ensure_master_exists() -> None:
     if not MASTER_XLSX_FILE.exists():
         raise FileNotFoundError(
             f"File master tidak ditemukan di '{MASTER_XLSX_FILE}'. "
-            "Silakan salin file master Excel ke 'config/master_reference.xlsx'."
+            "Letakkan workbook master di config/master_reference.xlsx. "
+            "Workbook ini memuat sheet Master Klas JRA SKKAAD, Master UP, "
+            "Master Indeks 2, dan Master DIB. Setelah file tersedia, jalankan "
+            "kembali proses."
         )
 
 

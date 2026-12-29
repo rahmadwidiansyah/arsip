@@ -11,6 +11,12 @@ import openpyxl
 
 from .config import MASTER_XLSX_FILE, OUTPUT_XLSX_FILE
 from .master_loader import SHEET_ARCHIVE, ensure_master_exists, load_master_data
+from .normalization import (
+    normalize_kode_klasifikasi,
+    normalize_no_berkas,
+    sanitize_spreadsheet_cell,
+    sanitize_xlsx_text,
+)
 
 FIRST_DATA_ROW = 10
 PAYLOAD_COL_INDEXES = [0, 4, 5, 6, 7, 9, 19]
@@ -19,10 +25,13 @@ DATE_NUMBER_FORMAT = "mm-dd-yy"
 _INDEX2_WRITE_LOCK = threading.Lock()
 
 
-def _tsv_cell(value: Any) -> str:
-    """Satu sel TSV harus satu baris fisik agar paste tidak menggeser kolom."""
+def _tsv_cell(value: Any, allow_formula: bool = False) -> str:
+    """Satu sel TSV harus satu baris fisik dan aman dari formula injection."""
     text = "" if value is None else str(value)
-    return " ".join(text.replace("\t", " ").split())
+    text = " ".join(text.replace("\t", " ").split())
+    if allow_formula:
+        return text
+    return sanitize_spreadsheet_cell(text)
 
 
 def _row_has_payload(row_values: tuple[Any, ...]) -> bool:
@@ -181,9 +190,11 @@ def _append_new_index2_unlocked(
             return False
 
     new_row = ws.max_row + 1
-    ws.cell(new_row, 1).value = indeks_1.strip() or "Umum / Fasilitatif"
-    ws.cell(new_row, 2).value = indeks_2.strip()
-    ws.cell(new_row, 3).value = kode_jra.strip().upper()
+    ws.cell(new_row, 1).value = sanitize_xlsx_text(
+        indeks_1.strip() or "Umum / Fasilitatif"
+    )
+    ws.cell(new_row, 2).value = sanitize_xlsx_text(indeks_2.strip())
+    ws.cell(new_row, 3).value = sanitize_xlsx_text(kode_jra.strip().upper())
     ws.cell(new_row, 4).value = ""
     wb.save(xlsx_path)
     wb.close()
@@ -194,7 +205,7 @@ def append_berkas_to_xlsx(payload: Dict[str, Any]) -> Dict[str, Any]:
     init_output_workbook(force_reset=False)
     state = get_output_state()
 
-    no_berkas_raw = str(payload.get("no_berkas") or "").strip().upper()
+    no_berkas_raw = normalize_no_berkas(payload.get("no_berkas"))
     if not no_berkas_raw or not re.match(r"^[0-9]+[A-Z]?$", no_berkas_raw):
         raise ValueError(
             "Nomor berkas wajib diisi (angka atau angka+huruf seperti 312 atau 312A)."
@@ -204,7 +215,7 @@ def append_berkas_to_xlsx(payload: Dict[str, Any]) -> Dict[str, Any]:
         int(no_berkas_raw) if no_berkas_raw.isdigit() else no_berkas_raw
     )
 
-    kode = str(payload.get("kode_klasifikasi") or "").strip().upper()
+    kode = normalize_kode_klasifikasi(payload.get("kode_klasifikasi"))
     if not kode:
         raise ValueError("Kode klasifikasi wajib diisi.")
 
@@ -250,6 +261,9 @@ def append_berkas_to_xlsx(payload: Dict[str, Any]) -> Dict[str, Any]:
         master_lookup[entry["code"]] = entry
 
     for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            wb.close()
+            raise ValueError(f"Item ke-{idx + 1} harus berupa objek data.")
         r = start_row + idx
         is_first = idx == 0
         item_no = idx + 1
@@ -258,7 +272,13 @@ def append_berkas_to_xlsx(payload: Dict[str, Any]) -> Dict[str, Any]:
             _copy_row_style(ws, FIRST_DATA_ROW, r)
 
         tanggal_dt = _parse_iso_date(str(item.get("tanggal_iso")), item_no)
-        jumlah_val = int(item.get("jumlah") or 1)
+        try:
+            jumlah_val = int(item.get("jumlah") or 1)
+        except (TypeError, ValueError):
+            wb.close()
+            raise ValueError(
+                f"Jumlah halaman item ke-{item_no} tidak valid: {item.get('jumlah')!r}."
+            ) from None
         if jumlah_val < 1:
             wb.close()
             raise ValueError(f"Jumlah halaman item ke-{item_no} minimal 1.")
@@ -270,23 +290,23 @@ def append_berkas_to_xlsx(payload: Dict[str, Any]) -> Dict[str, Any]:
             )
 
         ws.cell(r, 1).value = no_berkas_val if is_first else None
-        ws.cell(r, 2).value = kode
+        ws.cell(r, 2).value = sanitize_xlsx_text(kode)
         ws.cell(r, 3).value = f"=MID(B{r},1,8)"
         ws.cell(r, 4).value = (
             f'=IF(B{r}="","",VLOOKUP(C{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,2,FALSE))'
         )
-        ws.cell(r, 5).value = indeks_2 or None
+        ws.cell(r, 5).value = sanitize_xlsx_text(indeks_2) or None
         ws.cell(r, 6).value = idx + 1
-        ws.cell(r, 7).value = uraian_val
+        ws.cell(r, 7).value = sanitize_xlsx_text(uraian_val)
 
         cell_date = ws.cell(r, 8)
         cell_date.value = tanggal_dt
         cell_date.number_format = DATE_NUMBER_FORMAT
 
-        ws.cell(r, 9).value = development
+        ws.cell(r, 9).value = sanitize_xlsx_text(development)
         ws.cell(r, 10).value = jumlah_val
-        ws.cell(r, 11).value = unit
-        ws.cell(r, 12).value = location
+        ws.cell(r, 11).value = sanitize_xlsx_text(unit)
+        ws.cell(r, 12).value = sanitize_xlsx_text(location)
         ws.cell(r, 13).value = (
             f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,4,FALSE))'
         )
@@ -299,10 +319,14 @@ def append_berkas_to_xlsx(payload: Dict[str, Any]) -> Dict[str, Any]:
         ws.cell(r, 16).value = (
             f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,7,FALSE))'
         )
-        ws.cell(r, 17).value = rack_val
-        ws.cell(r, 18).value = box
-        ws.cell(r, 19).value = folder
-        ws.cell(r, 20).value = drive_url if is_first else None
+        ws.cell(r, 17).value = (
+            rack_val if isinstance(rack_val, int) else sanitize_xlsx_text(rack_val)
+        )
+        ws.cell(r, 18).value = sanitize_xlsx_text(box) if box else None
+        ws.cell(r, 19).value = sanitize_xlsx_text(folder) if folder else None
+        ws.cell(r, 20).value = (
+            sanitize_xlsx_text(drive_url) if is_first and drive_url else None
+        )
 
         kode_info = master_lookup.get(kode, {})
         tsv_indeks_1 = suggested_indeks_1 or str(kode_info.get("fungsi") or "")

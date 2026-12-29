@@ -15,7 +15,9 @@ os.environ["DATABASE_URL"] = f"sqlite:///{Path(_TMP_DIR.name) / 'test_ocr_arsip.
 from src.db import SessionLocal, init_db  # noqa: E402
 from src.llm.adapters.openai_compatible import OpenAICompatibleAdapter  # noqa: E402
 from src.llm.exceptions import AiProviderException, AiRateLimitException, AiTimeoutException  # noqa: E402
+from core import secrets as core_secrets  # noqa: E402
 from src.llm.pool import classifier, discovery, health, manager, resolver  # noqa: E402
+from src.llm.pool import crypto as pool_crypto  # noqa: E402
 from src.llm.pool.crypto import encrypt  # noqa: E402
 from src.llm.pool.models import AiAccount, AiModel, AiRouting  # noqa: E402
 from src.llm.schemas import LLMRequest  # noqa: E402
@@ -24,7 +26,26 @@ from src.llm.schemas import LLMRequest  # noqa: E402
 class OpenAICompatibleAuditTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        tmp_root = Path(_TMP_DIR.name)
+        cls._secret_key_patch = patch.object(
+            core_secrets, "SECRET_KEY_PATH", tmp_root / "secret.key"
+        )
+        cls._secret_vault_patch = patch.object(
+            core_secrets, "SECRET_VAULT_PATH", tmp_root / "secrets.vault"
+        )
+        cls._pool_key_patch = patch.object(
+            pool_crypto, "SECRET_PATH", tmp_root / "legacy_secret.key"
+        )
+        cls._secret_key_patch.start()
+        cls._secret_vault_patch.start()
+        cls._pool_key_patch.start()
         init_db()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._pool_key_patch.stop()
+        cls._secret_vault_patch.stop()
+        cls._secret_key_patch.stop()
 
     def setUp(self) -> None:
         with SessionLocal.begin() as session:

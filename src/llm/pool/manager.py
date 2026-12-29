@@ -11,7 +11,11 @@ from ...db import SessionLocal
 from ..factory import LLMAdapterFactory
 from ..schemas import LLMRequest
 from . import discovery
-from .crypto import decrypt, encrypt
+from .crypto import (
+    delete_account_api_key,
+    get_account_api_key,
+    set_account_api_key,
+)
 from .health import in_cooldown, reset_account
 from .models import AiAccount, AiModel, AiRouting
 from .normalizer import normalize_compatible
@@ -82,7 +86,7 @@ def create_account(
     account = AiAccount(
         provider=provider,
         alias=(alias or "Utama").strip()[:120],
-        api_key=encrypt(api_key.strip()),
+        api_key="",
         base_url=(base_url or "").strip() or None,
         priority=max(1, int(priority)),
         is_active=True,
@@ -92,17 +96,21 @@ def create_account(
         created_at=now,
         updated_at=now,
     )
+    account_id = 0
     with SessionLocal.begin() as session:
         session.add(account)
+        session.flush()
+        account_id = account.id
+        set_account_api_key(account_id, api_key.strip())
 
     if provider == "openai_compatible":
-        _add_manual_model(account.id, model, now)
+        _add_manual_model(account_id, model, now)
     else:
         try:
-            discovery.discover(account.id, force=True)
+            discovery.discover(account_id, force=True)
         except Exception:
             pass
-    return get_account(account.id)
+    return get_account(account_id)
 
 
 def get_account(account_id: int) -> Dict[str, Any]:
@@ -140,7 +148,8 @@ def update_account(
         if priority is not None:
             account.priority = max(1, int(priority))
         if changed_key:
-            account.api_key = encrypt(api_key.strip())
+            set_account_api_key(account.id, api_key.strip())
+            account.api_key = ""
             account.is_valid = True
             account.consecutive_failures = 0
             account.cooldown_until = None
@@ -170,6 +179,7 @@ def delete_account(account_id: int) -> None:
         if remaining == 0:
             raise ValueError("Tidak dapat menghapus satu-satunya akun AI aktif.")
         session.delete(account)
+    delete_account_api_key(account_id)
 
 
 def list_models(account_id: int) -> List[Dict[str, Any]]:
@@ -201,7 +211,7 @@ def test_account(account_id: int, model: Optional[str] = None) -> Dict[str, Any]
         if account is None:
             raise ValueError("Akun tidak ditemukan.")
         provider = account.provider
-        api_key = decrypt(account.api_key)
+        api_key = get_account_api_key(account)
         base_url = account.base_url or ""
         models = [
             row.to_dict()

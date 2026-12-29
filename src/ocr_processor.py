@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import io
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -10,34 +11,94 @@ from PIL import Image
 
 _OCR_ENGINE = None
 _OCR_API = ""
+_OCR_INIT_ATTEMPTED = False
+_OCR_INIT_ERROR = ""
+_OCR_LOCK = threading.Lock()
 
-try:
-    from rapidocr import RapidOCR as _RapidOCRNew
 
-    _OCR_ENGINE = _RapidOCRNew()
-    _OCR_API = "rapidocr_v2"
-except Exception:
-    try:
-        from rapidocr_onnxruntime import RapidOCR as _RapidOCROld
+class OcrEngineError(RuntimeError):
+    """Mesin OCR tidak tersedia atau gagal memproses halaman scan."""
 
-        _OCR_ENGINE = _RapidOCROld()
-        _OCR_API = "rapidocr_v1"
-    except Exception:
+
+def _reset_ocr_engine_state() -> None:
+    """Kosongkan status inisialisasi; dipakai pengujian atau pemulihan manual."""
+    global _OCR_ENGINE, _OCR_API, _OCR_INIT_ATTEMPTED, _OCR_INIT_ERROR
+    with _OCR_LOCK:
         _OCR_ENGINE = None
         _OCR_API = ""
+        _OCR_INIT_ATTEMPTED = False
+        _OCR_INIT_ERROR = ""
 
 
-def _run_rapidocr_on_pixmap(pix: fitz.Pixmap) -> str:
-    if _OCR_ENGINE is None:
-        return (
-            "[PERINGATAN: engine RapidOCR tidak terpasang, "
-            "teks halaman scan tidak terbaca secara lokal]"
+def _get_ocr_engine() -> tuple[Any, str]:
+    global _OCR_ENGINE, _OCR_API, _OCR_INIT_ATTEMPTED, _OCR_INIT_ERROR
+
+    if _OCR_ENGINE is not None:
+        return _OCR_ENGINE, _OCR_API or "rapidocr_v2"
+
+    with _OCR_LOCK:
+        if _OCR_ENGINE is not None:
+            return _OCR_ENGINE, _OCR_API or "rapidocr_v2"
+        if _OCR_INIT_ATTEMPTED:
+            raise OcrEngineError(
+                _OCR_INIT_ERROR
+                or "Mesin OCR RapidOCR tidak tersedia untuk memproses halaman scan."
+            )
+
+        _OCR_INIT_ATTEMPTED = True
+        errors: List[str] = []
+
+        try:
+            from rapidocr import RapidOCR as _RapidOCRNew
+
+            _OCR_ENGINE = _RapidOCRNew()
+            _OCR_API = "rapidocr_v2"
+            _OCR_INIT_ERROR = ""
+            return _OCR_ENGINE, _OCR_API
+        except Exception as exc:
+            errors.append(f"rapidocr: {exc}")
+
+        try:
+            from rapidocr_onnxruntime import RapidOCR as _RapidOCROld
+
+            _OCR_ENGINE = _RapidOCROld()
+            _OCR_API = "rapidocr_v1"
+            _OCR_INIT_ERROR = ""
+            return _OCR_ENGINE, _OCR_API
+        except Exception as exc:
+            errors.append(f"rapidocr_onnxruntime: {exc}")
+
+        _OCR_ENGINE = None
+        _OCR_API = ""
+        detail = "; ".join(errors)
+        _OCR_INIT_ERROR = (
+            "Mesin OCR RapidOCR tidak tersedia atau gagal diinisialisasi. "
+            "Pastikan paket 'rapidocr' dan 'onnxruntime' terpasang dengan benar, "
+            "lalu jalankan ulang aplikasi. Halaman scan tidak dapat diproses "
+            f"tanpa mesin OCR. Detail: {detail[:400]}"
         )
-    img_bytes = pix.tobytes("png")
-    result = _OCR_ENGINE(img_bytes)
+        raise OcrEngineError(_OCR_INIT_ERROR)
 
-    if _OCR_API == "rapidocr_v2":
-        txts = getattr(result, "txts", None) or []
+
+def _run_rapidocr_on_pixmap(
+    pix: fitz.Pixmap, page_num: Optional[int] = None
+) -> str:
+    engine, api = _get_ocr_engine()
+    image_bytes = pix.tobytes("png")
+    try:
+        result = engine(image_bytes)
+    except Exception as exc:
+        page_label = f"halaman {page_num}" if page_num else "halaman scan"
+        raise OcrEngineError(
+            f"OCR {page_label} gagal dijalankan oleh mesin RapidOCR: {exc}. "
+            "Periksa kualitas scan atau pemasangan mesin OCR."
+        ) from exc
+
+    if api == "rapidocr_v2":
+        txts = getattr(result, "txts", None)
+        if txts is None and isinstance(result, tuple) and result:
+            txts = result[0]
+        txts = txts or []
         return "\n".join(str(t).strip() for t in txts if str(t).strip())
 
     if isinstance(result, tuple):
@@ -68,54 +129,62 @@ def extract_pdf_pages(
 ) -> Dict[str, Any]:
     """
     Mengekstrak teks setiap halaman PDF dengan pembatas halaman eksplisit.
-    RapidOCR dijalankan otomatis pada halaman scan murni tanpa text layer.
+    Teks digital dipakai lebih dulu; RapidOCR hanya dijalankan pada halaman
+    scan murni tanpa text layer yang memadai.
     """
-    doc = fitz.open(pdf_path)
-    total_pages = len(doc)
-    if total_pages == 0:
+    path = Path(pdf_path)
+    if not path.exists():
+        raise FileNotFoundError(f"Berkas PDF tidak ditemukan: {path}")
+    try:
+        doc = fitz.open(path)
+    except Exception as exc:
+        raise ValueError(f"Berkas PDF tidak dapat dibuka: {path} ({exc})") from exc
+
+    try:
+        total_pages = len(doc)
+        if total_pages == 0:
+            raise ValueError("File PDF kosong (0 halaman).")
+
+        page_blocks: List[str] = []
+        pages_meta: List[Dict[str, Any]] = []
+        scan_pages = 0
+        low_text_pages = 0
+
+        page1_image_b64 = _encode_page_jpeg_b64(doc[0], dpi=150)
+
+        for idx in range(total_pages):
+            page_num = idx + 1
+            page = doc[idx]
+            raw_text = (page.get_text("text") or "").strip()
+            clean_chars = len("".join(raw_text.split()))
+
+            if clean_chars >= 35:
+                mode = "digital"
+                page_text = raw_text
+            else:
+                mode = "ocr_scan"
+                scan_pages += 1
+                matrix = fitz.Matrix(220 / 72.0, 220 / 72.0)
+                pix = page.get_pixmap(matrix=matrix, alpha=False)
+                page_text = _run_rapidocr_on_pixmap(pix, page_num=page_num)
+
+            if len("".join(page_text.split())) < 25:
+                low_text_pages += 1
+
+            pages_meta.append(
+                {
+                    "page_num": page_num,
+                    "mode": mode,
+                    "char_count": len(page_text),
+                }
+            )
+            page_blocks.append(
+                f"=== [HALAMAN {page_num} DARI {total_pages}] (mode: {mode}) ===\n{page_text}"
+            )
+            if on_page is not None:
+                on_page(page_num, total_pages, mode)
+    finally:
         doc.close()
-        raise ValueError("File PDF kosong (0 halaman).")
-
-    page_blocks: List[str] = []
-    pages_meta: List[Dict[str, Any]] = []
-    scan_pages = 0
-    low_text_pages = 0
-
-    page1_image_b64 = _encode_page_jpeg_b64(doc[0], dpi=150)
-
-    for idx in range(total_pages):
-        page_num = idx + 1
-        page = doc[idx]
-        raw_text = (page.get_text("text") or "").strip()
-        clean_chars = len("".join(raw_text.split()))
-
-        if clean_chars >= 35:
-            mode = "digital"
-            page_text = raw_text
-        else:
-            mode = "ocr_scan"
-            scan_pages += 1
-            matrix = fitz.Matrix(220 / 72.0, 220 / 72.0)
-            pix = page.get_pixmap(matrix=matrix, alpha=False)
-            page_text = _run_rapidocr_on_pixmap(pix)
-
-        if len("".join(page_text.split())) < 25:
-            low_text_pages += 1
-
-        pages_meta.append(
-            {
-                "page_num": page_num,
-                "mode": mode,
-                "char_count": len(page_text),
-            }
-        )
-        page_blocks.append(
-            f"=== [HALAMAN {page_num} DARI {total_pages}] (mode: {mode}) ===\n{page_text}"
-        )
-        if on_page is not None:
-            on_page(page_num, total_pages, mode)
-
-    doc.close()
 
     if low_text_pages > 0:
         ocr_quality_score = max(0.65, 0.88 - (low_text_pages / total_pages) * 0.25)

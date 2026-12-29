@@ -18,6 +18,11 @@ from .jobs import (
     list_index2_entries,
 )
 from .master_loader import load_master_data
+from .normalization import (
+    normalize_kode_klasifikasi,
+    normalize_no_berkas,
+    sanitize_xlsx_text,
+)
 from .xlsx_exporter import (
     DATE_NUMBER_FORMAT,
     FIRST_DATA_ROW,
@@ -32,11 +37,11 @@ from .xlsx_exporter import (
 
 def build_rows(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str, Dict[str, Any] | None]:
     """Validasi payload, hasilkan baris DB, TSV, dan calon entri Indeks 2."""
-    no_berkas_raw = str(payload.get("no_berkas") or "").strip().upper()
+    no_berkas_raw = normalize_no_berkas(payload.get("no_berkas"))
     if not no_berkas_raw or not re.match(r"^[0-9]+[A-Z]?$", no_berkas_raw):
         raise ValueError("Nomor berkas wajib diisi, angka atau angka dengan satu huruf.")
 
-    kode = str(payload.get("kode_klasifikasi") or "").strip().upper()
+    kode = normalize_kode_klasifikasi(payload.get("kode_klasifikasi"))
     if not kode:
         raise ValueError("Kode klasifikasi wajib diisi.")
 
@@ -50,11 +55,14 @@ def build_rows(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str, Dict
     folder = str(payload.get("no_folder") or "").strip()
     drive_url = str(payload.get("drive_url") or "").strip()
 
-    items: List[Dict[str, Any]] = payload.get("items") or []
-    if not items:
+    items = payload.get("items") or []
+    if not isinstance(items, list) or not items:
         raise ValueError("Minimal harus ada 1 item dokumen.")
 
-    master_lookup = {entry["code"]: entry for entry in load_master_data()["classifications"]}
+    master_lookup = {
+        normalize_kode_klasifikasi(entry["code"]): entry
+        for entry in load_master_data()["classifications"]
+    }
     kode_info = master_lookup.get(kode, {})
     indeks_1 = suggested_indeks_1 or str(kode_info.get("fungsi") or "")
 
@@ -63,8 +71,15 @@ def build_rows(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str, Dict
 
     for index, item in enumerate(items):
         item_no = index + 1
+        if not isinstance(item, dict):
+            raise ValueError(f"Item ke-{item_no} harus berupa objek data.")
         tanggal_dt = _parse_iso_date(str(item.get("tanggal_iso") or ""), item_no)
-        jumlah = int(item.get("jumlah") or 1)
+        try:
+            jumlah = int(item.get("jumlah") or 1)
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"Jumlah halaman item ke-{item_no} tidak valid: {item.get('jumlah')!r}."
+            ) from None
         if jumlah < 1:
             raise ValueError(f"Jumlah halaman item ke-{item_no} minimal 1.")
         uraian = str(item.get("uraian_informasi") or "").strip()
@@ -206,13 +221,17 @@ def write_rows_to_workbook(rows: List[Dict[str, Any]]) -> None:
             _copy_row_style(ws, FIRST_DATA_ROW, r)
 
         values = [
-            int(row["no_berkas"]) if row["no_berkas"].isdigit() else row["no_berkas"] or None,
-            row["kode"],
+            (
+                int(row["no_berkas"])
+                if row["no_berkas"].isdigit()
+                else sanitize_xlsx_text(row["no_berkas"]) or None
+            ),
+            sanitize_xlsx_text(row["kode"]),
             f"=MID(B{r},1,8)",
             f'=IF(B{r}="","",VLOOKUP(C{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,2,FALSE))',
-            row["indeks_2"] or None,
+            sanitize_xlsx_text(row["indeks_2"]) or None,
             row["no_item"],
-            row["uraian"],
+            sanitize_xlsx_text(row["uraian"]),
         ]
         for column, value in enumerate(values, start=1):
             ws.cell(r, column).value = value
@@ -224,18 +243,24 @@ def write_rows_to_workbook(rows: List[Dict[str, Any]]) -> None:
         date_cell.value = datetime.date(year, month, day)
         date_cell.number_format = DATE_NUMBER_FORMAT
 
-        ws.cell(r, 9).value = row["development"]
+        ws.cell(r, 9).value = sanitize_xlsx_text(row["development"])
         ws.cell(r, 10).value = row["jumlah"]
-        ws.cell(r, 11).value = row["unit"]
-        ws.cell(r, 12).value = row["location"]
+        ws.cell(r, 11).value = sanitize_xlsx_text(row["unit"])
+        ws.cell(r, 12).value = sanitize_xlsx_text(row["location"])
         for column, lookup_column in ((13, 4), (14, 5), (15, 6), (16, 7)):
             ws.cell(r, column).value = (
                 f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,{lookup_column},FALSE))'
             )
-        ws.cell(r, 17).value = int(row["rack"]) if row["rack"].isdigit() else row["rack"]
-        ws.cell(r, 18).value = row["box"] or None
-        ws.cell(r, 19).value = row["folder"] or None
-        ws.cell(r, 20).value = row["drive_url"] or None
+        ws.cell(r, 17).value = (
+            int(row["rack"])
+            if row["rack"].isdigit()
+            else sanitize_xlsx_text(row["rack"])
+        )
+        ws.cell(r, 18).value = sanitize_xlsx_text(row["box"]) if row["box"] else None
+        ws.cell(r, 19).value = sanitize_xlsx_text(row["folder"]) if row["folder"] else None
+        ws.cell(r, 20).value = (
+            sanitize_xlsx_text(row["drive_url"]) if row["drive_url"] else None
+        )
 
     wb.save(OUTPUT_XLSX_FILE)
     wb.close()
@@ -338,9 +363,13 @@ def build_tsv_from_db(
             row["folder"],
             row["drive_url"],
         ]
-        for column, formula in formulas.items():
-            values[column - 1] = formula
-        lines.append("\t".join(_tsv_cell(value) for value in values))
+        cells: List[str] = []
+        for column, value in enumerate(values, start=1):
+            if column in formulas:
+                cells.append(_tsv_cell(formulas[column], allow_formula=True))
+            else:
+                cells.append(_tsv_cell(value))
+        lines.append("\t".join(cells))
     return "\n".join(lines)
 
 

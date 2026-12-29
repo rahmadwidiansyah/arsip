@@ -1,0 +1,56 @@
+# -*- mode: python ; coding: utf-8 -*-
+# PyInstaller spec untuk OCR Arsip (desktop). Build di OS target (Windows untuk .exe).
+
+from pathlib import Path
+
+block_cipher = None
+project_root = Path(SPECPATH).resolve().parent
+
+
+a = Analysis(
+    [str(project_root / 'main.py')],
+    pathex=[str(project_root)],
+    binaries=[],
+    datas=[
+        (str(project_root / 'config'), 'config'),
+        (str(project_root / 'skills'), 'skills'),
+    ],
+    hiddenimports=[
+        'sqlalchemy.sql.default_comparator',
+        'rapidocr',
+        'rapidocr_onnxruntime',
+        'onnxruntime',
+        'keyring.backends',
+    ],
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=['fastapi', 'uvicorn', 'pydantic'],
+    win_no_prefer_redirects=False,
+    win_private_assemblies=False,
+    cipher=block_cipher,
+    noarchive=False,
+)
+pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name='OCRArsip',
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=True,
+    console=False,
+)
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    strip=False,
+    upx=True,
+    upx_exclude=[],
+    name='OCRArsip',
+)

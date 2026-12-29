@@ -1,5 +1,6 @@
 # Python & virtual environments
 .venv/
+.venv*/
 venv/
 env/
 __pycache__/
@@ -22,6 +23,10 @@ output/*
 !output/.gitkeep
 data/
 config/master_reference.xlsx
+
+# Local reference materials (never committed)
+referensi/
+Arsip sampel appscript not final/
 
 # Test reports & logs
 playwright-report/

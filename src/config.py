@@ -1,46 +1,46 @@
+"""Kompatibilitas konfigurasi lama.
+
+Sumber tunggal pengaturan sekarang berada di :mod:`core.settings` dan
+:mod:`core.paths`. Modul ini tidak lagi membaca atau menulis ``.env`` untuk
+mengubah pilihan pengguna; helper baca/tulis ``.env`` hanya dipertahankan
+untuk kebutuhan migrasi lama.
+"""
+
 from __future__ import annotations
 
-import json
-import os
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-CONFIG_DIR = BASE_DIR / "config"
-SKILLS_DIR = BASE_DIR / "skills"
-CACHE_DIR = BASE_DIR / "cache"
-OUTPUT_DIR = BASE_DIR / "output"
-WEB_DIR = BASE_DIR / "web"
-
-SETTINGS_FILE = CONFIG_DIR / "settings.json"
-ENV_FILE = BASE_DIR / ".env"
-MASTER_XLSX_FILE = CONFIG_DIR / "master_reference.xlsx"
-OUTPUT_XLSX_FILE = OUTPUT_DIR / "hasil_input_dib.xlsx"
-SKILL_FILE = SKILLS_DIR / "arsip_tvri_extractor.md"
-
-for _d in (CONFIG_DIR, SKILLS_DIR, CACHE_DIR, OUTPUT_DIR):
-    _d.mkdir(parents=True, exist_ok=True)
+from core.paths import (
+    BASE_DIR,
+    CACHE_DIR,
+    CONFIG_DIR,
+    DATA_DIR,
+    ENV_FILE,
+    MASTER_XLSX_FILE,
+    OUTPUT_DIR,
+    OUTPUT_XLSX_FILE,
+    SETTINGS_FILE,
+    SKILL_FILE,
+    SKILLS_DIR,
+    WEB_DIR,
+)
+from core.settings import (
+    DEFAULT_SETTINGS as _CORE_DEFAULT_SETTINGS,
+    load_public_settings,
+    load_runtime_settings,
+    save_settings as _save_core_settings,
+)
+from core.secrets import SecretStore
 
 DEFAULT_SETTINGS: Dict[str, Any] = {
-    "llm_provider": "gemini",
+    **_CORE_DEFAULT_SETTINGS,
     "gemini_api_key": "",
-    "gemini_model": "gemini-2.5-flash",
-    "openai_base_url": "https://openrouter.ai/api/v1",
     "openai_api_key": "",
-    "openai_model": "google/gemini-2.5-flash",
-    "send_vision_page1": True,
-    "confidence_threshold": 0.85,
-    "desktop_notification": True,
-    "default_disposition_from": "Kepala TVRI Stasiun Jawa Tengah",
-    "default_disposition_to": "Kepala Sub Bagian Tata Usaha",
-    "default_development": "Copy",
-    "default_unit": "Kasubbag TU",
-    "default_location": "Ruang Subbag TU",
-    "default_rack": "1",
-    "llm_timeout": 120,
 }
 
-# Pemetaan variabel lingkungan ke kunci settings (dipakai Docker/.env).
+# Nama variabel lingkungan lama. Tidak dipakai untuk menimpa settings.json;
+# dipertahankan agar modul/alat lama yang mengimpor nama ini tetap berjalan.
 ENV_KEYS: Dict[str, str] = {
     "LLM_PROVIDER": "llm_provider",
     "GEMINI_API_KEY": "gemini_api_key",
@@ -60,13 +60,9 @@ ENV_KEYS: Dict[str, str] = {
     "LLM_TIMEOUT": "llm_timeout",
 }
 
-_BOOL_KEYS = {"send_vision_page1", "desktop_notification"}
-_INT_KEYS = {"llm_timeout"}
-_FLOAT_KEYS = {"confidence_threshold"}
-
 
 def read_env_file(path: Path = ENV_FILE) -> Dict[str, str]:
-    """Baca file .env sederhana (KEY=VALUE) tanpa dependency tambahan."""
+    """Baca berkas KEY=VALUE lama tanpa memengaruhinya pada settings runtime."""
     result: Dict[str, str] = {}
     if not path.exists():
         return result
@@ -85,7 +81,7 @@ def read_env_file(path: Path = ENV_FILE) -> Dict[str, str]:
 
 
 def write_env_file(values: Dict[str, Any], path: Path = ENV_FILE) -> None:
-    """Tulis ulang .env dari settings, mempertahankan komentar sederhana."""
+    """Tulis .env lama (legacy). Aplikasi desktop tidak memanggil fungsi ini."""
     env_values = read_env_file(path)
     for env_name, setting_key in ENV_KEYS.items():
         if setting_key not in values:
@@ -96,7 +92,11 @@ def write_env_file(values: Dict[str, Any], path: Path = ENV_FILE) -> None:
         else:
             env_values[env_name] = str(value)
 
-    lines = ["# Dikelola otomatis oleh aplikasi OCR Arsip.", "# Edit lewat tab Pengaturan atau ubah manual di sini.", ""]
+    lines = [
+        "# Dikelola otomatis oleh aplikasi OCR Arsip (legacy).",
+        "# Sumber pengaturan utama: config/settings.json.",
+        "",
+    ]
     lines.extend(f"{key}={env_values[key]}" for key in ENV_KEYS if key in env_values)
     for key, value in env_values.items():
         if key not in ENV_KEYS:
@@ -104,60 +104,41 @@ def write_env_file(values: Dict[str, Any], path: Path = ENV_FILE) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _coerce_env_value(key: str, value: Any) -> Any:
-    if key in _BOOL_KEYS:
-        if isinstance(value, bool):
-            return value
-        return str(value).strip().lower() in {"1", "true", "yes", "on"}
-    if key in _INT_KEYS:
-        try:
-            return int(value)
-        except (TypeError, ValueError):
-            return DEFAULT_SETTINGS[key]
-    if key in _FLOAT_KEYS:
-        try:
-            return float(value)
-        except (TypeError, ValueError):
-            return DEFAULT_SETTINGS[key]
-    return value
+def load_settings(
+    path: Optional[Path] = None, store: Optional[SecretStore] = None
+) -> Dict[str, Any]:
+    """Muat pengaturan runtime (settings.json + rahasia dari SecretStore)."""
+    return load_runtime_settings(path=path, store=store)
 
 
-def load_settings() -> Dict[str, Any]:
-    merged = dict(DEFAULT_SETTINGS)
-
-    if SETTINGS_FILE.exists():
-        try:
-            data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-            merged.update(
-                {k: v for k, v in data.items() if k in DEFAULT_SETTINGS and v is not None}
-            )
-        except Exception:
-            pass
-
-    env_values = read_env_file()
-    for env_name, setting_key in ENV_KEYS.items():
-        raw = env_values.get(env_name)
-        if raw is None or raw == "":
-            continue
-        merged[setting_key] = _coerce_env_value(setting_key, raw)
-
-    for env_name, setting_key in ENV_KEYS.items():
-        raw = os.environ.get(env_name)
-        if raw is None or raw == "":
-            continue
-        merged[setting_key] = _coerce_env_value(setting_key, raw)
-
-    return merged
+def save_settings(
+    new_settings: Dict[str, Any],
+    path: Optional[Path] = None,
+    store: Optional[SecretStore] = None,
+) -> Dict[str, Any]:
+    """Simpan pengaturan melalui core.settings, lalu kembalikan nilai runtime."""
+    _save_core_settings(new_settings, path=path, store=store)
+    return load_runtime_settings(path=path, store=store)
 
 
-def save_settings(new_settings: Dict[str, Any]) -> Dict[str, Any]:
-    current = load_settings()
-    for k, v in new_settings.items():
-        if k in DEFAULT_SETTINGS:
-            current[k] = v
-    SETTINGS_FILE.write_text(
-        json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    if ENV_FILE.exists():
-        write_env_file(current)
-    return current
+__all__ = [
+    "BASE_DIR",
+    "CACHE_DIR",
+    "CONFIG_DIR",
+    "DATA_DIR",
+    "DEFAULT_SETTINGS",
+    "ENV_FILE",
+    "ENV_KEYS",
+    "MASTER_XLSX_FILE",
+    "OUTPUT_DIR",
+    "OUTPUT_XLSX_FILE",
+    "SETTINGS_FILE",
+    "SKILLS_DIR",
+    "SKILL_FILE",
+    "WEB_DIR",
+    "load_public_settings",
+    "load_settings",
+    "read_env_file",
+    "save_settings",
+    "write_env_file",
+]

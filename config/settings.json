@@ -1,9 +1,7 @@
 {
   "llm_provider": "gemini",
-  "gemini_api_key": "",
   "gemini_model": "gemini-2.5-flash",
   "openai_base_url": "https://openrouter.ai/api/v1",
-  "openai_api_key": "",
   "openai_model": "google/gemini-2.5-flash",
   "send_vision_page1": true,
   "confidence_threshold": 0.85,
@@ -13,5 +11,8 @@
   "default_development": "Copy",
   "default_unit": "Kasubbag TU",
   "default_location": "Ruang Subbag TU",
-  "default_rack": "1"
+  "default_rack": "1",
+  "llm_timeout": 120,
+  "sekre_uraian_disposisi_nomor": "nomor_surat",
+  "sekre_no_berkas_terakhir": ""
 }
