@@ -221,7 +221,10 @@ jobs:
 
       # vpk pack membentuk delta bila ada rilis sebelumnya di --outputDir.
       # Rilis pertama tidak punya pendahulu: download gagal, lanjut tanpa delta.
+      # Build PR / build_only tidak membuat paket rilis: versi di pyproject bisa
+      # sama dengan rilis yang sudah ada sehingga vpk pack akan menolaknya.
       - name: Download previous release for delta
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         run: |
           export PATH="$HOME/.dotnet/tools:$PATH"
           mkdir -p releases
@@ -233,6 +236,7 @@ jobs:
         shell: bash
 
       - name: Pack Velopack release
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         run: |
           export PATH="$HOME/.dotnet/tools:$PATH"
           vpk pack \
@@ -246,6 +250,7 @@ jobs:
         shell: bash
 
       - name: Verify vpk output completeness
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         run: |
           ls -la releases/
           manifest="releases/releases.${{ matrix.channel }}.json"
@@ -262,6 +267,7 @@ jobs:
         shell: bash
 
       - name: Upload build artifacts
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         uses: actions/upload-artifact@v4
         with:
           name: ocr-arsip-${{ matrix.artifact_suffix }}-${{ needs.version.outputs.tag }}
