@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from sqlalchemy import create_engine, event, func, select
+from sqlalchemy import create_engine, event, func, inspect, select
 from sqlalchemy.orm import sessionmaker
 
 import src.config as src_config
@@ -907,7 +907,49 @@ class PlatformdirsRuntimeRootTests(unittest.TestCase):
         self.assertEqual(existing.read_text(encoding="utf-8"), '{"llm_provider": "keep"}')
         # Repo tidak tersentuh.
         self.assertTrue((BASE_DIR / "skills" / "arsip_tvri_extractor.md").exists())
-        self.assertTrue((BASE_DIR / "skills" / "arsip_tvri_extractor.md").exists())
+
+    def test_module_paths_follow_frozen_runtime_root(self) -> None:
+        import importlib
+        import core.paths as core_paths
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        runtime_root = Path(tmp.name)
+
+        try:
+            with patch("platformdirs.user_data_dir", return_value=str(runtime_root)), \
+                 patch.object(sys, "frozen", True, create=True):
+                reloaded = importlib.reload(core_paths)
+
+            self.assertEqual(reloaded.RUNTIME_ROOT, runtime_root)
+            self.assertEqual(reloaded.DATA_DIR, runtime_root / "data")
+            self.assertEqual(reloaded.DATABASE_PATH, runtime_root / "data" / "ocr_arsip.db")
+            self.assertEqual(reloaded.SETTINGS_FILE, runtime_root / "config" / "settings.json")
+            self.assertNotIn(reloaded.BASE_DIR, reloaded.DATA_DIR.parents)
+            self.assertNotIn(reloaded.BASE_DIR, reloaded.CONFIG_DIR.parents)
+        finally:
+            importlib.reload(core_paths)
+
+    def test_init_db_on_fresh_database_does_not_recurse(self) -> None:
+        import core.db as core_db
+        from core.schema import SCHEMA_VERSION, get_schema_version
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        temp_root = Path(tmp.name)
+        temp_engine = create_engine(f"sqlite:///{temp_root / 'ocr_arsip.db'}", future=True)
+        self.addCleanup(temp_engine.dispose)
+
+        with patch.object(core_db, "engine", temp_engine), \
+             patch("platformdirs.user_data_dir", return_value=str(temp_root)), \
+             self.assertNoLogs("ocr-arsip", level="ERROR"):
+            core_db.init_db()
+
+        self.assertEqual(get_schema_version(temp_engine), SCHEMA_VERSION)
+        inspector = inspect(temp_engine)
+        tables = set(inspector.get_table_names())
+        self.assertIn("sekre_bundles", tables)
+        self.assertIn("sekre_items", tables)
 
     def test_backup_and_restore_work_against_custom_runtime_root(self) -> None:
         import core.paths as core_paths

@@ -34,6 +34,9 @@ PERMANENT_TABLES = (
 TEMPORARY_TABLES = ("jobs", "job_events")
 
 SQLITE_PATH = DATABASE_PATH
+# `init_db()` memanggil `SekreService.ensure_tables()`, sedangkan method itu
+# memanggil `init_db()`. Guard ini memutus rekursi pada pemanggilan bersarang.
+_init_db_in_progress = False
 
 
 def _resolve_database_url() -> str:
@@ -83,28 +86,35 @@ def _migrate_jobs_columns() -> None:
 
 
 def init_db() -> None:
-    # Impor model lama agar seluruh tabel terdaftar pada Base yang sama.
-    from src import jobs  # noqa: F401
-    from src import notifications  # noqa: F401
-    from src.llm.pool import models  # noqa: F401
+    global _init_db_in_progress
+    if _init_db_in_progress:
+        return
+    _init_db_in_progress = True
+    try:
+        # Impor model lama agar seluruh tabel terdaftar pada Base yang sama.
+        from src import jobs  # noqa: F401
+        from src import notifications  # noqa: F401
+        from src.llm.pool import models  # noqa: F401
 
-    def _steps(engine_, current: int) -> int:
-        # DDL idempoten: buat tabel + tambahkan kolom yang hilang.
-        Base.metadata.create_all(bind=engine_)
-        _migrate_jobs_columns()
-        try:
-            from modules.sekre.service import service as sekre_service
+        def _steps(engine_, current: int) -> int:
+            # DDL idempoten: buat tabel + tambahkan kolom yang hilang.
+            Base.metadata.create_all(bind=engine_)
+            _migrate_jobs_columns()
+            try:
+                from modules.sekre.service import service as sekre_service
 
-            sekre_service.ensure_tables()
-        except Exception:  # noqa: BLE001
-            logger.exception("Migrasi kolom sekre gagal (ditangani terpisah).")
-        from core.schema import SCHEMA_VERSION
+                sekre_service.ensure_tables()
+            except Exception:  # noqa: BLE001
+                logger.exception("Migrasi kolom sekre gagal (ditangani terpisah).")
+            from core.schema import SCHEMA_VERSION
 
-        return SCHEMA_VERSION
+            return SCHEMA_VERSION
 
-    from core.schema import migrate_schema
+        from core.schema import migrate_schema
 
-    migrate_schema(engine, _steps)
+        migrate_schema(engine, _steps)
+    finally:
+        _init_db_in_progress = False
 
 
 def get_session() -> Session:
