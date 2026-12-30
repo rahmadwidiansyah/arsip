@@ -7,36 +7,43 @@
 #
 # Data termuat:
 # - pyproject.toml (sumber tunggal versi, dibaca core/version.py setelah dibekukan)
-# - config/, skills/ (default yang di-seed ke runtime root milik user)
-# - ui/assets/
+# - skills/, ui/assets/
+# - data RapidOCR (model .onnx + YAML) dan pustaka native onnxruntime
 #
 # Jangan masukkan: referensi/, workbook kantor, PDF sampel, .env, atau token.
 
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_all, collect_dynamic_libs
+
 block_cipher = None
 project_root = Path(SPECPATH).resolve().parent
+
+# RapidOCR membawa data model (.onnx + YAML) dan submodule yang diimpor
+# dinamis; onnxruntime membawa pustaka native di onnxruntime/capi. Tanpa ini
+# smoke test build beku gagal memuat mesin OCR.
+rapidocr_datas, rapidocr_binaries, rapidocr_hiddenimports = collect_all('rapidocr')
+onnxruntime_binaries = collect_dynamic_libs('onnxruntime')
 
 
 a = Analysis(
     [str(project_root / 'main.py')],
     pathex=[str(project_root)],
-    binaries=[],
+    binaries=rapidocr_binaries + onnxruntime_binaries,
     datas=[
         (str(project_root / 'pyproject.toml'), '.'),
         (str(project_root / 'skills'), 'skills'),
         (str(project_root / 'ui' / 'assets'), 'ui/assets'),
-    ],
+    ] + rapidocr_datas,
     hiddenimports=[
         'sqlalchemy.sql.default_comparator',
-        'rapidocr',
         'rapidocr_onnxruntime',
         'onnxruntime',
         'keyring.backends',
         'platformdirs',
         'velopack',
         'core.version',
-    ],
+    ] + rapidocr_hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
