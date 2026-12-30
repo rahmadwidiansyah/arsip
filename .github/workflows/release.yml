@@ -149,7 +149,7 @@ jobs:
       - name: Verify no internal data in bundle
         run: |
           fail=0
-          for bad in "referensi" "SUMBER BARU.md" "master_reference.xlsx" ".env"; do
+          for bad in "referensi" "SUMBER BARU.md" "master_reference.xlsx" "settings.json" ".env" "Arsip sampel appscript" "apps_script"; do
             if find dist/OCRArsip -iname "*${bad}*" | grep -q .; then
               echo "ERROR: data internal terdeteksi di bundle: $bad"
               fail=1

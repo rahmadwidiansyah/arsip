@@ -648,7 +648,9 @@ class TuUiHeadlessTests(unittest.TestCase):
         self.addCleanup(tab.deleteLater)
 
         self.assertFalse(tab.copy_selected_btn.isEnabled())
-        self.assertEqual(tab.copy_selected_tsv(), "")
+        with patch.object(tab, "open_tsv_dialog") as mock_dialog:
+            self.assertEqual(tab.copy_selected_tsv(), "")
+        mock_dialog.assert_called_once()
 
         calls: list[dict] = []
         with patch.object(

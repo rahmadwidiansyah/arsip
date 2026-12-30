@@ -24,7 +24,6 @@ a = Analysis(
     binaries=[],
     datas=[
         (str(project_root / 'pyproject.toml'), '.'),
-        (str(project_root / 'config'), 'config'),
         (str(project_root / 'skills'), 'skills'),
         (str(project_root / 'ui' / 'assets'), 'ui/assets'),
     ],
