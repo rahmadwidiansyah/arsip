@@ -38,12 +38,12 @@ class _StatCard(QFrame):
         super().__init__(parent)
         self.setProperty("card", True)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(4)
         self._title = QLabel(title)
         self._title.setProperty("helper", True)
         self._value = QLabel("0")
-        self._value.setStyleSheet("font-size: 22px; font-weight: 700;")
+        self._value.setProperty("statValue", True)
         layout.addWidget(self._title)
         layout.addWidget(self._value)
 
@@ -69,8 +69,8 @@ class TuDashboardTab(QWidget):
     # ------------------------------------------------------------------
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 4, 0, 0)
-        layout.setSpacing(14)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(16)
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
@@ -101,8 +101,8 @@ class TuDashboardTab(QWidget):
         recent_card = QFrame()
         recent_card.setProperty("card", True)
         recent_layout = QVBoxLayout(recent_card)
-        recent_layout.setContentsMargins(16, 12, 16, 12)
-        recent_layout.setSpacing(8)
+        recent_layout.setContentsMargins(20, 16, 20, 16)
+        recent_layout.setSpacing(12)
 
         header = QHBoxLayout()
         title = QLabel("Tugas Terakhir")

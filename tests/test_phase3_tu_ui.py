@@ -6,7 +6,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("OCR_ARSIP_DISABLE_KEYRING", "1")
@@ -282,6 +282,72 @@ class TuUiHeadlessTests(unittest.TestCase):
         tab.request_review(preview=True)
         self.assertEqual(review_requests, [("job-1", False), ("job-1", True)])
 
+    def test_tasks_tab_drawer_chips_and_status_highlights(self) -> None:
+        jobs_all = [
+            {**JOBS[0], "status": "review", "stage": "review", "progress": 95},
+            {**JOBS[1], "status": "completed", "stage": "saved", "progress": 100},
+            {
+                "id": "job-3",
+                "name": "Surat Gagal",
+                "label": "",
+                "status": "failed",
+                "stage": "extract",
+                "progress": 40,
+                "error": "Timeout AI",
+                "file_id": "err1",
+                "drive_url": "",
+                "updated_at": 1002.0,
+                "events": [],
+                "routing": {},
+            },
+            {
+                "id": "job-4",
+                "name": "Surat Proses",
+                "label": "",
+                "status": "running",
+                "stage": "ocr",
+                "progress": 50,
+                "error": "",
+                "file_id": "run1",
+                "drive_url": "",
+                "updated_at": 1003.0,
+                "events": [],
+                "routing": {},
+            },
+        ]
+        self._start_patches()
+        with patch.object(tu_service, "list_jobs", return_value=jobs_all):
+            tab = TuTasksTab()
+            self.addCleanup(tab.deleteLater)
+
+        # Default: drawer tertutup, chip menampilkan hitungan status.
+        self.assertFalse(tab.is_drawer_open())
+        self.assertEqual(tab._filter_chips["Semua"].text(), "Semua 4")
+        self.assertEqual(tab._filter_chips["Perlu review"].text(), "Perlu review 1")
+        self.assertEqual(tab._filter_chips["Gagal"].text(), "Gagal 1")
+
+        # Klik chip Gagal -> filter tersinkron & 1 baris tampil + error banner + tombol Ulangi solid danger.
+        tab._filter_chips["Gagal"].click()
+        self.assertEqual(tab.status_filter.currentText(), "Gagal")
+        self.assertEqual(tab.jobs_table.rowCount(), 1)
+        tab.jobs_table.selectRow(0)
+        self.assertTrue(tab.is_drawer_open())
+        self.assertEqual(tab.drawer_status_pill.property("tone"), "danger")
+        self.assertFalse(tab.error_banner.isHidden())
+        self.assertEqual(tab.retry_btn.property("role"), "dangerSolid")
+
+        # Review -> Buka Review warnSolid; Completed -> Preview successSolid; Running -> Batalkan dangerSoft.
+        tab._filter_chips["Semua"].click()
+        tab.jobs_table.selectRow(0)
+        self.assertEqual(tab.review_btn.property("role"), "warnSolid")
+        tab.jobs_table.selectRow(1)
+        self.assertEqual(tab.preview_btn.property("role"), "successSolid")
+        tab.jobs_table.selectRow(3)
+        self.assertEqual(tab.cancel_btn.property("role"), "dangerSoft")
+
+        tab.close_drawer()
+        self.assertFalse(tab.is_drawer_open())
+
     def test_saved_rows_tab_paginates_filters_and_builds_tsv_with_range_and_separator(self) -> None:
         self._start_patches()
         tab = TuSavedRowsTab()
@@ -411,7 +477,8 @@ class TuUiHeadlessTests(unittest.TestCase):
 
         tab.select_item(1)
         self.assertEqual(tab.viewer.current_page(), 3)
-        tab.select_item(0)
+        tab.item_list.setCurrentRow(0)
+        self.assertEqual(tab.viewer.current_page(), 1)
 
         before = tab.item_field("uraian_informasi")
         tab.set_item_field("perihal", "Perubahan Jadwal")
@@ -470,6 +537,26 @@ class TuUiHeadlessTests(unittest.TestCase):
         self.assertEqual(saved_calls, ["job-1"])
         self.assertIn("Disposisi awal", tab.post_save_tsv_edit.toPlainText())
 
+    def test_review_tab_renders_and_applies_suggested_code_chips(self) -> None:
+        from ui.pages.tu.review_tab import TuReviewTab
+
+        job_with_suggestions = dict(REVIEW_JOB)
+        job_with_suggestions["result"] = dict(REVIEW_JOB["result"])
+        job_with_suggestions["result"]["suggested_codes"] = [
+            {"code": "KP.04.02", "uraian": "Sosialisasi"},
+            {"code": "TU.02.01", "uraian": "Tata Usaha"},
+        ]
+        self._make_review_env((patch.object(tu_service, "get_job", return_value=job_with_suggestions),))
+        tab = TuReviewTab()
+        self.addCleanup(tab.deleteLater)
+        tab.load_job("job-1")
+        self.assertEqual(len(tab._suggested_chip_buttons), 2)
+        self.assertFalse(tab.suggested_codes_row.isHidden())
+        tab._suggested_chip_buttons[1].click()
+        self.assertEqual(tab.kode_edit.text(), "TU.02.01")
+        tab.set_preview_mode(True)
+        self.assertFalse(tab._suggested_chip_buttons[0].isEnabled())
+
     # ------------------------------------------------------------------
     # Task 6: Settings tab
     # ------------------------------------------------------------------
@@ -507,6 +594,7 @@ class TuUiHeadlessTests(unittest.TestCase):
 
             tab = TuSettingsTab()
             self.addCleanup(tab.deleteLater)
+            self.assertEqual(tab.skill_edit.toPlainText(), content)
 
             tab.default_unit_edit.setText("Bag TU")
             tab.confidence_spin.setValue(0.7)
@@ -548,6 +636,179 @@ class TuUiHeadlessTests(unittest.TestCase):
 
         page.review_tab.back_requested.emit()
         self.assertEqual(page.current_tab_key(), "tasks")
+
+    # ------------------------------------------------------------------
+    # Baris Tersimpan: pilih baris & salin TSV terpilih
+    # ------------------------------------------------------------------
+    def test_saved_rows_tab_copies_tsv_for_selected_rows_only(self) -> None:
+        from PySide6.QtGui import QGuiApplication
+
+        self._start_patches()
+        tab = TuSavedRowsTab()
+        self.addCleanup(tab.deleteLater)
+
+        self.assertFalse(tab.copy_selected_btn.isEnabled())
+        self.assertEqual(tab.copy_selected_tsv(), "")
+
+        calls: list[dict] = []
+        with patch.object(
+            tu_service,
+            "build_tsv_for_rows",
+            side_effect=lambda rows, separator="semicolon": calls.append(
+                {"rows": rows, "separator": separator}
+            )
+            or {"tsv": "\t".join(str(r["no_berkas"]) for r in rows), "row_count": len(rows)},
+        ):
+            tab.rows_table.selectRow(1)
+            self.assertTrue(tab.copy_selected_btn.isEnabled())
+            text = tab.copy_selected_tsv()
+        self.assertEqual(text, "2")
+        self.assertEqual(calls[-1]["rows"][0]["no_berkas"], "2")
+        self.assertEqual(calls[-1]["separator"], "semicolon")
+        self.assertEqual(QGuiApplication.clipboard().text(), "2")
+        self.assertIn("1 baris", tab.selection_label.text())
+
+        with patch.object(
+            tu_service,
+            "build_tsv_for_rows",
+            return_value={"tsv": "1\n2", "row_count": 2},
+        ) as mock_build:
+            tab.rows_table.selectAll()
+            text_all = tab.copy_selected_tsv(separator="comma")
+        self.assertEqual(len(mock_build.call_args.kwargs["rows"]), 2)
+        self.assertEqual(mock_build.call_args.kwargs["separator"], "comma")
+        self.assertEqual(text_all, "1\n2")
+
+    # ------------------------------------------------------------------
+    # Tugas TU: antrean, log peristiwa, ulangi, hapus
+    # ------------------------------------------------------------------
+    def test_tasks_tab_shows_queue_logs_and_runs_retry_and_delete(self) -> None:
+        jobs = [
+            {
+                "id": "q-1",
+                "name": "Antrean Pertama",
+                "label": "",
+                "status": "queued",
+                "stage": "queued",
+                "progress": 0,
+                "error": "",
+                "file_id": "q1",
+                "drive_url": "",
+                "created_at": 100.0,
+                "updated_at": 100.0,
+                "events": [],
+                "routing": {},
+            },
+            {
+                "id": "q-2",
+                "name": "Antrean Kedua",
+                "label": "",
+                "status": "queued",
+                "stage": "queued",
+                "progress": 0,
+                "error": "",
+                "file_id": "q2",
+                "drive_url": "",
+                "created_at": 200.0,
+                "updated_at": 200.0,
+                "events": [],
+                "routing": {},
+            },
+            {
+                "id": "f-1",
+                "name": "Gagal Ekstrak",
+                "label": "",
+                "status": "failed",
+                "stage": "extracting",
+                "progress": 0,
+                "error": "Timeout AI",
+                "file_id": "f1",
+                "drive_url": "",
+                "created_at": 300.0,
+                "updated_at": 300.0,
+                "events": [
+                    {
+                        "id": 1,
+                        "stage": "extracting",
+                        "status": "failed",
+                        "detail": "Timeout AI",
+                        "created_at": 1700000000.0,
+                    }
+                ],
+                "routing": {},
+            },
+        ]
+        self._start_patches()
+        list_patch = patch.object(tu_service, "list_jobs", return_value=jobs)
+        list_patch.start()
+        self.addCleanup(list_patch.stop)
+        tab = TuTasksTab()
+        self.addCleanup(tab.deleteLater)
+
+        self.assertIn("2 menunggu", tab.queue_label.text())
+        self.assertIn("Antrean Pertama", tab.queue_label.text())
+
+        # Job antre pertama punya posisi 1 dari 2.
+        tab.jobs_table.selectRow(0)
+        self.assertFalse(tab.queue_position_label.isHidden())
+        self.assertEqual(tab.queue_position_label.text(), "Posisi antrean: 1 dari 2")
+
+        # Job gagal menampilkan log peristiwa dan error.
+        tab.jobs_table.selectRow(2)
+        self.assertIn("Timeout AI", tab.events_box.toPlainText())
+        self.assertEqual(tab.score_label.property("tone"), "neutral")
+
+        retried: list[str] = []
+        with patch.object(
+            tu_service,
+            "retry_job",
+            side_effect=lambda jid: retried.append(jid) or dict(jobs[2]),
+        ):
+            tab.retry_selected()
+        self.assertEqual(retried, ["f-1"])
+
+        from PySide6.QtWidgets import QMessageBox
+
+        import ui.pages.tu.tasks_tab as tasks_mod
+
+        deleted: list[str] = []
+        mock_box = MagicMock()
+        mock_box.question.return_value = QMessageBox.StandardButton.Yes
+        with (
+            patch.object(tasks_mod, "QMessageBox", mock_box),
+            patch.object(
+                tu_service,
+                "delete_job",
+                side_effect=lambda jid: deleted.append(jid) or True,
+            ),
+        ):
+            tab.jobs_table.selectRow(2)
+            tab.delete_selected()
+        self.assertEqual(deleted, ["f-1"])
+        self.assertFalse(tab.is_drawer_open())
+
+    # ------------------------------------------------------------------
+    # Review: pewarnaan skor AI
+    # ------------------------------------------------------------------
+    def test_review_tab_colors_confidence_score_by_band(self) -> None:
+        import copy as _copy
+
+        from ui.pages.tu.review_tab import TuReviewTab
+
+        cases = ((0.9, "success", "90%"), (0.75, "warn", "75%"), (0.5, "danger", "50%"))
+        for score, tone, value in cases:
+            job = _copy.deepcopy(REVIEW_JOB)
+            job["result"]["confidence_score"] = score
+            job["ocr_meta"]["ocr_quality_score"] = 0.98
+            self._make_review_env((patch.object(tu_service, "get_job", return_value=job),))
+            tab = TuReviewTab()
+            self.addCleanup(tab.deleteLater)
+            tab.load_job("job-1")
+            self.assertEqual(tab.confidence_value_label.text(), value)
+            self.assertEqual(tab.confidence_badge.property("tone"), tone)
+            self.assertEqual(tab.confidence_bar.property("tone"), tone)
+            self.assertEqual(tab.confidence_bar.value(), int(round(score * 100)))
+            self.assertIn("Kualitas OCR 98%", tab.confidence_label.text())
 
 
 if __name__ == "__main__":

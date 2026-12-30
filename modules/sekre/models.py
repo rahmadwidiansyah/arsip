@@ -41,6 +41,14 @@ class SekreBundle(Base):
     keterangan: Mapped[str] = mapped_column(Text, default="", nullable=False)
     source_name: Mapped[str] = mapped_column(Text, default="", nullable=False)
     penerima: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    tipe_dokumen: Mapped[str] = mapped_column(String(64), default="Disposisi", nullable=False)
+    sync_status: Mapped[str] = mapped_column(String(24), default="local", nullable=False)
+    state: Mapped[str] = mapped_column(String(24), default="completed", nullable=False)
+    sync_request_id: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    sync_error: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    synced_at: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    kk_row: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    dib_rows: Mapped[str] = mapped_column(String(255), default="", nullable=False)
     created_at: Mapped[float] = mapped_column(Float, nullable=False)
 
     items: Mapped[List["SekreItem"]] = relationship(
@@ -76,6 +84,14 @@ class SekreBundle(Base):
             "keterangan": self.keterangan,
             "source_name": self.source_name,
             "penerima": self.penerima,
+            "tipe_dokumen": self.tipe_dokumen,
+            "sync_status": self.sync_status,
+            "state": self.state,
+            "sync_request_id": self.sync_request_id,
+            "sync_error": self.sync_error,
+            "synced_at": self.synced_at,
+            "kk_row": self.kk_row,
+            "dib_rows": self.dib_rows,
             "created_at": self.created_at,
         }
         if include_items:

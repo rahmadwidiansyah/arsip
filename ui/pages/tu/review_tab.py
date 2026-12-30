@@ -11,12 +11,14 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QCompleter,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QSpinBox,
@@ -30,6 +32,7 @@ from src import drive_fetcher
 from src.archive_agent import build_uraian_informasi
 from src.config import load_settings
 from src.dib_export import build_rows
+from ui.theme import score_band_label, score_tone
 from ui.widgets.pdf_viewer import PdfViewerWidget
 
 DEV_CHOICES = ["Copy", "Asli", "Asli & Copy"]
@@ -59,6 +62,7 @@ class TuReviewTab(QWidget):
         self._current = 0
         self._manual_uraian = False
         self._preview = False
+        self._preview_requested = False
         self._updating = False
         self._build_ui()
 
@@ -67,21 +71,28 @@ class TuReviewTab(QWidget):
     # ------------------------------------------------------------------
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 4, 0, 0)
-        layout.setSpacing(10)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
 
-        self.job_info_label = QLabel("Pilih tugas berstatus review di tab Tugas.")
+        self.job_info_label = QLabel("Pilih tugas berstatus review di tab Tugas")
         self.job_info_label.setProperty("helper", True)
         self.job_info_label.setWordWrap(True)
         layout.addWidget(self.job_info_label)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.setHandleWidth(6)
         self.viewer = PdfViewerWidget()
-        splitter.addWidget(self.viewer)
-        splitter.addWidget(self._build_form_scroll())
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 2)
-        layout.addWidget(splitter, 1)
+        self.viewer.setMinimumWidth(360)
+        self.splitter.addWidget(self.viewer)
+        form_scroll = self._build_form_scroll()
+        form_scroll.setMinimumWidth(380)
+        self.splitter.addWidget(form_scroll)
+        # Seimbang & nyaman untuk perbandingan PDF vs form di layar 1366x768.
+        self.splitter.setStretchFactor(0, 11)
+        self.splitter.setStretchFactor(1, 10)
+        self.splitter.setSizes([600, 540])
+        layout.addWidget(self.splitter, 1)
 
         footer = QHBoxLayout()
         footer.setSpacing(8)
@@ -114,13 +125,73 @@ class TuReviewTab(QWidget):
     def _build_form_scroll(self) -> QWidget:
         host = QWidget()
         layout = QVBoxLayout(host)
-        layout.setContentsMargins(12, 4, 12, 4)
-        layout.setSpacing(10)
+        layout.setContentsMargins(6, 4, 6, 8)
+        layout.setSpacing(8)
+
+        verification_card = QFrame()
+        verification_card.setProperty("card", True)
+        verification_layout = QVBoxLayout(verification_card)
+        verification_layout.setContentsMargins(12, 8, 12, 10)
+        verification_layout.setSpacing(8)
+        verification_header = QHBoxLayout()
+        verification_header.setSpacing(8)
+        verification_title = QLabel("Verifikasi AI")
+        verification_title.setProperty("sectionTitle", True)
+        self.confidence_badge = QLabel("Belum tersedia")
+        self.confidence_badge.setObjectName("statusPill")
+        self.confidence_badge.setProperty("tone", "neutral")
+        verification_header.addWidget(verification_title)
+        verification_header.addStretch(1)
+        verification_header.addWidget(self.confidence_badge)
+        verification_layout.addLayout(verification_header)
+
+        score_row = QHBoxLayout()
+        score_row.setSpacing(12)
+        self.confidence_value_label = QLabel("—")
+        self.confidence_value_label.setProperty("scoreValue", True)
+        self.confidence_value_label.setProperty("tone", "neutral")
+        self.confidence_value_label.setToolTip("Skor keyakinan gabungan AI dan OCR")
+        self.confidence_bar = QProgressBar()
+        self.confidence_bar.setRange(0, 100)
+        self.confidence_bar.setValue(0)
+        self.confidence_bar.setTextVisible(False)
+        self.confidence_bar.setFixedHeight(8)
+        self.confidence_bar.setProperty("scoreBar", True)
+        self.confidence_bar.setProperty("tone", "neutral")
+        score_row.addWidget(self.confidence_value_label)
+        score_row.addWidget(self.confidence_bar, 1)
+        verification_layout.addLayout(score_row)
+
+        self.confidence_label = QLabel("Keyakinan belum tersedia")
+        self.confidence_label.setProperty("helper", True)
+        self.confidence_label.setWordWrap(True)
+        verification_layout.addWidget(self.confidence_label)
+        self.raw_ocr_toggle = QCheckBox("Lihat teks OCR mentah")
+        self.raw_ocr_toggle.setVisible(False)
+        self.raw_ocr_edit = QPlainTextEdit()
+        self.raw_ocr_edit.setReadOnly(True)
+        self.raw_ocr_edit.setMaximumHeight(150)
+        self.raw_ocr_edit.setVisible(False)
+        self.raw_ocr_toggle.toggled.connect(self.raw_ocr_edit.setVisible)
+        verification_layout.addWidget(self.raw_ocr_toggle)
+        verification_layout.addWidget(self.raw_ocr_edit)
+        layout.addWidget(verification_card)
+
+        berkas_card = QFrame()
+        berkas_card.setProperty("card", True)
+        berkas_layout = QVBoxLayout(berkas_card)
+        berkas_layout.setContentsMargins(12, 10, 12, 10)
+        berkas_layout.setSpacing(6)
+        berkas_title = QLabel("Identitas Berkas & Lokasi Simpan")
+        berkas_title.setProperty("sectionTitle", True)
+        berkas_layout.addWidget(berkas_title)
 
         # --- Berkas ---
         berkas = QGridLayout()
-        berkas.setHorizontalSpacing(8)
+        berkas.setHorizontalSpacing(10)
         berkas.setVerticalSpacing(6)
+        berkas.setColumnStretch(0, 1)
+        berkas.setColumnStretch(1, 1)
         self.no_berkas_edit = QLineEdit()
         self.kode_edit = QLineEdit()
         self.indeks2_edit = QLineEdit()
@@ -142,79 +213,124 @@ class TuReviewTab(QWidget):
         self.rack_edit = QLineEdit()
         self.no_box_edit = QLineEdit()
         self.no_folder_edit = QLineEdit()
+        self.drive_url_edit = QLineEdit()
+        self.drive_url_edit.setReadOnly(True)
+        self.drive_url_edit.setPlaceholderText("Link PDF sumber")
         self.save_index2_check = QCheckBox("Simpan indeks 2 baru ke master")
 
-        def add_field(row: int, col: int, label_text: str, widget: QWidget) -> None:
+        def add_field(row: int, col: int, label_text: str, widget: QWidget, span: int = 1) -> None:
+            field = QWidget()
+            field_layout = QVBoxLayout(field)
+            field_layout.setContentsMargins(0, 0, 0, 0)
+            field_layout.setSpacing(4)
             label = QLabel(label_text)
-            label.setStyleSheet("font-size:12px; font-weight:600;")
-            berkas.addWidget(label, row, col)
-            berkas.addWidget(widget, row, col + 1)
+            label.setProperty("fieldLabel", True)
+            widget.setMinimumWidth(0)
+            field_layout.addWidget(label)
+            field_layout.addWidget(widget)
+            berkas.addWidget(field, row, col, 1, span)
 
         add_field(0, 0, "No. berkas", self.no_berkas_edit)
-        add_field(0, 2, "Kode klasifikasi", self.kode_edit)
+        add_field(0, 1, "Kode klasifikasi", self.kode_edit)
         add_field(1, 0, "Indeks 2", self.indeks2_edit)
-        add_field(1, 2, "Indeks 1 (saran)", self.indeks1_edit)
+        add_field(1, 1, "Indeks 1 (saran)", self.indeks1_edit)
         add_field(2, 0, "Unit pengolah", self.unit_combo)
-        add_field(2, 2, "Tingkat perkembangan", self.dev_combo)
+        add_field(2, 1, "Tingkat perkembangan", self.dev_combo)
         add_field(3, 0, "Lokasi simpan", self.location_edit)
-        add_field(3, 2, "No. rak", self.rack_edit)
+        add_field(3, 1, "No. rak", self.rack_edit)
         add_field(4, 0, "No. box", self.no_box_edit)
-        add_field(4, 2, "No. folder", self.no_folder_edit)
-        layout.addLayout(berkas)
-        layout.addWidget(self.save_index2_check)
+        add_field(4, 1, "No. folder", self.no_folder_edit)
+        add_field(5, 0, "Link Drive PDF", self.drive_url_edit, 2)
+        berkas_layout.addLayout(berkas)
+        layout.addWidget(berkas_card)
+
+        self.suggested_codes_row = QWidget()
+        sc_layout = QHBoxLayout(self.suggested_codes_row)
+        sc_layout.setContentsMargins(0, 0, 0, 0)
+        sc_layout.setSpacing(6)
+        sc_label = QLabel("Saran kode:")
+        sc_label.setProperty("fieldLabel", True)
+        sc_layout.addWidget(sc_label)
+        self._suggested_chips_layout = QHBoxLayout()
+        self._suggested_chips_layout.setSpacing(6)
+        sc_layout.addLayout(self._suggested_chips_layout)
+        sc_layout.addStretch(1)
+        self.suggested_codes_row.setVisible(False)
+        berkas_layout.addWidget(self.suggested_codes_row)
+        self._suggested_chip_buttons: List[QPushButton] = []
+
+        berkas_layout.addWidget(self.save_index2_check)
+
+        item_card = QFrame()
+        item_card.setProperty("card", True)
+        item_layout = QVBoxLayout(item_card)
+        item_layout.setContentsMargins(12, 10, 12, 10)
+        item_layout.setSpacing(6)
 
         # --- Item ---
         item_header = QHBoxLayout()
+        item_header.setSpacing(6)
         item_title = QLabel("Item Dokumen")
         item_title.setProperty("sectionTitle", True)
-        item_header.addWidget(item_title)
-        item_header.addStretch(1)
-        layout.addLayout(item_header)
-
-        item_row = QHBoxLayout()
-        self.item_list = QListWidget()
-        self.item_list.setMaximumHeight(120)
+        self.item_count_label = QLabel("0 item")
+        self.item_count_label.setProperty("helper", True)
         self.prev_item_btn = QPushButton("<")
+        self.prev_item_btn.setProperty("role", "secondary")
+        self.prev_item_btn.setFixedSize(30, 28)
         self.prev_item_btn.setToolTip("Item sebelumnya (Alt+Kiri)")
         self.next_item_btn = QPushButton(">")
+        self.next_item_btn.setProperty("role", "secondary")
+        self.next_item_btn.setFixedSize(30, 28)
         self.next_item_btn.setToolTip("Item berikutnya (Alt+Kanan)")
         self.prev_item_btn.clicked.connect(self._prev_item)
         self.next_item_btn.clicked.connect(self._next_item)
-        item_row.addWidget(self.item_list, 3)
-        item_row.addWidget(self.prev_item_btn)
-        item_row.addWidget(self.next_item_btn)
-        layout.addLayout(item_row)
+        item_header.addWidget(item_title)
+        item_header.addWidget(self.item_count_label)
+        item_header.addStretch(1)
+        item_header.addWidget(self.prev_item_btn)
+        item_header.addWidget(self.next_item_btn)
+        item_layout.addLayout(item_header)
 
-        item_actions = QHBoxLayout()
+        self.item_list = QListWidget()
+        self.item_list.setUniformItemSizes(True)
+        self.item_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.item_list.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.item_list.setMinimumHeight(88)
+        self.item_list.setMaximumHeight(180)
+        self.item_list.currentRowChanged.connect(self._on_item_list_row_changed)
+        item_layout.addWidget(self.item_list)
+
+        item_actions = QGridLayout()
+        item_actions.setHorizontalSpacing(8)
+        item_actions.setVerticalSpacing(8)
         self.add_item_btn = QPushButton("Tambah Item")
         self.add_item_btn.setProperty("role", "secondary")
         self.remove_item_btn = QPushButton("Hapus Item")
         self.remove_item_btn.setProperty("role", "secondary")
-        self.merge_item_btn = QPushButton("Gabung ke Sebelumnya")
+        self.merge_item_btn = QPushButton("Gabung")
         self.merge_item_btn.setProperty("role", "secondary")
+        self.merge_item_btn.setToolTip("Gabung ke item sebelumnya")
         self.split_item_btn = QPushButton("Pisah Halaman")
         self.split_item_btn.setProperty("role", "secondary")
         self.rebuild_uraian_btn = QPushButton("Susun Ulang Uraian")
         self.rebuild_uraian_btn.setProperty("role", "secondary")
         self.rebuild_uraian_btn.clicked.connect(self.rebuild_uraian)
-        for btn in (
-            self.add_item_btn,
-            self.remove_item_btn,
-            self.merge_item_btn,
-            self.split_item_btn,
-            self.rebuild_uraian_btn,
-        ):
-            item_actions.addWidget(btn)
-        item_actions.addStretch(1)
-        layout.addLayout(item_actions)
+        item_actions.addWidget(self.add_item_btn, 0, 0)
+        item_actions.addWidget(self.remove_item_btn, 0, 1)
+        item_actions.addWidget(self.merge_item_btn, 0, 2)
+        item_actions.addWidget(self.split_item_btn, 1, 0)
+        item_actions.addWidget(self.rebuild_uraian_btn, 1, 1, 1, 2)
+        item_layout.addLayout(item_actions)
         self.add_item_btn.clicked.connect(self.add_item)
         self.remove_item_btn.clicked.connect(self.remove_item)
         self.merge_item_btn.clicked.connect(self.merge_item)
         self.split_item_btn.clicked.connect(self.split_item)
 
         form = QGridLayout()
-        form.setHorizontalSpacing(8)
-        form.setVerticalSpacing(6)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(8)
+        form.setColumnStretch(0, 1)
+        form.setColumnStretch(1, 1)
         self.jenis_combo = QComboBox()
         self.jenis_combo.setEditable(True)
         self.nama_jenis_edit = QLineEdit()
@@ -230,28 +346,34 @@ class TuReviewTab(QWidget):
         self.kepada_edit = QLineEdit()
         self.perihal_edit = QLineEdit()
         self.uraian_edit = QPlainTextEdit()
-        self.uraian_edit.setPlainText(" ")
-        self.uraian_edit.setFixedHeight(84)
+        self.uraian_edit.setPlainText("")
+        self.uraian_edit.setFixedHeight(88)
 
-        def form_field(row: int, col: int, label_text: str, widget: QWidget) -> None:
+        def form_field(row: int, col: int, label_text: str, widget: QWidget, span: int = 1) -> None:
+            field = QWidget()
+            field_layout = QVBoxLayout(field)
+            field_layout.setContentsMargins(0, 0, 0, 0)
+            field_layout.setSpacing(4)
             label = QLabel(label_text)
-            label.setStyleSheet("font-size:12px; font-weight:600;")
-            form.addWidget(label, row, col)
-            form.addWidget(widget, row, col + 1)
+            label.setProperty("fieldLabel", True)
+            widget.setMinimumWidth(0)
+            field_layout.addWidget(label)
+            field_layout.addWidget(widget)
+            form.addWidget(field, row, col, 1, span)
 
         form_field(0, 0, "Jenis dokumen", self.jenis_combo)
-        form_field(0, 2, "Nama jenis", self.nama_jenis_edit)
+        form_field(0, 1, "Nama jenis", self.nama_jenis_edit)
         form_field(1, 0, "Nomor dokumen", self.nomor_edit)
-        form_field(1, 2, "Tanggal ISO", self.tanggal_edit)
+        form_field(1, 1, "Tanggal ISO", self.tanggal_edit)
         form_field(2, 0, "Hal mulai", self.page_start_spin)
-        form_field(2, 2, "Hal akhir", self.page_end_spin)
+        form_field(2, 1, "Hal akhir", self.page_end_spin)
         form_field(3, 0, "Jumlah", self.jumlah_spin)
-        form_field(3, 2, "Dari", self.dari_edit)
-        form_field(4, 0, "Kepada", self.kepada_edit)
-        form_field(5, 0, "Perihal", self.perihal_edit)
-        form.addWidget(QLabel("Uraian informasi"), 6, 0)
-        form.addWidget(self.uraian_edit, 6, 1, 1, 3)
-        layout.addLayout(form)
+        form_field(3, 1, "Dari", self.dari_edit)
+        form_field(4, 0, "Kepada", self.kepada_edit, 2)
+        form_field(5, 0, "Perihal", self.perihal_edit, 2)
+        form_field(6, 0, "Uraian", self.uraian_edit, 2)
+        item_layout.addLayout(form)
+        layout.addWidget(item_card)
 
         for edit in (self.nomor_edit, self.tanggal_edit, self.dari_edit, self.kepada_edit, self.perihal_edit, self.nama_jenis_edit):
             edit.textChanged.connect(self._on_detail_changed)
@@ -260,14 +382,18 @@ class TuReviewTab(QWidget):
 
         self.preview_box = QPlainTextEdit()
         self.preview_box.setReadOnly(True)
-        self.preview_box.setPlaceholderText("Pratinjau baris DIB tampil di sini.")
-        self.preview_box.setFixedHeight(110)
+        self.preview_box.setProperty("mono", True)
+        self.preview_box.setPlaceholderText("Pratinjau baris DIB tampil di sini")
+        self.preview_box.setFixedHeight(104)
+        self.preview_box.setVisible(False)
         layout.addWidget(self.preview_box)
 
         self.post_save_tsv_edit = QPlainTextEdit()
         self.post_save_tsv_edit.setReadOnly(True)
-        self.post_save_tsv_edit.setPlaceholderText("TSV hasil simpan tampil di sini.")
-        self.post_save_tsv_edit.setFixedHeight(110)
+        self.post_save_tsv_edit.setProperty("mono", True)
+        self.post_save_tsv_edit.setPlaceholderText("TSV hasil simpan tampil di sini")
+        self.post_save_tsv_edit.setFixedHeight(104)
+        self.post_save_tsv_edit.setVisible(False)
         layout.addWidget(self.post_save_tsv_edit)
 
         self._field_widgets = {
@@ -314,6 +440,63 @@ class TuReviewTab(QWidget):
         scroll.setWidget(host)
         return scroll
 
+    @staticmethod
+    def _make_field_label(text: str) -> QLabel:
+        label = QLabel(text)
+        label.setProperty("fieldLabel", True)
+        return label
+
+    @staticmethod
+    def _repolish(widget: QWidget) -> None:
+        style = widget.style()
+        if style is not None:
+            style.unpolish(widget)
+            style.polish(widget)
+        widget.update()
+
+    def _set_confidence_display(
+        self,
+        confidence: Any,
+        ocr_quality: Any,
+        flags: List[Any],
+        threshold: float = 0.85,
+    ) -> None:
+        tone = score_tone(confidence, threshold)
+        value_text = "—"
+        detail_parts: List[str] = []
+        if confidence is not None:
+            try:
+                score = max(0.0, min(1.0, float(confidence)))
+                value_text = f"{score:.0%}"
+                detail_parts.append(f"Keyakinan AI {score:.0%}")
+                self.confidence_bar.setValue(int(round(score * 100)))
+            except (TypeError, ValueError):
+                self.confidence_bar.setValue(0)
+        else:
+            detail_parts.append("Keyakinan AI belum tersedia")
+            self.confidence_bar.setValue(0)
+        if ocr_quality is not None:
+            try:
+                detail_parts.append(f"Kualitas OCR {float(ocr_quality):.0%}")
+            except (TypeError, ValueError):
+                pass
+
+        self.confidence_value_label.setText(value_text)
+        self.confidence_value_label.setProperty("tone", tone)
+        self._repolish(self.confidence_value_label)
+
+        self.confidence_badge.setText(score_band_label(confidence, threshold))
+        self.confidence_badge.setProperty("tone", tone)
+        self._repolish(self.confidence_badge)
+
+        self.confidence_bar.setProperty("tone", tone)
+        self._repolish(self.confidence_bar)
+
+        text = "  •  ".join(detail_parts)
+        if flags:
+            text += f"\nPerlu cek: {', '.join(map(str, flags))}"
+        self.confidence_label.setText(text)
+
     # ------------------------------------------------------------------
     # API publik
     # ------------------------------------------------------------------
@@ -324,6 +507,7 @@ class TuReviewTab(QWidget):
         self._job_id = str(job.get("id") or job_id)
 
         result = self._job.get("result") or {}
+        ocr_meta = self._job.get("ocr_meta") or {}
         review_payload = self._job.get("review_payload") or {}
         source = review_payload if isinstance(review_payload, dict) and review_payload.get("items") else result
         if not isinstance(source, dict):
@@ -357,11 +541,16 @@ class TuReviewTab(QWidget):
         self.dev_combo.setCurrentIndex(idx if idx >= 0 else 0)
 
         self._refresh_master_widgets(settings.get("default_unit", "Kasubbag TU"))
+        suggested = source.get("suggested_codes")
+        if not suggested and isinstance(result, dict):
+            suggested = result.get("suggested_codes")
+        self._populate_suggested_codes(list(suggested or []))
 
         self._rebuild_item_list()
         self._populate_item_widgets()
 
         file_id = str(self._job.get("file_id") or "")
+        self.drive_url_edit.setText(str(self._job.get("drive_url") or ""))
         on_redownload = self._redownload_pdf if self._job.get("drive_url", "").startswith("http") and file_id else None
         pdf_path = drive_fetcher.CACHE_DIR / f"{file_id}.pdf" if file_id else None
         self.viewer.load_pdf(
@@ -372,11 +561,23 @@ class TuReviewTab(QWidget):
 
         name = self._job.get("label") or self._job.get("name") or self._job_id
         flags = (result.get("review_flags") or []) if isinstance(result, dict) else []
+        confidence = result.get("confidence_score") if isinstance(result, dict) else None
+        ocr_quality = ocr_meta.get("ocr_quality_score") if isinstance(ocr_meta, dict) else None
+        threshold = float(settings.get("confidence_threshold", 0.85) or 0.85)
+        self._set_confidence_display(confidence, ocr_quality, flags, threshold)
+        raw_text = str(ocr_meta.get("full_text") or "") if isinstance(ocr_meta, dict) else ""
+        self.raw_ocr_edit.setPlainText(raw_text)
+        self.raw_ocr_toggle.setChecked(False)
+        self.raw_ocr_toggle.setVisible(bool(raw_text))
         flag_text = f" | Flag: {', '.join(map(str, flags))}" if flags else ""
         self.job_info_label.setText(f"{name} • {len(self._items)} item{flag_text}")
 
         self.set_preview_mode(self._preview)
         self.post_save_tsv_edit.clear()
+        self.post_save_tsv_edit.setVisible(False)
+        self.preview_box.clear()
+        self.preview_box.setVisible(False)
+        self._preview_requested = False
         self._refresh_preview()
 
     def current_job_id(self) -> str:
@@ -390,7 +591,46 @@ class TuReviewTab(QWidget):
         enabled = not self._preview
         for widget in self._editable_widgets:
             widget.setEnabled(enabled)
+        for chip in self._suggested_chip_buttons:
+            chip.setEnabled(enabled)
         self.save_btn.setEnabled(enabled and bool(self._items))
+
+    def _populate_suggested_codes(self, codes: List[Any]) -> None:
+        while self._suggested_chips_layout.count():
+            item = self._suggested_chips_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._suggested_chip_buttons = []
+
+        parsed: List[tuple[str, str]] = []
+        for entry in codes[:5]:
+            if isinstance(entry, dict):
+                code = str(entry.get("code") or "").strip()
+                tip = str(entry.get("uraian") or entry.get("fungsi") or "").strip()
+            else:
+                code = str(entry or "").strip()
+                tip = ""
+            if code:
+                parsed.append((code, tip))
+
+        for code, tip in parsed:
+            btn = QPushButton(code)
+            btn.setProperty("role", "secondary")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            if tip:
+                btn.setToolTip(tip)
+            btn.setEnabled(not self._preview)
+            btn.clicked.connect(lambda _checked=False, c=code: self._apply_suggested_code(c))
+            self._suggested_chips_layout.addWidget(btn)
+            self._suggested_chip_buttons.append(btn)
+        self.suggested_codes_row.setVisible(bool(parsed))
+
+    def _apply_suggested_code(self, code: str) -> None:
+        if self._preview:
+            return
+        self.kode_edit.setText(code)
+        self._refresh_preview()
 
     def item_count(self) -> int:
         return len(self._items)
@@ -403,7 +643,11 @@ class TuReviewTab(QWidget):
         self._populate_item_widgets()
         item = self._items[index]
         self.viewer.set_page(int(item.get("page_start") or 1))
-        self.item_list.setCurrentRow(index)
+        self.item_list.blockSignals(True)
+        try:
+            self.item_list.setCurrentRow(index)
+        finally:
+            self.item_list.blockSignals(False)
         self._refresh_preview()
 
     def item_field(self, field: str) -> Any:
@@ -508,6 +752,8 @@ class TuReviewTab(QWidget):
 
     def preview_tsv(self) -> str:
         """Bangun pratinjau TSV baris DIB dari payload form saat ini."""
+        self._preview_requested = True
+        self.preview_box.setVisible(True)
         payload = self._collect_payload()
         try:
             _rows, tsv, _entry = build_rows(payload)
@@ -525,10 +771,12 @@ class TuReviewTab(QWidget):
         try:
             tu_service.save_job(self._job_id, payload)
         except Exception as exc:  # noqa: BLE001
+            self.preview_box.setVisible(True)
             self.preview_box.setPlainText(f"Gagal menyimpan: {exc}")
             return
         _rows, tsv, _entry = build_rows(payload)
         self.post_save_tsv_edit.setPlainText(tsv)
+        self.post_save_tsv_edit.setVisible(True)
         self.saved.emit(self._job_id)
 
     def save_button(self) -> QPushButton:
@@ -672,17 +920,45 @@ class TuReviewTab(QWidget):
         self._sync_widgets_to_model()
         self._refresh_preview()
 
+    def _on_item_list_row_changed(self, row: int) -> None:
+        if self._updating or row < 0 or row == self._current:
+            return
+        self.select_item(row)
+
     def _rebuild_item_list(self) -> None:
-        self.item_list.clear()
-        for index, item in enumerate(self._items):
-            start = str(item.get("page_start") or "-")
-            end = str(item.get("page_end") or start)
-            jenis = str(item.get("jenis_dokumen") or "").title()
-            self.item_list.addItem(f"Item {index + 1}: {jenis} (hal {start}-{end})")
-        if self.item_list.count():
-            self.item_list.setCurrentRow(min(self._current, self.item_list.count() - 1))
+        self.item_list.blockSignals(True)
+        try:
+            self.item_list.clear()
+            for index, item in enumerate(self._items):
+                start = str(item.get("page_start") or "-")
+                end = str(item.get("page_end") or start)
+                page_text = f"Hal {start}" if start == end else f"Hal {start}-{end}"
+                jenis = str(item.get("jenis_dokumen") or "Dokumen").replace("_", " ").title()
+                perihal = " ".join(str(item.get("perihal") or "").split())
+                label = f"{index + 1}. {jenis}  •  {page_text}"
+                if perihal:
+                    label = f"{label}  —  {perihal}"
+                self.item_list.addItem(label)
+                list_item = self.item_list.item(index)
+                if list_item is not None:
+                    list_item.setToolTip(label)
+            count = len(self._items)
+            self.item_count_label.setText(f"{count} item")
+            if count:
+                row_h = max(32, self.item_list.sizeHintForRow(0))
+                target_h = min(180, max(44, count * row_h + 12))
+                self.item_list.setMinimumHeight(target_h)
+                self.item_list.setMaximumHeight(max(target_h, 120))
+                self.item_list.setCurrentRow(min(self._current, count - 1))
+            else:
+                self.item_list.setMinimumHeight(64)
+                self.item_list.setMaximumHeight(120)
+        finally:
+            self.item_list.blockSignals(False)
 
     def _refresh_preview(self) -> None:
+        if not self._preview_requested:
+            return
         if not self._items:
             self.preview_box.clear()
             return

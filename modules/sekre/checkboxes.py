@@ -26,6 +26,21 @@ import pymupdf
 # Label Sifat yang dikenali pada lembar disposisi (standar TVRI).
 SIFAT_LABELS = ("Biasa", "Segera", "Penting", "Rahasia")
 
+# Daftar template penerima lembar disposisi TVRI (dinormalisasi, urut sesuai form).
+PENERIMA_OPTIONS: Tuple[str, ...] = (
+    "Kasubag TU",
+    "Katim PP KMB",
+    "Katim PP Umum",
+    "Katim PP Program",
+    "Katim PP Keuangan",
+    "Katim PP Berita",
+    "Katim PP Teknik",
+    "PPK 1",
+    "Katim PP PU",
+    "PPK 2",
+    "Katim PP Promo",
+)
+
 # Batas ukuran kotak persegi (pt) dan rasio piksel gelap minimum untuk "centang".
 MIN_BOX = 8.0
 MAX_BOX = 16.0
@@ -36,6 +51,7 @@ _SIFAT_LOOKUP = {label.lower(): label for label in SIFAT_LABELS}
 
 # Kepala seksi penerima pada form: "Ketua Tim PP <bagian>" -> "Katim PP <bagian>".
 _KETUA_TIM_PP = re.compile(r"^Ketua\s+Tim\s+PP\s+(.+)$", flags=re.IGNORECASE)
+_PENERIMA_SPLIT = re.compile(r",\s*dan\s+|,\s*|\s+dan\s+", flags=re.IGNORECASE)
 
 
 def _normalize_penerima(label: str) -> str:
@@ -44,6 +60,51 @@ def _normalize_penerima(label: str) -> str:
     if m:
         return f"Katim PP {m.group(1).strip()}"
     return text
+
+
+def format_penerima_list(names: List[str]) -> str:
+    """Format seluruh nama penerima tercentang tanpa menyingkat."""
+    cleaned: List[str] = []
+    seen = set()
+    for raw in names or []:
+        norm = _normalize_penerima(raw)
+        if not norm:
+            continue
+        key = norm.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(norm)
+    if not cleaned:
+        return ""
+    if len(cleaned) == 1:
+        return cleaned[0]
+    if len(cleaned) == 2:
+        return f"{cleaned[0]} dan {cleaned[1]}"
+    return ", ".join(cleaned[:-1]) + f", dan {cleaned[-1]}"
+
+
+def parse_penerima_list(text: Any) -> List[str]:
+    """Pecah string penerima (format koma maupun 'dan') menjadi daftar nama."""
+    if isinstance(text, (list, tuple)):
+        parts = [str(x) for x in text]
+    else:
+        raw = str(text or "").strip()
+        if not raw:
+            return []
+        parts = _PENERIMA_SPLIT.split(raw)
+    out: List[str] = []
+    seen = set()
+    for part in parts:
+        norm = _normalize_penerima(part)
+        if not norm:
+            continue
+        key = norm.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(norm)
+    return out
 
 
 def detect_disposition_checkboxes(

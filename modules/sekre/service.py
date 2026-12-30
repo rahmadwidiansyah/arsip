@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, select, text
@@ -12,6 +13,7 @@ from core.db import SessionLocal, init_db
 from core.settings import load_settings, save_settings
 from src.normalization import normalize_nomor_surat, sanitize_spreadsheet_cell
 
+from .checkboxes import format_penerima_list, parse_penerima_list
 from .formulas import build_dib_formulas, build_kk_classification_formula, normalize_separator
 from .models import SekreBundle, SekreItem
 
@@ -84,6 +86,83 @@ def _tsv_cell(value: Any, allow_formula: bool = False) -> str:
     return sanitize_spreadsheet_cell(text)
 
 
+def build_sekre_disposisi_uraian(
+    *,
+    nomor_surat: str = "",
+    agenda_number: Any = "",
+    tanggal_iso: str = "",
+    dari: str = "",
+    kepada: Any = "",
+    perihal: str = "",
+    settings: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Format uraian Disposisi Sekre sesuai Master DIB asli (semua penerima disebut utuh).
+
+    Contoh asli:
+    ``Disposisi Kepala TVRI Stasiun Jawa Tengah Nomor 1377 Tanggal 02 Oktober 2026
+    Dari <asal surat> Kepada Kasubag TU, Katim PP Keuangan, dan PPK 1 Perihal <hal>``
+    """
+    from src.archive_agent import format_indonesian_date
+
+    cfg = settings or {}
+    mode = str(cfg.get("sekre_uraian_disposisi_nomor") or "nomor_surat").strip().lower()
+    agenda_text = _clean(agenda_number)
+    nomor_text = normalize_nomor_surat(nomor_surat)
+    if mode == "nomor_agenda" and agenda_text:
+        nomor_part = f"Nomor {agenda_text} "
+    elif nomor_text:
+        nomor_part = f"Nomor {nomor_text} "
+    elif agenda_text:
+        nomor_part = f"Nomor {agenda_text} "
+    else:
+        nomor_part = ""
+
+    tgl_id = format_indonesian_date(_norm_date_iso(tanggal_iso))
+    date_part = f"Tanggal {tgl_id} " if tgl_id else ""
+    pejabat = _clean(cfg.get("sekre_default_disposition_from")) or "Kepala TVRI Stasiun Jawa Tengah"
+    dari_text = _clean(dari)
+    kepada_text = format_penerima_list(parse_penerima_list(kepada)) if kepada else ""
+    perihal_text = _clean(perihal)
+
+    parts = [f"Disposisi {pejabat} {nomor_part}{date_part}".strip()]
+    if dari_text:
+        parts.append(f"Dari {dari_text}")
+    if kepada_text:
+        parts.append(f"Kepada {kepada_text}")
+    if perihal_text:
+        parts.append(f"Perihal {perihal_text}")
+    return " ".join(" ".join(parts).split())
+
+
+def build_sekre_nota_dinas_uraian(
+    *,
+    nomor_surat: str = "",
+    tanggal_iso: str = "",
+    dari: str = "",
+    kepada: str = "",
+    perihal: str = "",
+) -> str:
+    """Format uraian Nota Dinas Sekre sesuai Master DIB asli."""
+    from src.archive_agent import format_indonesian_date
+
+    nomor_text = normalize_nomor_surat(nomor_surat)
+    no_part = f"Nomor {nomor_text} " if nomor_text else ""
+    tgl_id = format_indonesian_date(_norm_date_iso(tanggal_iso))
+    date_part = f"Tanggal {tgl_id} " if tgl_id else ""
+    dari_text = _clean(dari)
+    kepada_text = format_penerima_list(parse_penerima_list(kepada)) if kepada else ""
+    perihal_text = _clean(perihal)
+
+    parts = [f"Nota Dinas {no_part}{date_part}".strip()]
+    if dari_text:
+        parts.append(f"Dari {dari_text}")
+    if kepada_text:
+        parts.append(f"Kepada {kepada_text}")
+    if perihal_text:
+        parts.append(f"Perihal {perihal_text}")
+    return " ".join(" ".join(parts).split())
+
+
 class SekreService:
     def ensure_tables(self) -> None:
         init_db()
@@ -93,15 +172,28 @@ class SekreService:
         SekreBundle.__table__.create(bind=engine, checkfirst=True)
         SekreItem.__table__.create(bind=engine, checkfirst=True)
 
-        # Migrasi ringan: tambahkan kolom penerima pada DB lama tanpa menurunkan ulang tabel.
+        # Migrasi ringan: tambahkan kolom baru pada DB lama tanpa menurunkan ulang tabel.
+        migrations = {
+            "penerima": "TEXT NOT NULL DEFAULT ''",
+            "tipe_dokumen": "TEXT NOT NULL DEFAULT 'Disposisi'",
+            "sync_status": "TEXT NOT NULL DEFAULT 'local'",
+            "state": "TEXT NOT NULL DEFAULT 'completed'",
+            "sync_request_id": "TEXT NOT NULL DEFAULT ''",
+            "sync_error": "TEXT NOT NULL DEFAULT ''",
+            "synced_at": "REAL",
+            "kk_row": "INTEGER",
+            "dib_rows": "TEXT NOT NULL DEFAULT ''",
+        }
         with engine.begin() as conn:
             existing = {
                 row[1] for row in conn.execute(text("PRAGMA table_info(sekre_bundles)")).fetchall()
             }
-            if existing and "penerima" not in existing:
-                conn.execute(
-                    text("ALTER TABLE sekre_bundles ADD COLUMN penerima TEXT NOT NULL DEFAULT ''")
-                )
+            if existing:
+                for col_name, col_def in migrations.items():
+                    if col_name not in existing:
+                        conn.execute(
+                            text(f"ALTER TABLE sekre_bundles ADD COLUMN {col_name} {col_def}")
+                        )
 
     # ---------- nomor ----------
     def get_next_numbers(self) -> Dict[str, int]:
@@ -165,6 +257,12 @@ class SekreService:
                 "tanggal_surat": _norm_date_iso(raw.get("tanggal_surat") or tanggal_surat),
                 "tingkat": _clean(raw.get("tingkat_perkembangan") or raw.get("tingkat") or tingkat) or tingkat,
                 "jumlah": max(1, _safe_int(raw.get("jumlah"), 1)),
+                "jenis_dokumen": _clean(raw.get("jenis_dokumen")),
+                "nomor_surat": _clean(raw.get("nomor_surat")),
+                "dari": _clean(raw.get("dari")),
+                "kepada": _clean(raw.get("kepada")),
+                "perihal": _clean(raw.get("perihal")),
+                "page_start": _safe_int(raw.get("page_start"), 1),
             })
         if not items:
             raise SekreServiceError("Item dokumen tidak valid.")
@@ -181,7 +279,7 @@ class SekreService:
             "lampiran": _clean(common.get("lampiran") or first.get("lampiran")) or "-",
             "jenis_surat": _clean(common.get("jenis_surat") or first.get("jenis_surat") or first.get("jenis_dokumen") or "Disposisi"),
             "sifat": _clean(common.get("sifat") or "Biasa") or "Biasa",
-            "kategori": _clean(common.get("kategori") or "Intern") or "Intern",
+            "kategori": _clean(common.get("kategori") or settings.get("sekre_default_kategori", "Intern")) or "Intern",
             "tingkat_kk": kk_tingkat,
             "nomor_surat_tugas": _clean(common.get("nomor_surat_tugas") or first.get("nomor_surat_tugas")),
             "digitalisasi": bool(common.get("digitalisasi")),
@@ -190,12 +288,13 @@ class SekreService:
             "bentuk_surat": bentuk,
             "unit_pengolah": _clean(common.get("unit_pengolah") or settings.get("sekre_default_unit", "Tata Usaha")) or "Tata Usaha",
             "lokasi_simpan": _clean(common.get("lokasi_simpan") or settings.get("sekre_default_lokasi", "Drive Kesekretariatan")) or "Drive Kesekretariatan",
-            "rak": _clean(common.get("rak") or ""),
-            "box": _clean(common.get("box") or ""),
-            "folder": _clean(common.get("folder") or ""),
-            "keterangan": _clean(common.get("keterangan") or ""),
+            "rak": _clean(common.get("rak") if common.get("rak") not in (None, "") else settings.get("sekre_default_rak", "")),
+            "box": _clean(common.get("box") if common.get("box") not in (None, "") else settings.get("sekre_default_box", "")),
+            "folder": _clean(common.get("folder") if common.get("folder") not in (None, "") else settings.get("sekre_default_folder", "")),
+            "keterangan": _clean(common.get("keterangan") if common.get("keterangan") not in (None, "") else settings.get("sekre_default_keterangan", "")),
             "source_name": _clean(common.get("source_name") or ""),
-            "penerima": _clean(common.get("penerima") or ""),
+            "penerima": format_penerima_list(parse_penerima_list(common.get("penerima") or "")),
+            "tipe_dokumen": _clean(common.get("tipe_dokumen") or "Disposisi") or "Disposisi",
             "items": items,
         }
         return bundle
@@ -257,7 +356,12 @@ class SekreService:
             })
         return rows
 
-    def build_kk_tsv(self, bundle: Dict[str, Any], separator: str = ";", row_number: int = 2) -> str:
+    def build_kk_tsv(
+        self,
+        bundle: Dict[str, Any],
+        separator: str = ";",
+        row_number: Optional[int] = None,
+    ) -> str:
         sep = normalize_separator(separator)
         row = self.build_kk_row(bundle)
         values: List[Any] = [
@@ -290,11 +394,22 @@ class SekreService:
                 cells.append(_tsv_cell(value, allow_formula=allow_formula))
         return "\t".join(cells)
 
-    def build_dib_tsv(self, bundle: Dict[str, Any], separator: str = ";", start_row: int = 2) -> str:
+    def build_dib_tsv(
+        self,
+        bundle: Dict[str, Any],
+        separator: str = ";",
+        start_row: Optional[int] = None,
+        start_item: int = 1,
+        end_item: Optional[int] = None,
+    ) -> str:
         sep = normalize_separator(separator)
+        all_rows = self.build_dib_rows(bundle)
+        start_idx = max(0, start_item - 1)
+        end_idx = len(all_rows) if end_item is None else min(end_item, len(all_rows))
+        rows = all_rows[start_idx:end_idx]
         lines: List[str] = []
-        for offset, row in enumerate(self.build_dib_rows(bundle)):
-            r = start_row + offset
+        for offset, row in enumerate(rows):
+            r = None if start_row is None else start_row + offset
             formulas = build_dib_formulas(r, sep)
             values: List[Any] = [
                 row["A"],
@@ -325,42 +440,98 @@ class SekreService:
             lines.append("\t".join(cells))
         return "\n".join(lines)
 
-    def save_bundle(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def save_bundle(
+        self,
+        payload: Dict[str, Any],
+        bundle_id: Optional[int] = None,
+        state: str = "completed",
+    ) -> Dict[str, Any]:
         self.ensure_tables()
         bundle = self.normalize_bundle(payload)
+        raw_id = (
+            bundle_id
+            if bundle_id is not None
+            else (payload.get("bundle_id") or (payload.get("common") or {}).get("id"))
+        )
+        target_id = _safe_int(raw_id, 0) or None
         now = time.time()
+        updated = False
         with SessionLocal.begin() as session:
-            row = SekreBundle(
-                agenda_number=bundle["agenda_number"],
-                no_berkas=bundle["no_berkas"],
-                kode_klasifikasi=bundle["kode_klasifikasi"],
-                tanggal_agenda=bundle["tanggal_agenda"],
-                tanggal_surat=bundle["tanggal_surat"],
-                asal_surat=bundle["asal_surat"],
-                nomor_surat=bundle["nomor_surat"],
-                hal=bundle["hal"],
-                lampiran=bundle["lampiran"],
-                jenis_surat=bundle["jenis_surat"],
-                sifat=bundle["sifat"],
-                kategori=bundle["kategori"],
-                tingkat_kk=bundle["tingkat_kk"],
-                nomor_surat_tugas=bundle["nomor_surat_tugas"],
-                digitalisasi=1 if bundle["digitalisasi"] else 0,
-                link_display=bundle["link_display"],
-                link_url=bundle["link_url"],
-                bentuk_surat=bundle["bentuk_surat"],
-                unit_pengolah=bundle["unit_pengolah"],
-                lokasi_simpan=bundle["lokasi_simpan"],
-                rak=bundle["rak"],
-                box=bundle["box"],
-                folder=bundle["folder"],
-                keterangan=bundle["keterangan"],
-                source_name=bundle["source_name"],
-                penerima=bundle["penerima"],
-                created_at=now,
-            )
-            session.add(row)
-            session.flush()
+            existing_row = session.get(SekreBundle, target_id) if target_id else None
+            if existing_row is not None:
+                updated = True
+                row = existing_row
+                row.agenda_number = bundle["agenda_number"]
+                row.no_berkas = bundle["no_berkas"]
+                row.kode_klasifikasi = bundle["kode_klasifikasi"]
+                row.tanggal_agenda = bundle["tanggal_agenda"]
+                row.tanggal_surat = bundle["tanggal_surat"]
+                row.asal_surat = bundle["asal_surat"]
+                row.nomor_surat = bundle["nomor_surat"]
+                row.hal = bundle["hal"]
+                row.lampiran = bundle["lampiran"]
+                row.jenis_surat = bundle["jenis_surat"]
+                row.sifat = bundle["sifat"]
+                row.kategori = bundle["kategori"]
+                row.tingkat_kk = bundle["tingkat_kk"]
+                row.nomor_surat_tugas = bundle["nomor_surat_tugas"]
+                row.digitalisasi = 1 if bundle["digitalisasi"] else 0
+                row.link_display = bundle["link_display"]
+                row.link_url = bundle["link_url"]
+                row.bentuk_surat = bundle["bentuk_surat"]
+                row.unit_pengolah = bundle["unit_pengolah"]
+                row.lokasi_simpan = bundle["lokasi_simpan"]
+                row.rak = bundle["rak"]
+                row.box = bundle["box"]
+                row.folder = bundle["folder"]
+                row.keterangan = bundle["keterangan"]
+                row.source_name = bundle["source_name"]
+                row.penerima = bundle["penerima"]
+                row.tipe_dokumen = bundle["tipe_dokumen"]
+                row.state = state
+                # Ganti daftar item lama dengan item terbaru.
+                old_items = session.scalars(
+                    select(SekreItem).where(SekreItem.bundle_id == row.id)
+                ).all()
+                for old_item in old_items:
+                    session.delete(old_item)
+                session.flush()
+            else:
+                row = SekreBundle(
+                    agenda_number=bundle["agenda_number"],
+                    no_berkas=bundle["no_berkas"],
+                    kode_klasifikasi=bundle["kode_klasifikasi"],
+                    tanggal_agenda=bundle["tanggal_agenda"],
+                    tanggal_surat=bundle["tanggal_surat"],
+                    asal_surat=bundle["asal_surat"],
+                    nomor_surat=bundle["nomor_surat"],
+                    hal=bundle["hal"],
+                    lampiran=bundle["lampiran"],
+                    jenis_surat=bundle["jenis_surat"],
+                    sifat=bundle["sifat"],
+                    kategori=bundle["kategori"],
+                    tingkat_kk=bundle["tingkat_kk"],
+                    nomor_surat_tugas=bundle["nomor_surat_tugas"],
+                    digitalisasi=1 if bundle["digitalisasi"] else 0,
+                    link_display=bundle["link_display"],
+                    link_url=bundle["link_url"],
+                    bentuk_surat=bundle["bentuk_surat"],
+                    unit_pengolah=bundle["unit_pengolah"],
+                    lokasi_simpan=bundle["lokasi_simpan"],
+                    rak=bundle["rak"],
+                    box=bundle["box"],
+                    folder=bundle["folder"],
+                    keterangan=bundle["keterangan"],
+                    source_name=bundle["source_name"],
+                    penerima=bundle["penerima"],
+                    tipe_dokumen=bundle["tipe_dokumen"],
+                    sync_status="local",
+                    state=state,
+                    created_at=now,
+                )
+                session.add(row)
+                session.flush()
+
             for item in bundle["items"]:
                 session.add(SekreItem(
                     bundle_id=row.id,
@@ -371,7 +542,7 @@ class SekreService:
                     tingkat=item["tingkat"],
                     jumlah=item["jumlah"],
                 ))
-            bundle_id = row.id
+            saved_id = row.id
 
         # update setting no_berkas_terakhir otomatis
         settings = load_settings()
@@ -380,13 +551,121 @@ class SekreService:
             settings["sekre_no_berkas_terakhir"] = str(bundle["no_berkas"])
             save_settings(settings)
 
+        sep = normalize_separator(settings.get("sekre_tsv_separator", ";"))
         return {
             "ok": True,
-            "bundle_id": bundle_id,
+            "updated": updated,
+            "bundle_id": saved_id,
             "agenda_number": bundle["agenda_number"],
             "no_berkas": bundle["no_berkas"],
-            "kk_tsv": self.build_kk_tsv(bundle),
-            "dib_tsv": self.build_dib_tsv(bundle),
+            "kk_tsv": self.build_kk_tsv(bundle, separator=sep),
+            "dib_tsv": self.build_dib_tsv(bundle, separator=sep),
+        }
+
+    def auto_save_bundle(
+        self,
+        bundle: Dict[str, Any],
+        pdf_path: str = "",
+    ) -> Dict[str, Any]:
+        """Simpan otomatis hasil proses PDF ke DB lokal dengan status review.
+
+        Mirip job TU yang persisten di DB: hasil proses tidak hilang saat
+        aplikasi di-restart. Bundle dengan ``link_url`` yang sama dan masih
+        berstatus ``review`` diperbarui (dedup), bukan dibuat baris baru.
+        """
+        self.ensure_tables()
+        normalized = self.normalize_bundle(bundle)
+        link = _clean(normalized.get("link_url"))
+
+        with SessionLocal() as session:
+            target: Optional[SekreBundle] = None
+            if link:
+                target = session.scalars(
+                    select(SekreBundle)
+                    .where(SekreBundle.link_url == link, SekreBundle.state == "review")
+                    .order_by(SekreBundle.id.desc())
+                ).first()
+
+        payload = {
+            "common": {k: v for k, v in normalized.items() if k != "items"},
+            "items": normalized.get("items") or [],
+        }
+        if target is not None:
+            res = self.save_bundle(payload, bundle_id=target.id, state="review")
+        else:
+            res = self.save_bundle(payload, state="review")
+        res["auto_saved"] = True
+        res["state"] = "review"
+        res["pdf_path"] = pdf_path
+        return res
+
+    def delete_bundle(self, bundle_id: int) -> bool:
+        self.ensure_tables()
+        with SessionLocal.begin() as session:
+            row = session.get(SekreBundle, int(bundle_id))
+            if row is None:
+                return False
+            session.delete(row)
+        return True
+
+    def sync_bundle_to_sheets(self, bundle_id: int) -> Dict[str, Any]:
+        """Kirim bundle tersimpan ke Google Sheets via Apps Script API (idempotent)."""
+        from .sheets_client import SheetsSyncError, send_bundle
+
+        self.ensure_tables()
+        target_id = int(bundle_id)
+        with SessionLocal.begin() as session:
+            row = session.get(SekreBundle, target_id)
+            if row is None:
+                raise SekreServiceError("Data Sekre tidak ditemukan.")
+            if row.sync_status == "sent" and row.kk_row:
+                return {
+                    "ok": True,
+                    "already_sent": True,
+                    "bundle_id": row.id,
+                    "kkRow": row.kk_row,
+                    "dibRows": [int(x) for x in row.dib_rows.split(",") if x.strip().isdigit()],
+                }
+            if not row.sync_request_id:
+                row.sync_request_id = f"sekre-{row.id}-{uuid.uuid4().hex[:16]}"
+            request_id = row.sync_request_id
+            items = session.scalars(
+                select(SekreItem).where(SekreItem.bundle_id == row.id).order_by(SekreItem.row_index)
+            ).all()
+            bundle_data = row.to_dict(include_items=False)
+            bundle_data["items"] = [i.to_dict() for i in items]
+
+        try:
+            res = send_bundle(bundle_data, request_id=request_id)
+        except SheetsSyncError as exc:
+            with SessionLocal.begin() as session:
+                row = session.get(SekreBundle, target_id)
+                if row is not None:
+                    row.sync_status = "failed"
+                    row.sync_error = str(exc)
+                    if row.state == "synced":
+                        row.state = "completed"
+            raise SekreServiceError(str(exc)) from exc
+
+        kk_row = _safe_int(res.get("kkRow"), 0) or None
+        dib_rows_list = res.get("dibRows") or []
+        dib_rows_str = ",".join(str(x) for x in dib_rows_list)
+        with SessionLocal.begin() as session:
+            row = session.get(SekreBundle, target_id)
+            if row is not None:
+                row.sync_status = "sent"
+                row.state = "synced"
+                row.sync_error = ""
+                row.synced_at = time.time()
+                row.kk_row = kk_row
+                row.dib_rows = dib_rows_str
+
+        return {
+            "ok": True,
+            "bundle_id": target_id,
+            "kkRow": kk_row,
+            "dibRows": dib_rows_list,
+            "deduplicated": bool(res.get("deduplicated")),
         }
 
     def list_bundles(self, limit: int = 100) -> List[Dict[str, Any]]:
@@ -416,18 +695,24 @@ class SekreService:
             "dib_tsv": self.build_dib_tsv(bundle, separator=separator),
         }
 
-    def process_pdf(self, pdf_path: str, source_name: str = "") -> Dict[str, Any]:
-        """Proses PDF lokal dengan pipeline OCR/AI yang ada, lalu map ke bentuk Sekre."""
+    def process_pdf(
+        self,
+        pdf_path: str,
+        source_name: str = "",
+        drive_url: str = "",
+    ) -> Dict[str, Any]:
+        """Proses PDF lokal atau hasil unduh Google Drive dengan pipeline OCR/AI."""
         from pathlib import Path
         from src.archive_agent import run_extraction_agent
         from src.ocr_processor import extract_pdf_pages
         from src.validator import validate_extraction
 
         settings = load_settings()
+        clean_drive_url = _clean(drive_url)
         ocr_result = extract_pdf_pages(Path(pdf_path))
         extraction = run_extraction_agent(
             ocr_result=ocr_result,
-            drive_url="",
+            drive_url=clean_drive_url,
             settings=settings,
             no_berkas_override="",
         )
@@ -445,7 +730,11 @@ class SekreService:
             checkbox_result = None
 
         mapped = self.map_extraction_to_bundle(
-            validated, settings=settings, source_name=source_name, checkboxes=checkbox_result
+            validated,
+            settings=settings,
+            source_name=source_name,
+            checkboxes=checkbox_result,
+            drive_url=clean_drive_url,
         )
         return {
             "ok": True,
@@ -466,13 +755,14 @@ class SekreService:
         settings: Optional[Dict[str, Any]] = None,
         source_name: str = "",
         checkboxes: Optional[Dict[str, Any]] = None,
+        drive_url: str = "",
     ) -> Dict[str, Any]:
         settings = settings or load_settings()
         cb = checkboxes or {}
         checkbox_sifat = _clean(cb.get("sifat"))
         penerima_list = [str(x).strip() for x in (cb.get("penerima") or []) if str(x).strip()]
         penerima_ambiguous = bool(cb.get("penerima_ambiguous"))
-        penerima_text = " dan ".join(penerima_list) if not penerima_ambiguous else ""
+        penerima_text = format_penerima_list(penerima_list) if not penerima_ambiguous else ""
         sifat = checkbox_sifat if checkbox_sifat and not cb.get("sifat_ambiguous") else "Biasa"
 
         items = extraction.get("items") or []
@@ -495,39 +785,75 @@ class SekreService:
         jenis = _clean(main.get("nama_jenis_surat") or main.get("jenis_dokumen") or "Surat")
         kode = _clean(extraction.get("kode_klasifikasi") or _derive_classification(nomor_surat))
 
+        default_tingkat = _clean(settings.get("sekre_default_tingkat") or "Asli") or "Asli"
         bundle_items = []
         for idx, it in enumerate(items):
             if not isinstance(it, dict):
                 continue
-            if it.get("jenis_dokumen") == "DISPOSISI":
+            jtype = _clean(it.get("jenis_dokumen")).upper()
+            if jtype == "DISPOSISI":
                 asal_disposisi = _clean(it.get("dari") or asal)
-                uraian_disposisi = f"Disposisi dari {asal_disposisi}" if asal_disposisi else "Disposisi"
-                if penerima_text:
-                    uraian_disposisi += f" — Kepada {penerima_text}"
+                uraian_disposisi = build_sekre_disposisi_uraian(
+                    nomor_surat=nomor_surat,
+                    agenda_number=agenda,
+                    tanggal_iso=_norm_date_iso(it.get("tanggal_iso") or tanggal_agenda or tanggal_surat),
+                    dari=asal_disposisi,
+                    kepada=penerima_text,
+                    perihal=_clean(it.get("perihal") or hal),
+                    settings=settings,
+                )
                 bundle_items.append({
                     "no_item": len(bundle_items) + 1,
                     "uraian": uraian_disposisi,
                     "tanggal_surat": _norm_date_iso(it.get("tanggal_iso") or tanggal_surat),
-                    "tingkat": "Asli",
+                    "tingkat": default_tingkat,
                     "jumlah": 1,
+                    "jenis_dokumen": "DISPOSISI",
+                    "nomor_surat": nomor_surat,
+                    "dari": asal_disposisi,
+                    "kepada": penerima_text,
+                    "perihal": _clean(it.get("perihal") or hal),
+                    "page_start": _safe_int(it.get("page_start"), 1),
                 })
                 continue
+            uraian_item = _clean(it.get("uraian_informasi") or it.get("perihal"))
+            if jtype == "NOTA_DINAS" and not uraian_item:
+                uraian_item = build_sekre_nota_dinas_uraian(
+                    nomor_surat=_clean(it.get("nomor_surat") or it.get("nomor_dokumen") or nomor_surat),
+                    tanggal_iso=_norm_date_iso(it.get("tanggal_iso") or tanggal_surat),
+                    dari=_clean(it.get("dari") or asal),
+                    kepada=_clean(it.get("kepada")),
+                    perihal=_clean(it.get("perihal") or hal),
+                )
             bundle_items.append({
                 "no_item": len(bundle_items) + 1,
-                "uraian": _clean(it.get("uraian_informasi") or it.get("perihal")),
+                "uraian": uraian_item,
                 "tanggal_surat": _norm_date_iso(it.get("tanggal_iso") or tanggal_surat),
-                "tingkat": "Asli",
+                "tingkat": default_tingkat,
                 "jumlah": max(1, _safe_int(it.get("jumlah"), 1)),
+                "jenis_dokumen": jtype or "SURAT",
+                "nomor_surat": _clean(it.get("nomor_surat") or it.get("nomor_dokumen") or nomor_surat),
+                "dari": _clean(it.get("dari") or asal),
+                "kepada": _clean(it.get("kepada")),
+                "perihal": _clean(it.get("perihal") or hal),
+                "page_start": _safe_int(it.get("page_start"), 1),
             })
         if not bundle_items:
             bundle_items = [{
                 "no_item": 1,
                 "uraian": hal,
                 "tanggal_surat": tanggal_surat,
-                "tingkat": "Asli",
+                "tingkat": default_tingkat,
                 "jumlah": 1,
+                "jenis_dokumen": "SURAT",
+                "nomor_surat": nomor_surat,
+                "dari": asal,
+                "kepada": "",
+                "perihal": hal,
+                "page_start": 1,
             }]
 
+        clean_drive_url = _clean(drive_url)
         common = {
             "agenda_number": agenda,
             "no_berkas": 0,  # auto
@@ -541,19 +867,19 @@ class SekreService:
             "jenis_surat": jenis,
             "sifat": sifat,
             "penerima": penerima_text,
-            "kategori": "Intern",
-            "tingkat_perkembangan": "Asli",
+            "kategori": _clean(settings.get("sekre_default_kategori") or "Intern") or "Intern",
+            "tingkat_perkembangan": default_tingkat,
             "nomor_surat_tugas": "",
-            "digitalisasi": False,
+            "digitalisasi": bool(clean_drive_url.lower().startswith("http")),
             "link_display": str(agenda) if agenda else "",
-            "link_url": "",
-            "bentuk_surat": "Pdf",
+            "link_url": clean_drive_url,
+            "bentuk_surat": _clean(settings.get("sekre_default_bentuk") or "Pdf") or "Pdf",
             "unit_pengolah": settings.get("sekre_default_unit", "Tata Usaha"),
             "lokasi_simpan": settings.get("sekre_default_lokasi", "Drive Kesekretariatan"),
-            "rak": "",
-            "box": "",
-            "folder": "",
-            "keterangan": "",
+            "rak": settings.get("sekre_default_rak", ""),
+            "box": settings.get("sekre_default_box", ""),
+            "folder": settings.get("sekre_default_folder", ""),
+            "keterangan": settings.get("sekre_default_keterangan", ""),
             "source_name": source_name,
         }
         return self.normalize_bundle({"common": common, "items": bundle_items})
@@ -561,4 +887,10 @@ class SekreService:
 
 service = SekreService()
 
-__all__ = ["SekreService", "SekreServiceError", "service"]
+__all__ = [
+    "SekreService",
+    "SekreServiceError",
+    "build_sekre_disposisi_uraian",
+    "build_sekre_nota_dinas_uraian",
+    "service",
+]

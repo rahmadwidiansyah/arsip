@@ -70,7 +70,7 @@ class NewJobDialog(QDialog):
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Tugas Baru — Tata Usaha")
+        self.setWindowTitle("Tugas Baru - Tata Usaha")
         self.setModal(True)
         self.setMinimumSize(720, 520)
         self._created_jobs: List[Dict[str, Any]] = []
@@ -83,7 +83,7 @@ class NewJobDialog(QDialog):
     # ------------------------------------------------------------------
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 14)
+        layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(12)
 
         drive_header = QHBoxLayout()

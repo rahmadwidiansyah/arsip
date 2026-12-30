@@ -64,7 +64,8 @@ class TsvExportDialog(QDialog):
 
         self.result_box = QPlainTextEdit()
         self.result_box.setReadOnly(True)
-        self.result_box.setPlaceholderText("Hasil TSV tampil di sini setelah dibangun.")
+        self.result_box.setProperty("mono", True)
+        self.result_box.setPlaceholderText("Hasil TSV tampil di sini setelah dibangun")
         layout.addWidget(self.result_box, 1)
 
         actions = QHBoxLayout()

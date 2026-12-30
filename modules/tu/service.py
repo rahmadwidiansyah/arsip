@@ -12,11 +12,13 @@ proses UI tidak memuat mesin OCR hanya untuk daftar job.
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from src.config import OUTPUT_XLSX_FILE, load_settings
 from src.dib_export import (
     build_tsv_from_db,
+    build_tsv_from_rows,
     export_workbook_from_db,
     get_output_state_from_db,
     reset_output_data,
@@ -97,22 +99,64 @@ class TuService:
     # ------------------------------------------------------------------
     def create_job(
         self,
-        drive_url: str,
+        source: str = "",
         name: str = "",
         no_berkas_override: str = "",
         force_redownload: bool = False,
+        drive_url: str = "",
     ) -> Dict[str, Any]:
-        file_id = extract_drive_file_id(drive_url)
+        raw = str(source or drive_url or "").strip()
+        if not raw:
+            raise TuServiceError("Sumber PDF kosong. Isi tautan Google Drive atau pilih file PDF lokal.")
+
+        local_candidate = Path(raw)
+        if local_candidate.exists() or local_candidate.suffix.lower() == ".pdf":
+            from src.drive_fetcher import ingest_local_pdf
+
+            _pdf_path, file_id, canonical = ingest_local_pdf(local_candidate)
+            name = (name or "").strip() or local_candidate.name or f"Menyiapkan {file_id}"
+            job = create_job(
+                drive_url=canonical,
+                name=name,
+                no_berkas_override=no_berkas_override,
+                force_redownload=False,
+            )
+            from src.jobs import update_job
+            updated = update_job(job["id"], file_id=file_id, name=name)
+            return updated or job
+
+        file_id = extract_drive_file_id(raw)
         name = (name or "").strip() or f"Menyiapkan {file_id}"
         return create_job(
-            drive_url=drive_url.strip(),
+            drive_url=raw,
             name=name,
             no_berkas_override=no_berkas_override,
             force_redownload=force_redownload,
         )
 
-    def list_jobs(self, limit: int = 50) -> List[Dict[str, Any]]:
-        return list_jobs(limit=limit)
+    def create_jobs_batch(self, entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        items = entries or []
+        if len(items) > 10:
+            raise ValueError("Maksimal 10 file per batch.")
+        jobs: List[Dict[str, Any]] = []
+        for entry in items:
+            if not isinstance(entry, dict):
+                raise TuServiceError("Format entri batch tidak valid.")
+            source = str(entry.get("source") or entry.get("drive_url") or "").strip()
+            jobs.append(
+                self.create_job(
+                    source=source,
+                    name=str(entry.get("name") or ""),
+                    no_berkas_override=str(entry.get("no_berkas_override") or ""),
+                    force_redownload=bool(entry.get("force_redownload", False)),
+                )
+            )
+        return jobs
+
+    def list_jobs(
+        self, limit: int = 50, include_events: bool = False
+    ) -> List[Dict[str, Any]]:
+        return list_jobs(limit=limit, include_events=include_events)
 
     def get_job(self, job_id: str) -> Dict[str, Any]:
         job = get_job(job_id)
@@ -280,6 +324,18 @@ class TuService:
         row_to: Optional[int] = None,
     ) -> Dict[str, Any]:
         tsv = build_tsv_from_db(separator, row_from=row_from, row_to=row_to)
+        return {
+            "tsv": tsv,
+            "row_count": len(tsv.splitlines()) if tsv else 0,
+        }
+
+    def build_tsv_for_rows(
+        self,
+        rows: List[Dict[str, Any]],
+        separator: str = "semicolon",
+    ) -> Dict[str, Any]:
+        """Bangun TSV 20 kolom hanya dari baris-baris yang dipilih."""
+        tsv = build_tsv_from_rows(rows, separator)
         return {
             "tsv": tsv,
             "row_count": len(tsv.splitlines()) if tsv else 0,

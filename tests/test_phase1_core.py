@@ -122,6 +122,7 @@ class SettingsSourceTests(unittest.TestCase):
     def test_defaults_and_coercion_for_sekre_and_numeric_fields(self) -> None:
         self.assertEqual(DEFAULT_SETTINGS["sekre_uraian_disposisi_nomor"], "nomor_surat")
         self.assertEqual(DEFAULT_SETTINGS["sekre_no_berkas_terakhir"], "")
+        self.assertEqual(DEFAULT_SETTINGS["theme"], "light")
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name) / "settings.json"
@@ -133,6 +134,7 @@ class SettingsSourceTests(unittest.TestCase):
                     "llm_timeout": 0,
                     "send_vision_page1": "false",
                     "desktop_notification": 0,
+                    "theme": "tidak-valid",
                 }
             ),
             encoding="utf-8",
@@ -143,13 +145,15 @@ class SettingsSourceTests(unittest.TestCase):
         self.assertEqual(loaded["llm_timeout"], 1)
         self.assertFalse(loaded["send_vision_page1"])
         self.assertFalse(loaded["desktop_notification"])
+        self.assertEqual(loaded["theme"], "light")
 
         path.write_text(
-            json.dumps({"sekre_uraian_disposisi_nomor": "nomor_agenda"}), encoding="utf-8"
+            json.dumps({"sekre_uraian_disposisi_nomor": "nomor_agenda", "theme": "DARK"}),
+            encoding="utf-8",
         )
-        self.assertEqual(
-            load_public_settings(path=path)["sekre_uraian_disposisi_nomor"], "nomor_agenda"
-        )
+        reloaded = load_public_settings(path=path)
+        self.assertEqual(reloaded["sekre_uraian_disposisi_nomor"], "nomor_agenda")
+        self.assertEqual(reloaded["theme"], "dark")
 
     def test_api_keys_stored_in_secret_store_not_settings_json(self) -> None:
         tmp = tempfile.TemporaryDirectory()

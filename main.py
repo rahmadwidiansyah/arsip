@@ -57,6 +57,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     app.aboutToQuit.connect(shutdown)
     controller.start()
     window.show()
+    window.maybe_show_first_run_wizard()
     return int(app.exec())
 
 

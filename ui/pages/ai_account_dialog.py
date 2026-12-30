@@ -41,7 +41,7 @@ class AccountDialog(QDialog):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
         label_widget = QLabel(label)
-        label_widget.setStyleSheet("font-size: 12px; font-weight: 600; color: #33413C;")
+        label_widget.setProperty("fieldLabel", True)
         layout.addWidget(label_widget)
         layout.addWidget(widget)
         helper_label = QLabel(helper)
@@ -57,7 +57,7 @@ class AccountDialog(QDialog):
         layout.setSpacing(14)
 
         heading = QLabel("Tambah akun AI" if self._mode == "create" else "Ubah akun AI")
-        heading.setStyleSheet("font-size: 18px; font-weight: 700; color: #1F2A27;")
+        heading.setProperty("cardTitle", True)
         layout.addWidget(heading)
 
         intro = QLabel(
@@ -95,7 +95,7 @@ class AccountDialog(QDialog):
         key_layout.setContentsMargins(0, 0, 0, 0)
         key_layout.setSpacing(4)
         key_label = QLabel("API key")
-        key_label.setStyleSheet("font-size: 12px; font-weight: 600; color: #33413C;")
+        key_label.setProperty("fieldLabel", True)
         key_row = QWidget()
         key_row_layout = QVBoxLayout(key_row)
         key_row_layout.setContentsMargins(0, 0, 0, 0)
@@ -140,7 +140,7 @@ class AccountDialog(QDialog):
 
         self.error_label = QLabel("")
         self.error_label.setWordWrap(True)
-        self.error_label.setStyleSheet("color: #A33A2E; font-size: 12px;")
+        self.error_label.setProperty("tone", "danger")
         self.error_label.setVisible(False)
         layout.addWidget(self.error_label)
 

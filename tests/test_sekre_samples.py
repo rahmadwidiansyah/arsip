@@ -139,7 +139,7 @@ class SekreSample1901Tests(unittest.TestCase):
         self.assertEqual(bundle["sifat"], "Penting")
         self.assertEqual(
             bundle["penerima"],
-            "Kasubag TU dan Katim PP Keuangan dan PPK 1 dan PPK 2",
+            "Kasubag TU, Katim PP Keuangan, PPK 1, dan PPK 2",
         )
         uraian_all = " | ".join(str(item["uraian"]) for item in bundle["items"])
         self.assertIn("1899", uraian_all)  # teks jebakan tetap di uraian

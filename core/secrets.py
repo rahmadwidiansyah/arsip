@@ -18,6 +18,7 @@ logger = logging.getLogger("ocr-arsip.secrets")
 
 DEFAULT_SERVICE = "ocr-arsip"
 SECRET_TELEGRAM_TOKEN = "telegram_bot_token"
+SECRET_SEKRE_API_TOKEN = "sekre_apps_script_token"
 SECRET_LEGACY_GEMINI = "settings_gemini_api_key"
 SECRET_LEGACY_OPENAI = "settings_openai_api_key"
 SECRET_AI_ACCOUNT_PREFIX = "ai_account"

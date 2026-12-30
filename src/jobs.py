@@ -87,6 +87,7 @@ class Job(Base):
             raw = getattr(self, field)
             data[field] = json.loads(raw) if raw else None
         if include_events:
+            ordered = sorted(self.events, key=lambda e: (e.created_at or 0.0, e.id or 0))
             data["events"] = [
                 {
                     "id": e.id,
@@ -95,7 +96,7 @@ class Job(Base):
                     "detail": e.detail or "",
                     "created_at": e.created_at,
                 }
-                for e in self.events
+                for e in ordered
             ]
         return data
 
@@ -264,12 +265,12 @@ def get_job(job_id: str, include_events: bool = True) -> Optional[Dict[str, Any]
         return job.to_dict(include_events=include_events)
 
 
-def list_jobs(limit: int = 50) -> List[Dict[str, Any]]:
+def list_jobs(limit: int = 50, include_events: bool = False) -> List[Dict[str, Any]]:
     with SessionLocal() as session:
         jobs = session.scalars(
             select(Job).order_by(Job.created_at.desc()).limit(max(1, min(limit, 200)))
         ).all()
-        return [job.to_dict(include_events=False) for job in jobs]
+        return [job.to_dict(include_events=include_events) for job in jobs]
 
 
 def list_file_index() -> Dict[str, Dict[str, Any]]:

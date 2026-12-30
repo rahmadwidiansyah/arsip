@@ -14,5 +14,19 @@
   "default_rack": "1",
   "llm_timeout": 120,
   "sekre_uraian_disposisi_nomor": "nomor_surat",
-  "sekre_no_berkas_terakhir": ""
+  "sekre_no_berkas_terakhir": "1",
+  "sekre_tsv_separator": ",",
+  "sekre_apps_script_url": "https://script.google.com/macros/s/AKfycbzLS9zNKgMv1srCxBzl64wXioY4R0uweDSKuHbv7qAIAfaqZHVep_c6lX5zsjSYCGF9Kg/exec",
+  "sekre_default_unit": "Tata Usaha",
+  "sekre_default_lokasi": "Drive Kesekretariatan",
+  "sekre_default_tingkat": "Asli",
+  "sekre_default_bentuk": "Pdf",
+  "sekre_default_kategori": "Intern",
+  "sekre_default_disposition_from": "Kepala TVRI Stasiun Jawa Tengah",
+  "sekre_default_rak": "",
+  "sekre_default_box": "",
+  "sekre_default_folder": "",
+  "sekre_default_keterangan": "",
+  "theme": "dark",
+  "first_run_completed": false
 }

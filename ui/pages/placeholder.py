@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, Iterable, Optional
+from typing import Iterable, Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -29,33 +30,42 @@ class ModulePlaceholderPage(QWidget):
         super().__init__(parent)
         self.setObjectName(f"placeholder_{code.lower()}")
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 8, 0, 0)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        root.addWidget(scroll)
+
+        host = QWidget()
+        scroll.setWidget(host)
+        outer = QVBoxLayout(host)
+        outer.setContentsMargins(0, 0, 0, 16)
 
         card = QFrame()
         card.setProperty("card", True)
+        card.setMinimumWidth(480)
         card.setMaximumWidth(760)
-        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(28, 28, 28, 28)
-        card_layout.setSpacing(14)
+        card_layout.setContentsMargins(24, 24, 24, 24)
+        card_layout.setSpacing(16)
 
         top = QHBoxLayout()
-        top.setSpacing(14)
+        top.setSpacing(12)
         badge = QLabel(code)
+        badge.setObjectName("codeBadge")
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setFixedSize(46, 46)
-        badge.setStyleSheet(
-            "background: #1F665C; color: #FFFFFF; border-radius: 12px;"
-            "font-size: 15px; font-weight: 700;"
-        )
-        top.addWidget(badge)
+        badge.setFixedSize(44, 44)
+        top.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
+
         title_box = QVBoxLayout()
-        title_box.setSpacing(2)
+        title_box.setSpacing(4)
         title_label = QLabel(title)
-        title_label.setStyleSheet("font-size: 19px; font-weight: 700; color: #1F2A27;")
+        title_label.setProperty("cardTitle", True)
         status_label = QLabel(status_text)
-        status_label.setStyleSheet("font-size: 12px; color: #5E6A63;")
+        status_label.setProperty("helper", True)
         status_label.setWordWrap(True)
         title_box.addWidget(title_label)
         title_box.addWidget(status_label)
@@ -63,20 +73,22 @@ class ModulePlaceholderPage(QWidget):
         card_layout.addLayout(top)
 
         desc = QLabel(description)
+        desc.setProperty("cardDesc", True)
         desc.setWordWrap(True)
-        desc.setStyleSheet("font-size: 13px; color: #3F4B46; line-height: 1.45;")
         card_layout.addWidget(desc)
 
         if highlights:
             list_title = QLabel("Cakupan yang disiapkan")
             list_title.setProperty("sectionTitle", True)
-            list_title.setStyleSheet("font-size: 13px; font-weight: 700; color: #1F2A27;")
             card_layout.addWidget(list_title)
+            items_box = QVBoxLayout()
+            items_box.setSpacing(8)
             for item in highlights:
-                row = QLabel(f"•  {item}")
+                row = QLabel(f"-  {item}")
+                row.setProperty("bodyText", True)
                 row.setWordWrap(True)
-                row.setStyleSheet("font-size: 13px; color: #4A5650;")
-                card_layout.addWidget(row)
+                items_box.addWidget(row)
+            card_layout.addLayout(items_box)
 
-        outer.addWidget(card, 0, Qt.AlignmentFlag.AlignLeft)
+        outer.addWidget(card)
         outer.addStretch(1)

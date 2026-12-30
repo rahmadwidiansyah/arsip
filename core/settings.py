@@ -40,6 +40,20 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "llm_timeout": 120,
     "sekre_uraian_disposisi_nomor": "nomor_surat",
     "sekre_no_berkas_terakhir": "",
+    "sekre_tsv_separator": ";",
+    "sekre_apps_script_url": "",
+    "sekre_default_unit": "Tata Usaha",
+    "sekre_default_lokasi": "Drive Kesekretariatan",
+    "sekre_default_tingkat": "Asli",
+    "sekre_default_bentuk": "Pdf",
+    "sekre_default_kategori": "Intern",
+    "sekre_default_disposition_from": "Kepala TVRI Stasiun Jawa Tengah",
+    "sekre_default_rak": "",
+    "sekre_default_box": "",
+    "sekre_default_folder": "",
+    "sekre_default_keterangan": "",
+    "theme": "light",
+    "first_run_completed": False,
 }
 
 SECRET_SETTING_FIELDS = {
@@ -47,11 +61,15 @@ SECRET_SETTING_FIELDS = {
     "openai_api_key": SECRET_LEGACY_OPENAI,
 }
 
-_BOOL_KEYS = {"send_vision_page1", "desktop_notification"}
+_BOOL_KEYS = {"send_vision_page1", "desktop_notification", "first_run_completed"}
 _INT_KEYS = {"llm_timeout"}
 _FLOAT_KEYS = {"confidence_threshold"}
 _SECRET_FIELDS = set(SECRET_SETTING_FIELDS)
 _DISPOSITION_NUMBER_CHOICES = {"nomor_surat", "nomor_agenda"}
+_SEKRE_TINGKAT_CHOICES = {"Asli", "Copy", "Asli & Copy"}
+_SEKRE_BENTUK_CHOICES = {"Pdf", "Fisik", "Pdf & Fisik"}
+_SEKRE_KATEGORI_CHOICES = {"Intern", "Ekstern"}
+_THEME_CHOICES = {"light", "dark"}
 
 
 def _coerce(key: str, value: Any) -> Any:
@@ -81,9 +99,24 @@ def _coerce(key: str, value: Any) -> Any:
     if key == "sekre_uraian_disposisi_nomor":
         text = str(value or "").strip().lower()
         return text if text in _DISPOSITION_NUMBER_CHOICES else default
+    if key == "sekre_tsv_separator":
+        text = str(value or "").strip().lower()
+        return "," if text in {",", "comma"} else ";"
+    if key == "sekre_default_tingkat":
+        text = str(value or "").strip()
+        return text if text in _SEKRE_TINGKAT_CHOICES else default
+    if key == "sekre_default_bentuk":
+        text = str(value or "").strip()
+        return text if text in _SEKRE_BENTUK_CHOICES else default
+    if key == "sekre_default_kategori":
+        text = str(value or "").strip()
+        return text if text in _SEKRE_KATEGORI_CHOICES else default
     if key == "llm_provider":
         text = str(value or "").strip().lower()
         return text if text in {"gemini", "openai_compatible"} else default
+    if key == "theme":
+        text = str(value or "").strip().lower()
+        return text if text in _THEME_CHOICES else default
     return str(value if value is not None else "").strip()
 
 

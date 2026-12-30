@@ -186,12 +186,15 @@ class SekreAcceptanceTests(unittest.TestCase):
                 self.assertEqual(bundle["nomor_surat"], "1233/TU.02.01/II.3.1/XII/2026")
                 self.assertIn("1233/TU.02.01/II.3.1/XII/2026", kk)
 
-            # KK formula kolom J ada
-            self.assertIn("=IF(E2", kk)
-            # DIB formulas ada
-            self.assertIn("=IF(B2", dib)
-            self.assertIn("VLOOKUP($C2", dib)
-            self.assertIn("VLOOKUP($B2", dib)
+            # KK formula kolom J fleksibel (INDEX/ROW, bebas tanda kutip)
+            self.assertIn("INDEX(E:E;ROW())", kk)
+            self.assertNotIn("E2", kk)
+            # DIB formulas fleksibel (INDEX/ROW, bebas tanda kutip seperti TU)
+            self.assertIn("=MID(INDEX(B:B;ROW());1;8)", dib)
+            self.assertIn("VLOOKUP(INDEX(C:C;ROW());", dib)
+            self.assertIn("VLOOKUP(INDEX(B:B;ROW());", dib)
+            self.assertNotIn("$C2", dib)
+            self.assertNotIn("$B2", dib)
 
             res = service.save_bundle({"common": sample["common"], "items": sample["items"]})
             self.assertTrue(res["ok"])
@@ -423,13 +426,52 @@ class SekreCheckboxTests(unittest.TestCase):
         self.assertEqual(bundle["sifat"], "Penting")
         self.assertEqual(bundle["unit_pengolah"], "Tata Usaha")
 
-        # Tanpa checkbox: uraian disposisi tetap terbentuk, sifat kembali bawaan
+        # Tanpa checkbox: uraian disposisi tetap terbentuk (format Master DIB asli), tanpa Kepada
         bundle_plain = sekre_service.map_extraction_to_bundle(extraction, settings={}, source_name="1898.pdf")
         uraian_plain = " | ".join(str(item["uraian"]) for item in bundle_plain["items"])
-        self.assertIn("Disposisi dari Direktur Umum LPP TVRI", uraian_plain)
+        self.assertIn("Disposisi Kepala TVRI Stasiun Jawa Tengah", uraian_plain)
+        self.assertIn("Dari Direktur Umum LPP TVRI", uraian_plain)
+        self.assertIn("Perihal Sosialisasi Layanan", uraian_plain)
         self.assertNotIn("Kepada", uraian_plain)
         self.assertEqual(bundle_plain["sifat"], "Biasa")
         self.assertEqual(bundle_plain["penerima"], "")
+
+        # Format daftar penerima 3+ nama memakai koma + 'dan' tanpa disingkat
+        from modules.sekre.checkboxes import format_penerima_list, parse_penerima_list
+        from modules.sekre.service import build_sekre_disposisi_uraian, build_sekre_nota_dinas_uraian
+
+        joined = format_penerima_list(["Kasubag TU", "Katim PP Keuangan", "PPK 1", "PPK 2"])
+        self.assertEqual(joined, "Kasubag TU, Katim PP Keuangan, PPK 1, dan PPK 2")
+        self.assertEqual(
+            parse_penerima_list("Kasubag TU dan Katim PP Keuangan dan PPK 1"),
+            ["Kasubag TU", "Katim PP Keuangan", "PPK 1"],
+        )
+        disp = build_sekre_disposisi_uraian(
+            nomor_surat="1233/TU.02.01/II.3.1/XII/2026",
+            agenda_number=1900,
+            tanggal_iso="2026-12-18",
+            dari="Kepala Sub Bagian Tata Usaha",
+            kepada=joined,
+            perihal="Dialog Publik",
+        )
+        self.assertEqual(
+            disp,
+            "Disposisi Kepala TVRI Stasiun Jawa Tengah Nomor 1233/TU.02.01/II.3.1/XII/2026 "
+            "Tanggal 18 Desember 2026 Dari Kepala Sub Bagian Tata Usaha "
+            "Kepada Kasubag TU, Katim PP Keuangan, PPK 1, dan PPK 2 Perihal Dialog Publik",
+        )
+        nd = build_sekre_nota_dinas_uraian(
+            nomor_surat="1233/TU.02.01/II.3.1/XII/2026",
+            tanggal_iso="2026-12-18",
+            dari="Kasubag TU",
+            kepada="Kepala TVRI Stasiun Jawa Tengah",
+            perihal="Dialog Publik",
+        )
+        self.assertEqual(
+            nd,
+            "Nota Dinas Nomor 1233/TU.02.01/II.3.1/XII/2026 Tanggal 18 Desember 2026 "
+            "Dari Kasubag TU Kepada Kepala TVRI Stasiun Jawa Tengah Perihal Dialog Publik",
+        )
 
 
 class SekreUiTests(unittest.TestCase):
@@ -469,15 +511,67 @@ class SekreUiTests(unittest.TestCase):
     def _start_service_patches(self, extra=()):
         from modules.sekre.service import service as sekre_service
 
+        # Simulasi DB lokal: baris bundle "tersimpan". auto_save_bundle
+        # menambah baris; list_bundles mengembalikannya (mirip DB nyata).
+        db_rows: List[Dict[str, Any]] = []
+
+        def _fake_auto_save(bundle, pdf_path=""):
+            bundle = dict(bundle or {})
+            row = {
+                "id": len(db_rows) + 1,
+                "agenda_number": bundle.get("agenda_number"),
+                "no_berkas": bundle.get("no_berkas"),
+                "source_name": bundle.get("source_name"),
+                "link_url": bundle.get("link_url", ""),
+                "hal": bundle.get("hal"),
+                "sync_status": "local",
+                "state": "review",
+            }
+            db_rows.append(row)
+            return {
+                "ok": True,
+                "updated": False,
+                "bundle_id": row["id"],
+                "agenda_number": row["agenda_number"],
+                "no_berkas": row["no_berkas"],
+                "kk_tsv": "",
+                "dib_tsv": "",
+                "auto_saved": True,
+                "state": "review",
+                "pdf_path": pdf_path,
+            }
+
+        def _fake_list_bundles(limit=100):
+            return [dict(r) for r in db_rows[:limit]]
+
         patches = [
             patch.object(
                 sekre_service,
                 "get_next_numbers",
                 return_value={"next_agenda": 1, "next_no_berkas": 1, "last_no_berkas": 0},
             ),
-            patch.object(sekre_service, "list_bundles", return_value=[]),
-            patch("ui.pages.sekre.settings_tab.load_settings", return_value={"sekre_uraian_disposisi_nomor": "nomor_surat"}),
+            patch.object(sekre_service, "list_bundles", side_effect=_fake_list_bundles),
+            patch(
+                "ui.pages.sekre.settings_tab.load_settings",
+                return_value={"sekre_uraian_disposisi_nomor": "nomor_surat"},
+            ),
             patch("ui.pages.sekre.settings_tab.save_settings", lambda s: s),
+            # Mock auto-save agar tidak menulis DB nyata saat uji UI.
+            patch.object(sekre_service, "auto_save_bundle", side_effect=_fake_auto_save),
+            patch.object(
+                sekre_service,
+                "save_bundle",
+                side_effect=lambda payload, bundle_id=None, state="completed": {
+                    "ok": True,
+                    "updated": bundle_id is not None,
+                    "bundle_id": bundle_id or 1,
+                    "agenda_number": (payload.get("common") or {}).get("agenda_number"),
+                    "no_berkas": (payload.get("common") or {}).get("no_berkas"),
+                    "kk_tsv": "",
+                    "dib_tsv": "",
+                    "state": state,
+                },
+            ),
         ] + list(extra)
         for p in patches:
             p.start()
@@ -542,16 +636,92 @@ class SekreUiTests(unittest.TestCase):
         self.assertEqual(page.review_tab.agenda_edit.text(), "1898")
         self.assertEqual(page.review_tab.viewer.page_count(), 2)
         self.assertIn("nomor agenda samar", page.review_tab.flags_text())
-        self.assertEqual(page.tasks_tab.session_count(), 1)
-        self.assertIn("Agenda 1898", page.tasks_tab.session_list.item(0).text())
+        # Hasil proses sekarang dipersist ke DB (auto-save), jadi tidak lagi
+        # berupa sesi in-memory; riwayat menampilkan baris "Perlu review".
+        self.assertEqual(page.tasks_tab.session_count(), 0)
+        self.assertEqual(page.tasks_tab.tasks_table.item(0, 1).text(), "1898")
 
         page.tasks_tab.process()
-        self.assertTrue(page.tasks_tab.is_busy())
         captured["fn"]()
         captured["kwargs"]["on_error"]("gagal OCR")
         captured["kwargs"]["on_finished"]()
         self.assertFalse(page.tasks_tab.is_busy())
         self.assertIn("gagal OCR", page.tasks_tab.status_text())
+        self.assertEqual(page.tasks_tab.tasks_table.item(0, 3).text(), "")
+        # Drag & drop PDF lokal mengisi source_edit
+        from PySide6.QtCore import QMimeData, QPointF, QUrl, Qt
+        from PySide6.QtGui import QDragEnterEvent, QDropEvent
+
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(str(pdf))])
+        enter_ev = QDragEnterEvent(
+            QPointF(10, 10).toPoint(),
+            Qt.DropAction.CopyAction,
+            mime,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        page.tasks_tab.dragEnterEvent(enter_ev)
+        self.assertTrue(enter_ev.isAccepted())
+        page.tasks_tab.source_edit.clear()
+        drop_ev = QDropEvent(
+            QPointF(10, 10),
+            Qt.DropAction.CopyAction,
+            mime,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        page.tasks_tab.dropEvent(drop_ev)
+        self.assertTrue(drop_ev.isAccepted())
+        self.assertEqual(page.tasks_tab.source_edit.text(), str(pdf))
+
+    def test_sekre_review_exposes_persisted_metadata_and_deletes_selected_item(self) -> None:
+        from ui.pages.sekre.review_tab import SekreReviewTab
+
+        self._start_service_patches()
+        tab = SekreReviewTab()
+        self.addCleanup(tab.deleteLater)
+        tab.load_bundle(
+            {
+                **self.BUNDLE_1898,
+                "penerima": "Kasubag TU",
+                "nomor_surat_tugas": "ST/12",
+                "digitalisasi": True,
+                "link_url": "https://drive.example/document",
+                "bentuk_surat": "Pdf & Fisik",
+                "rak": "A1",
+                "box": "B2",
+                "folder": "F3",
+                "keterangan": "Perlu verifikasi",
+            }
+        )
+
+        self.assertEqual(tab.penerima_edit.text(), "Kasubag TU")
+        # Centang checkbox penerima langsung menyinkronkan penerima_edit & uraian Disposisi
+        tab.add_item_row({"uraian": "Disposisi dari Direktur Umum"})
+        tab._penerima_checks["PPK 1"].setChecked(True)
+        tab._penerima_checks["Katim PP Keuangan"].setChecked(True)
+        self.assertEqual(
+            tab.penerima_edit.text(),
+            "Kasubag TU, Katim PP Keuangan, dan PPK 1",
+        )
+        disp_row_text = tab.items_table.item(1, 1).text()
+        self.assertIn("Kepada Kasubag TU, Katim PP Keuangan, dan PPK 1", disp_row_text)
+        # Hapus baris disposisi uji sebelum asser jumlah baris akhir
+        tab.items_table.removeRow(1)
+        self.assertEqual(tab.nomor_surat_tugas_edit.text(), "ST/12")
+        self.assertTrue(tab.digitalisasi_check.isChecked())
+        payload = tab._collect_payload()["common"]
+        self.assertEqual(payload["rak"], "A1")
+        self.assertEqual(payload["box"], "B2")
+        self.assertEqual(payload["folder"], "F3")
+        self.assertEqual(payload["keterangan"], "Perlu verifikasi")
+        self.assertEqual(payload["bentuk_surat"], "Pdf & Fisik")
+
+        tab.add_item_row({"uraian": "Item tambahan"})
+        tab.items_table.setCurrentCell(1, 0)
+        tab.remove_item_row()
+        self.assertEqual(tab.items_table.rowCount(), 1)
 
     # ------------------------------------------------------------------
     def test_sekre_data_tab_exports_kk_and_dib_tsv_with_separator(self) -> None:
@@ -590,7 +760,7 @@ class SekreUiTests(unittest.TestCase):
         self.addCleanup(tab.deleteLater)
         tab.refresh()
         self.assertEqual(tab.row_count(), 1)
-        self.assertEqual(tab.table().item(0, 5).text(), "Belum terkirim (lokal)")
+        self.assertEqual(tab.table().item(0, 6).text(), "Belum terkirim (lokal)")
 
         tab.select_row(0)
         bundle = tab.selected_bundle()
@@ -601,15 +771,168 @@ class SekreUiTests(unittest.TestCase):
         kk_semi = tab.copy_tsv("kk", ";")
         dib_semi = tab.copy_tsv("dib", ";")
 
-        self.assertIn('","', kk_comma)
-        self.assertIn("","", kk_comma)
-        self.assertIn("\";\"", kk_semi)
-        self.assertIn("VLOOKUP($C2,", dib_comma)
-        self.assertIn("VLOOKUP($C2;", dib_semi)
+        self.assertIn("INDEX(E:E,ROW())", kk_comma)
+        self.assertIn("INDEX(E:E;ROW())", kk_semi)
+        self.assertIn("VLOOKUP(INDEX(C:C,ROW()),", dib_comma)
+        self.assertIn("VLOOKUP(INDEX(C:C;ROW());", dib_semi)
+        self.assertNotIn('"', kk_comma)
+        self.assertNotIn('"', kk_semi)
+        self.assertNotIn('"', dib_comma)
+        self.assertNotIn('"', dib_semi)
         self.assertEqual(QGuiApplication.clipboard().text(), dib_semi)
 
         tab.sep_combo.setCurrentText(",")
-        self.assertIn("VLOOKUP($C2,", tab.copy_tsv("dib"))
+        self.assertIn("VLOOKUP(INDEX(C:C,ROW()),", tab.copy_tsv("dib"))
+
+        # Tanpa pilihan baris, tombol tidak melempar exception
+        tab._selected_id = None
+        tab.table().clearSelection()
+        tab.table().setCurrentCell(-1, -1)
+        self.assertEqual(tab.copy_tsv("kk"), "")
+        self.assertIn("Pilih satu baris", tab.status_label.text())
+
+    def test_sekre_save_updates_existing_bundle_and_sheets_client(self) -> None:
+        from modules.sekre import sheets_client
+        from modules.sekre.formulas import build_dib_formulas, build_kk_classification_formula
+        from modules.sekre.models import SekreBundle, SekreItem
+        from ui.pages.sekre.review_tab import SekreReviewTab
+
+        factory, _root = _make_temp_db(self)
+        eng = factory.kw["bind"]
+        settings = {"sekre_no_berkas_terakhir": "0", "sekre_tsv_separator": ";"}
+        patches = [
+            patch("modules.sekre.service.SessionLocal", factory),
+            patch("modules.sekre.service.init_db", lambda: None),
+            patch("modules.sekre.service.load_settings", lambda: dict(settings)),
+            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+            patch("core.db.engine", eng),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        SekreBundle.__table__.create(bind=eng, checkfirst=True)
+        SekreItem.__table__.create(bind=eng, checkfirst=True)
+
+        tab = SekreReviewTab()
+        self.addCleanup(tab.deleteLater)
+        tab.load_bundle(dict(self.BUNDLE_1898))
+        first = tab.save()
+        self.assertIsNotNone(first)
+        self.assertFalse(first["updated"])
+        # Klik save lagi memperbarui bundle yang sama, tidak menduplikasi.
+        tab.hal_edit.setText("Perihal Diperbarui")
+        second = tab.save()
+        self.assertIsNotNone(second)
+        self.assertTrue(second["updated"])
+        self.assertEqual(first["bundle_id"], second["bundle_id"])
+        from modules.sekre.service import service as sekre_service
+        bundles = sekre_service.list_bundles()
+        self.assertEqual(len(bundles), 1)
+        self.assertEqual(bundles[0]["hal"], "Perihal Diperbarui")
+
+        # Explicit row masih didukung jika pemanggil meminta nomor baris tetap.
+        self.assertIn("E5", build_kk_classification_formula(row=5, separator=";"))
+        self.assertIn("VLOOKUP($C5;", build_dib_formulas(row=5, separator=";")["D"])
+
+        # Template Apps Script tersedia & payload API valid.
+        tpl = sheets_client.get_template_text()
+        self.assertIn("function doPost(e)", tpl)
+        self.assertIn("LockService.getScriptLock()", tpl)
+        api_payload = sheets_client.bundle_to_api_payload(self.BUNDLE_1898)
+        self.assertEqual(api_payload["common"]["agenda_number"], 1898)
+        self.assertEqual(len(api_payload["items"]), 1)
+
+        # Mock HTTP POST untuk sync_bundle_to_sheets menyimpan status sent & kk_row.
+        with patch("modules.sekre.sheets_client.send_bundle") as mock_send:
+            mock_send.return_value = {"ok": True, "kkRow": 42, "dibRows": [101]}
+            sync_res = sekre_service.sync_bundle_to_sheets(first["bundle_id"])
+            self.assertTrue(sync_res["ok"])
+            self.assertEqual(sync_res["kkRow"], 42)
+        updated = sekre_service.get_bundle(first["bundle_id"])
+        self.assertEqual(updated["sync_status"], "sent")
+        self.assertEqual(updated["kk_row"], 42)
+        self.assertEqual(updated["dib_rows"], "101")
+
+        # Hapus bundle berjalan bersih.
+        self.assertTrue(sekre_service.delete_bundle(first["bundle_id"]))
+        self.assertEqual(sekre_service.list_bundles(), [])
+
+    def test_sekre_settings_tab_shows_and_saves_skill_prompt(self) -> None:
+        from ui.pages.sekre.settings_tab import SekreSettingsTab
+
+        self._start_service_patches()
+        content = "---\ndescription: skill uji\n---\nPrompt bawaan Sekre."
+        skill = {"name": "skill", "description": "skill uji", "content": content}
+        with (
+            patch("ui.pages.sekre.settings_tab.read_skill", return_value=skill),
+            patch(
+                "ui.pages.sekre.settings_tab.write_skill",
+                return_value={"size": len(content), **skill},
+            ) as mock_write,
+            patch("ui.pages.sekre.settings_tab.reset_skill", return_value=skill),
+        ):
+            tab = SekreSettingsTab()
+            self.addCleanup(tab.deleteLater)
+            self.assertEqual(tab.skill_edit.toPlainText(), content)
+            # Kartu skill harus menjadi bagian paling depan (item pertama).
+            host = tab.skill_card.parentWidget()
+            self.assertIsNotNone(host)
+            first_item = host.layout().itemAt(0).widget()
+            self.assertIs(first_item, tab.skill_card)
+            self.assertTrue(tab.skill_edit.toPlainText())
+            tab.skill_edit.setPlainText("Prompt baru Sekre")
+            tab.save_skill()
+            mock_write.assert_called_once_with("Prompt baru Sekre")
+            self.assertIn("Skill tersimpan", tab.status_label.text())
+
+    def test_pdf_viewer_direct_controls(self) -> None:
+        import pymupdf
+        from PySide6.QtCore import QPointF, Qt
+        from PySide6.QtGui import QWheelEvent
+
+        from ui.widgets.pdf_viewer import PdfViewerWidget
+
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(str(root), ignore_errors=True))
+        pdf = root / "controls.pdf"
+        doc = pymupdf.open()
+        try:
+            doc.new_page(width=400, height=600)
+            doc.new_page(width=400, height=600)
+            doc.save(pdf)
+        finally:
+            doc.close()
+
+        viewer = PdfViewerWidget()
+        self.addCleanup(viewer.deleteLater)
+        viewer.resize(500, 700)
+        viewer.load_pdf(pdf)
+        self.assertEqual(viewer.current_page(), 1)
+        self.assertEqual(viewer.page_count(), 2)
+
+        # Putar 90 derajat.
+        viewer.rotate_cw()
+        self.assertEqual(viewer.rotation(), 90)
+
+        # Ctrl+Wheel zoom in langsung pada viewport.
+        zoom_before = viewer.zoom_factor()
+        wheel_zoom = QWheelEvent(
+            QPointF(100, 100),
+            QPointF(100, 100),
+            QPointF(0, 0).toPoint(),
+            QPointF(0, 120).toPoint(),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.ControlModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        viewer.eventFilter(viewer._scroll.viewport(), wheel_zoom)
+        self.assertGreater(viewer.zoom_factor(), zoom_before)
+
+        # Double-click toggle kembali ke fit width.
+        viewer._toggle_quick_zoom(QPointF(100, 100))
+        self.assertTrue(viewer._fit_mode)
+        self.assertEqual(viewer._fit_kind, "width")
 
 
 if __name__ == "__main__":

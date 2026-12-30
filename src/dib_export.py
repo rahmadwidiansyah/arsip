@@ -323,6 +323,51 @@ def _resolve_formula_separator(value: str | None) -> str:
     return "," if text in {"comma", ","} else ";"
 
 
+def _build_tsv_lines(rows: List[Dict[str, Any]], resolved_separator: str) -> List[str]:
+    formulas = _tsv_formula_columns(resolved_separator)
+    lines: List[str] = []
+    for row in rows:
+        values: List[Any] = [
+            row.get("no_berkas", ""),
+            row.get("kode", ""),
+            row.get("mid_code", ""),
+            row.get("indeks_1", ""),
+            row.get("indeks_2", ""),
+            row.get("no_item", 1),
+            row.get("uraian", ""),
+            _tsv_date(str(row.get("tanggal") or "")),
+            row.get("development", ""),
+            row.get("jumlah", 1),
+            row.get("unit", ""),
+            row.get("location", ""),
+            row.get("retensi_aktif", ""),
+            row.get("retensi_inaktif", ""),
+            row.get("status_akhir", ""),
+            row.get("skkaad", ""),
+            row.get("rack", ""),
+            row.get("box", ""),
+            row.get("folder", ""),
+            row.get("drive_url", ""),
+        ]
+        cells: List[str] = []
+        for column, value in enumerate(values, start=1):
+            if column in formulas:
+                cells.append(_tsv_cell(formulas[column], allow_formula=True))
+            else:
+                cells.append(_tsv_cell(value))
+        lines.append("\t".join(cells))
+    return lines
+
+
+def build_tsv_from_rows(
+    rows: List[Dict[str, Any]],
+    separator: str | None = "semicolon",
+) -> str:
+    """Bangun TSV 20 kolom untuk baris-baris DIB tertentu (misal baris terpilih)."""
+    resolved_separator = _resolve_formula_separator(separator)
+    return "\n".join(_build_tsv_lines(list(rows or []), resolved_separator))
+
+
 def build_tsv_from_db(
     separator: str | None = "semicolon",
     row_from: int | None = None,
@@ -334,43 +379,11 @@ def build_tsv_from_db(
     None berarti tidak ada batas di sisi tersebut.
     """
     resolved_separator = _resolve_formula_separator(separator)
-    formulas = _tsv_formula_columns(resolved_separator)
     all_rows = list_dib_rows_sorted()
     start = (row_from - 1) if row_from and row_from >= 1 else 0
     end = row_to if row_to and row_to >= 1 else len(all_rows)
     selected_rows = all_rows[start:end]
-    lines: List[str] = []
-    for row in selected_rows:
-        values: List[Any] = [
-            row["no_berkas"],
-            row["kode"],
-            row["mid_code"],
-            row["indeks_1"],
-            row["indeks_2"],
-            row["no_item"],
-            row["uraian"],
-            _tsv_date(row["tanggal"]),
-            row["development"],
-            row["jumlah"],
-            row["unit"],
-            row["location"],
-            row["retensi_aktif"],
-            row["retensi_inaktif"],
-            row["status_akhir"],
-            row["skkaad"],
-            row["rack"],
-            row["box"],
-            row["folder"],
-            row["drive_url"],
-        ]
-        cells: List[str] = []
-        for column, value in enumerate(values, start=1):
-            if column in formulas:
-                cells.append(_tsv_cell(formulas[column], allow_formula=True))
-            else:
-                cells.append(_tsv_cell(value))
-        lines.append("\t".join(cells))
-    return "\n".join(lines)
+    return "\n".join(_build_tsv_lines(selected_rows, resolved_separator))
 
 
 def _build_output_state(

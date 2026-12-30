@@ -1,4 +1,4 @@
-"""Halaman modul Tata Usaha: shell workspace dengan 5 tab."""
+"""Halaman modul Tata Usaha: shell workspace dengan 5 tab (Review muncul saat aktif)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from ui.widgets.module_shell import ModuleWorkspaceShell
 
 
 class TuPage(ModuleWorkspaceShell):
-    """Modul TU: Dashboard, Tugas, Review, Baris Tersimpan, Pengaturan."""
+    """Modul TU: Dashboard, Tugas, Review/Preview (kondisional), Baris Tersimpan, Pengaturan."""
 
     def __init__(
         self,
@@ -32,11 +32,11 @@ class TuPage(ModuleWorkspaceShell):
         self.saved_tab = TuSavedRowsTab()
         self.settings_tab = TuSettingsTab()
 
-        self.add_tab("dashboard", "Dashboard", self.dashboard_tab)
-        self.add_tab("tasks", "Tugas", self.tasks_tab)
-        self.add_tab("review", "Review", self.review_tab)
-        self.add_tab("saved", "Baris Tersimpan", self.saved_tab)
-        self.add_tab("settings", "Pengaturan", self.settings_tab)
+        self.add_tab("dashboard", "Dashboard", self.dashboard_tab, icon="dashboard")
+        self.add_tab("tasks", "Tugas", self.tasks_tab, icon="tasks")
+        self.add_tab("review", "Review", self.review_tab, icon="review", visible=False)
+        self.add_tab("saved", "Baris Tersimpan", self.saved_tab, icon="database")
+        self.add_tab("settings", "Pengaturan", self.settings_tab, icon="settings")
 
         self.dashboard_tab.new_job_requested.connect(self._open_new_job_dialog)
         self.dashboard_tab.view_tasks_requested.connect(
@@ -44,7 +44,7 @@ class TuPage(ModuleWorkspaceShell):
         )
         self.dashboard_tab.open_job_requested.connect(self.open_job_by_id)
         self.tasks_tab.open_review_requested.connect(self._open_review)
-        self.review_tab.back_requested.connect(lambda: self.set_current_tab("tasks"))
+        self.review_tab.back_requested.connect(self._close_review)
         self.review_tab.saved.connect(self._on_review_saved)
 
     # ------------------------------------------------------------------
@@ -53,6 +53,8 @@ class TuPage(ModuleWorkspaceShell):
     def open_job_by_id(self, job_id: str) -> None:
         """Buka tab Review dengan job yang diminta."""
         self.review_tab.load_job(job_id)
+        self.set_tab_label("review", "Review")
+        self.set_tab_visible("review", True)
         self.set_current_tab("review")
 
     # ------------------------------------------------------------------
@@ -60,7 +62,13 @@ class TuPage(ModuleWorkspaceShell):
     # ------------------------------------------------------------------
     def _open_review(self, job_id: str, preview: bool) -> None:
         self.review_tab.load_job(job_id, preview=preview)
+        self.set_tab_label("review", "Preview" if preview else "Review")
+        self.set_tab_visible("review", True)
         self.set_current_tab("review")
+
+    def _close_review(self) -> None:
+        self.set_current_tab("tasks")
+        self.set_tab_visible("review", False)
 
     def _open_new_job_dialog(self) -> None:
         dialog = NewJobDialog(parent=self)

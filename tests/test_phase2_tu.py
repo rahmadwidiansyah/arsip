@@ -66,6 +66,81 @@ def _minimal_master(path: Path) -> None:
     wb.save(path)
 
 
+class TuLocalPdfAndBatchTests(unittest.TestCase):
+    def test_create_job_accepts_local_pdf_and_skips_drive_download(self) -> None:
+        factory, root = _make_temp_db(self)
+        cache_dir = root / "cache"
+        cache_dir.mkdir()
+        pdf_path = root / "sample.pdf"
+        pdf_path.write_bytes(b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n")
+
+        service = TuService()
+        patches = [
+            patch("src.jobs.SessionLocal", factory),
+            patch("src.drive_fetcher.CACHE_DIR", cache_dir),
+            patch("src.config.CACHE_DIR", cache_dir),
+        ]
+        for p in patches:
+            p.start(); self.addCleanup(p.stop)
+
+        job = service.create_job(str(pdf_path), name="Lokal")
+        self.assertTrue(job["file_id"].startswith("local-"))
+        self.assertTrue(job["drive_url"].startswith("local://"))
+        cached = cache_dir / f"{job['file_id']}.pdf"
+        self.assertTrue(cached.exists())
+        self.assertEqual(cached.read_bytes()[:4], b"%PDF")
+
+        # run_pipeline harus melewati download drive untuk sumber lokal
+        from src.pipeline import run_pipeline
+
+        def fake_progress(stage, pct, detail):
+            return None
+
+        with patch("src.pipeline.download_pdf_from_drive", side_effect=AssertionError("download tidak boleh dipanggil")):
+            with patch("src.pipeline.resolve_pdf_name", return_value="sample.pdf"):
+                with patch("src.pipeline.load_settings", return_value={}):
+                    with patch("src.pipeline.extract_pdf_pages", return_value={
+                        "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
+                        "ocr_quality_score": 0.98, "full_text": "x", "pages_meta": [],
+                    }):
+                        with patch("src.pipeline.run_extraction_agent", return_value={"items": [], "no_berkas": "1"}):
+                            with patch("src.pipeline.validate_extraction", return_value={"items": [], "no_berkas": "1", "review_flags": []}):
+                                result, meta = run_pipeline(job, fake_progress)
+        self.assertEqual(meta["file_id"], job["file_id"])
+        self.assertTrue(meta["drive_url"].startswith("local://"))
+
+    def test_create_jobs_batch_rejects_non_pdf_or_missing_local_file(self) -> None:
+        factory, root = _make_temp_db(self)
+        cache_dir = root / "cache"
+        cache_dir.mkdir()
+        service = TuService()
+        patches = [
+            patch("src.jobs.SessionLocal", factory),
+            patch("src.drive_fetcher.CACHE_DIR", cache_dir),
+            patch("src.config.CACHE_DIR", cache_dir),
+        ]
+        for p in patches:
+            p.start(); self.addCleanup(p.stop)
+
+        missing = root / "tidak-ada.pdf"
+        with self.assertRaises(ValueError) as ctx:
+            service.create_jobs_batch([{"source": str(missing)}])
+        self.assertIn("tidak ditemukan", str(ctx.exception).lower())
+
+        txt = root / "bukan-pdf.txt"
+        txt.write_text("halo", encoding="utf-8")
+        with self.assertRaises(ValueError) as ctx:
+            service.create_jobs_batch([{"source": str(txt)}])
+        self.assertIn("pdf", str(ctx.exception).lower())
+
+        # >10 entries
+        pdf = root / "ok.pdf"
+        pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
+        with self.assertRaises(ValueError) as ctx:
+            service.create_jobs_batch([{"source": str(pdf)} for _ in range(11)])
+        self.assertIn("10", str(ctx.exception))
+
+
 class TuServiceCharacterizationTests(unittest.TestCase):
     def test_create_claim_recover_and_save_review_keeps_permanent_data(self) -> None:
         factory, root = _make_temp_db(self)

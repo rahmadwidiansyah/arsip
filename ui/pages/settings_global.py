@@ -44,14 +44,7 @@ from src.notifications import (
 from src.ocr_processor import _get_ocr_engine
 from ui.async_utils import FunctionTask, submit_task
 from ui.pages.ai_account_dialog import AccountDialog
-from ui.theme import apply_theme
-
-_INK = "#1F2A27"
-_MUTED = "#5E6A63"
-_SUCCESS = "#1E6B4E"
-_DANGER = "#A33A2E"
-_WARN = "#6A4B13"
-_ACCENT = "#1F665C"
+from ui.theme import active_palette, apply_theme
 
 
 def _set_tone(widget: QWidget, tone: str) -> None:
@@ -69,7 +62,7 @@ def _form_field(label: str, widget: QWidget, helper: str = "") -> QWidget:
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(4)
     title = QLabel(label)
-    title.setStyleSheet("font-size: 12px; font-weight: 600; color: #33413C;")
+    title.setProperty("fieldLabel", True)
     layout.addWidget(title)
     layout.addWidget(widget)
     if helper:
@@ -81,20 +74,21 @@ def _form_field(label: str, widget: QWidget, helper: str = "") -> QWidget:
 
 
 def _status_text(account: Dict[str, Any]) -> tuple[str, str]:
+    pal = active_palette()
     if not account.get("is_active"):
-        return "Nonaktif", _MUTED
+        return "Nonaktif", pal["muted"]
     if not account.get("is_valid") or account.get("health_status") == "invalid":
-        return "Perlu diperbaiki", _DANGER
+        return "Perlu diperbaiki", pal["danger"]
     if account.get("in_cooldown"):
-        return "Jeda sementara", _WARN
+        return "Jeda sementara", pal["warn_text"]
     health = str(account.get("health_status") or "unknown")
     if health == "healthy":
-        return "Sehat", _SUCCESS
+        return "Sehat", pal["success_text"]
     if health in {"degraded", "unavailable"}:
-        return "Terganggu", _WARN
+        return "Terganggu", pal["warn_text"]
     if health == "rate_limited":
-        return "Dibatasi", _WARN
-    return "Siap", _ACCENT
+        return "Dibatasi", pal["warn_text"]
+    return "Siap", pal["accent_soft_text"]
 
 
 def probe_ocr_engine() -> Dict[str, Any]:
@@ -137,13 +131,13 @@ class SettingsGlobalPage(QWidget):
         layout.addWidget(self._build_secret_card())
 
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._build_accounts_tab(), "Akun & Model")
+        self.tabs.addTab(self._build_accounts_tab(), "Akun dan Model")
         self.tabs.addTab(self._build_routing_tab(), "Routing AI")
         self.tabs.addTab(self._build_telegram_tab(), "Notifikasi Telegram")
-        self.tabs.addTab(self._build_theme_tab(), "Tampilan, OCR & Data")
+        self.tabs.addTab(self._build_theme_tab(), "Tampilan, OCR dan Data")
         layout.addWidget(self.tabs)
 
-        self.activity_label = QLabel("Siap.")
+        self.activity_label = QLabel("Siap")
         self.activity_label.setProperty("tone", "muted")
         self.activity_label.setWordWrap(True)
         layout.addWidget(self.activity_label)
@@ -153,11 +147,11 @@ class SettingsGlobalPage(QWidget):
         card = QFrame()
         card.setProperty("card", True)
         row = QHBoxLayout(card)
-        row.setContentsMargins(18, 16, 18, 16)
-        row.setSpacing(14)
+        row.setContentsMargins(20, 16, 20, 16)
+        row.setSpacing(16)
 
         text_box = QVBoxLayout()
-        text_box.setSpacing(3)
+        text_box.setSpacing(4)
         title = QLabel("Penyimpanan kunci API")
         title.setProperty("sectionTitle", True)
         self.secret_detail_label = QLabel("")
@@ -167,7 +161,7 @@ class SettingsGlobalPage(QWidget):
         text_box.addWidget(self.secret_detail_label)
         row.addLayout(text_box, 1)
 
-        self.secret_badge = QLabel("Memeriksa…")
+        self.secret_badge = QLabel("Memeriksa")
         self.secret_badge.setObjectName("secretBadge")
         self.secret_badge.setProperty("tone", "warn")
         self.secret_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -247,7 +241,8 @@ class SettingsGlobalPage(QWidget):
         self.accounts_table.verticalHeader().setDefaultSectionSize(38)
         self.accounts_table.setShowGrid(False)
         self.accounts_table.setAlternatingRowColors(True)
-        self.accounts_table.setMinimumHeight(170)
+        self.accounts_table.setWordWrap(False)
+        self.accounts_table.setMinimumHeight(180)
         header_view = self.accounts_table.horizontalHeader()
         header_view.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for column in range(1, 6):
@@ -266,8 +261,8 @@ class SettingsGlobalPage(QWidget):
         models_title = QLabel("Model akun terpilih")
         models_title.setProperty("sectionTitle", True)
         self.models_filter = QLineEdit()
-        self.models_filter.setPlaceholderText("Cari model…")
-        self.models_filter.setMaximumWidth(230)
+        self.models_filter.setPlaceholderText("Cari model")
+        self.models_filter.setMaximumWidth(240)
         self.models_filter.textChanged.connect(self._apply_model_filter)
         models_header.addWidget(models_title)
         models_header.addStretch(1)
@@ -651,12 +646,15 @@ class SettingsGlobalPage(QWidget):
             self.models_table.setItem(row, 0, name_item)
 
             if not model.get("supports_generate") or not model.get("is_eligible"):
-                status_text, status_color = "Tidak didukung", _MUTED
+                pal = active_palette()
+                status_text, status_color = "Tidak didukung", pal["muted"]
             elif int(model.get("failure_count") or 0) > 0:
-                status_text = f"Gagal {int(model.get('failure_count') or 0)}×"
-                status_color = _WARN
+                pal = active_palette()
+                status_text = f"Gagal {int(model.get('failure_count') or 0)}x"
+                status_color = pal["warn_text"]
             else:
-                status_text, status_color = "Siap", _SUCCESS
+                pal = active_palette()
+                status_text, status_color = "Siap", pal["success_text"]
             status_item = QTableWidgetItem(status_text)
             status_item.setForeground(QColor(status_color))
             self.models_table.setItem(row, 1, status_item)
@@ -1086,7 +1084,10 @@ class SettingsGlobalPage(QWidget):
         self.ocr_test_btn = QPushButton("Uji Mesin OCR")
         self.ocr_test_btn.setProperty("role", "secondary")
         self.ocr_test_btn.clicked.connect(self._ocr_test_clicked)
-        ocr_layout.addWidget(self.ocr_test_btn)
+        ocr_row = QHBoxLayout()
+        ocr_row.addWidget(self.ocr_test_btn)
+        ocr_row.addStretch(1)
+        ocr_layout.addLayout(ocr_row)
         layout.addWidget(ocr_card)
 
         data_card = QFrame()

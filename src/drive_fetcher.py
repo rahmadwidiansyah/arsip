@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import html
 import re
+import shutil
 from pathlib import Path
 from typing import Tuple
 from urllib.parse import unquote
@@ -104,6 +106,51 @@ def _save_pdf_name(file_id: str, response) -> None:
         (CACHE_DIR / f"{file_id}.name").write_text(name, encoding="utf-8")
     except OSError:
         pass
+
+def ingest_local_pdf(source_path: Path) -> Tuple[Path, str, str]:
+    """Salin PDF lokal ke cache dan kembalikan (path_cache, file_id, source_url)."""
+    source = Path(source_path)
+    if not source.exists() or not source.is_file():
+        raise ValueError(f"File PDF lokal tidak ditemukan: {source}")
+    if source.suffix.lower() != ".pdf":
+        raise ValueError(f"File harus berformat PDF (.pdf): {source.name}")
+
+    digest = hashlib.sha1()
+    with source.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    file_id = f"local-{digest.hexdigest()[:16]}"
+
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    target_path = CACHE_DIR / f"{file_id}.pdf"
+    shutil.copy2(source, target_path)
+    try:
+        (CACHE_DIR / f"{file_id}.name").write_text(source.name, encoding="utf-8")
+    except OSError:
+        pass
+    return target_path, file_id, f"local://{file_id}"
+
+
+def resolve_pdf_source(source: str, force_redownload: bool = False) -> Tuple[Path, str, str]:
+    """Resolusi sumber PDF: file lokal, local://cache, atau Google Drive."""
+    raw = str(source or "").strip()
+    if raw.startswith("local://"):
+        file_id = raw[len("local://"):].strip()
+        target = CACHE_DIR / f"{file_id}.pdf"
+        if not target.exists():
+            raise ValueError(f"Cache PDF lokal tidak ditemukan untuk {raw}.")
+        return target, file_id, raw
+
+    candidate = Path(raw)
+    if candidate.exists() or candidate.suffix.lower() == ".pdf":
+        if candidate.exists() and candidate.is_file() and candidate.suffix.lower() == ".pdf":
+            return ingest_local_pdf(candidate)
+        if not candidate.exists():
+            raise ValueError(f"File PDF lokal tidak ditemukan: {candidate}")
+        raise ValueError(f"File harus berformat PDF (.pdf): {candidate.name}")
+
+    return download_pdf_from_drive(raw, force_redownload=force_redownload)
+
 
 
 def download_pdf_from_drive(

@@ -195,14 +195,23 @@ class UiHeadlessTests(unittest.TestCase):
 
             viewer = PdfViewerWidget()
             self.addCleanup(viewer.deleteLater)
+            viewer.resize(520, 520)
+            viewer.show()
+            self.app.processEvents()
             viewer.load_pdf(pdf_path)
             self.assertEqual(viewer.page_count(), 2)
             self.assertEqual(viewer.current_page(), 1)
+            self.assertTrue(viewer._fit_mode)
+            self.assertLess(viewer.zoom_factor(), 1.0)
             viewer.set_page(2)
             self.assertEqual(viewer.current_page(), 2)
             zoom_before = viewer.zoom_factor()
             viewer.zoom_in()
+            self.assertFalse(viewer._fit_mode)
             self.assertGreater(viewer.zoom_factor(), zoom_before)
+            viewer.zoom_fit()
+            self.assertTrue(viewer._fit_mode)
+            self.assertAlmostEqual(viewer.zoom_factor(), zoom_before, places=2)
             viewer.clear()
             self.assertEqual(viewer.page_count(), 0)
 
@@ -250,7 +259,7 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertEqual(PALETTES["light"]["accent"], "#4F46E5")
         self.assertEqual(PALETTES["dark"]["navy"], "#0F172A")
         self.assertEqual(apply_theme(self.app, mode="dark"), "dark")
-        self.assertIn("#0F172A", self.app.styleSheet())
+        self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
         self.assertEqual(apply_theme(self.app, mode="light"), "light")
 
     def test_settings_page_shows_accounts_models_routing_and_toggles_model(self) -> None:
@@ -353,7 +362,7 @@ class UiHeadlessTests(unittest.TestCase):
 
         self.assertEqual(
             [page.tabs.tabText(i) for i in range(page.tabs.count())],
-            ["Akun & Model", "Routing AI", "Notifikasi Telegram", "Tampilan, OCR & Data"],
+            ["Akun dan Model", "Routing AI", "Notifikasi Telegram", "Tampilan, OCR dan Data"],
         )
 
         # Kandidat aktif routing dirender
@@ -436,6 +445,7 @@ class UiHeadlessTests(unittest.TestCase):
             self.assertIn("1", page.backup_status_label.text())
 
             # Pilih tema gelapkan: persist via save_core_settings (patched)
+            page.theme_combo.setCurrentIndex(0)
             page.theme_combo.setCurrentIndex(1)
             self.assertEqual(saved[-1], {"theme": "dark"})
 
@@ -491,6 +501,7 @@ class UiHeadlessTests(unittest.TestCase):
             patch("core.settings.load_public_settings", return_value={"theme": "light"}),
             patch("ui.main_window.load_public_settings", return_value={"theme": "light"}),
         ):
+            window._theme = "light"
             saved: dict = {}
             with patch("ui.main_window.save_settings", side_effect=lambda s: saved.update(s) or True):
                 window.toggle_theme()
@@ -499,6 +510,19 @@ class UiHeadlessTests(unittest.TestCase):
                 window.toggle_theme()
                 self.assertEqual(window.current_theme(), "light")
                 self.assertEqual(saved.get("theme"), "light")
+
+        # Toggle sidebar collapse/expand
+        self.assertFalse(window.is_sidebar_collapsed())
+        window.sidebar_toggle_btn.click()
+        self.app.processEvents()
+        self.assertTrue(window.is_sidebar_collapsed())
+        self.assertEqual(window._sidebar.width(), 64)
+        self.assertTrue(window._brand_block.isHidden())
+        window.sidebar_toggle_btn.click()
+        self.app.processEvents()
+        self.assertFalse(window.is_sidebar_collapsed())
+        self.assertEqual(window._sidebar.width(), 240)
+        self.assertFalse(window._brand_block.isHidden())
 
         window.open_settings()
         self.assertIs(window.stack.currentWidget(), window.settings_page)
@@ -519,6 +543,51 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertIn(wizard.result(), (0, 1))
         wizard.accept()
         self.app.processEvents()
+
+    def test_first_run_wizard_saves_account_and_runs_real_connection_test(self) -> None:
+        from unittest.mock import patch
+
+        from ui.pages.first_run_wizard import FirstRunWizard
+
+        created: list[dict] = []
+        tested: list[int] = []
+
+        def fake_submit(fn, **kwargs):
+            result = fn()
+            if kwargs.get("on_success") is not None:
+                kwargs["on_success"](result)
+            if kwargs.get("on_finished") is not None:
+                kwargs["on_finished"]()
+            return None
+
+        with (
+            patch.object(
+                ai_manager,
+                "create_account",
+                side_effect=lambda **kw: created.append(kw) or {"id": 42, **kw},
+            ),
+            patch.object(
+                ai_manager,
+                "test_account",
+                side_effect=lambda aid: tested.append(aid)
+                or {"ok": True, "model": "gemini-2.5-flash", "latency_ms": 120},
+            ),
+            patch("ui.pages.first_run_wizard.submit_task", side_effect=fake_submit),
+        ):
+            wizard = FirstRunWizard()
+            self.addCleanup(wizard.deleteLater)
+            wizard.alias_edit.setText("Akun Kantor")
+            wizard.api_key_edit.setText("AIza-test-key")
+            wizard.next_button().click()
+            self.assertEqual(wizard.current_step(), 1)
+            self.assertEqual(len(created), 1)
+            self.assertEqual(created[0]["alias"], "Akun Kantor")
+            self.assertEqual(created[0]["api_key"], "AIza-test-key")
+
+            wizard.test_btn.click()
+            self.assertEqual(tested, [42])
+            self.assertIn("berhasil", wizard.test_status.text().lower())
+            self.assertIn("gemini-2.5-flash", wizard.test_status.text())
 
     def test_main_window_with_existing_master_hides_banner(self) -> None:
         from unittest.mock import patch
@@ -608,7 +677,7 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertEqual(PALETTES["light"]["accent"], "#4F46E5")
         self.assertEqual(PALETTES["dark"]["navy"], "#0F172A")
         self.assertEqual(apply_theme(self.app, mode="dark"), "dark")
-        self.assertIn("#0F172A", self.app.styleSheet())
+        self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
         self.assertEqual(apply_theme(self.app, mode="light"), "light")
         with patch("ui.theme.load_public_settings", return_value={"theme": "dark"}):
             self.assertEqual(apply_theme(self.app), "dark")
