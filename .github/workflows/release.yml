@@ -182,7 +182,8 @@ jobs:
       - name: Install vpk (versi sama dengan paket velopack)
         run: |
           dotnet tool install -g vpk --version ${{ env.VPEL }}
-          $HOME/.dotnet/tools/vpk --version
+          dotnet tool list -g | grep -i vpk
+          $HOME/.dotnet/tools/vpk --help > /dev/null
         shell: bash
 
       - name: Build with PyInstaller (onedir)
@@ -280,7 +281,8 @@ jobs:
       - name: Install vpk (versi sama dengan paket velopack)
         run: |
           dotnet tool install -g vpk --version ${{ env.VPEL }}
-          $HOME/.dotnet/tools/vpk --version
+          dotnet tool list -g | grep -i vpk
+          $HOME/.dotnet/tools/vpk --help > /dev/null
 
       - name: Download Windows build
         uses: actions/download-artifact@v4
