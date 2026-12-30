@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ocr-arsip"
+# Sumber tunggal versi aplikasi. Diperbarui otomatis oleh python-semantic-release
+# (lihat [tool.semantic_release.version_toml]); core/version.py membacanya, jadi
+# versi yang ditampilkan aplikasi selalu selaras dengan versi rilis.
+version = "0.1.0"
+description = "OCR Arsip - aplikasi desktop pengelolaan arsip digital (TVRI Jawa Tengah)"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+license = { text = "MIT" }
+authors = [{ name = "rahmadwidiansyah" }]
+dependencies = [
+    "PySide6>=6.7",
+    "keyring>=25.0",
+    "onnxruntime>=1.18",
+    "pymupdf>=1.24.0",
+    "rapidocr>=2.0.0",
+    "pillow>=10.4.0",
+    "openpyxl>=3.1.5",
+    "sqlalchemy>=2.0.0",
+    "cryptography>=42.0.0",
+    "httpx>=0.27.0",
+    "platformdirs>=4.2",
+    # Velopack (installer & auto-update). Versi HARUS sama dengan alat vpk di CI
+    # (keduanya dikunci 1.2.161).
+    "velopack==1.2.161",
+]
+
+[tool.setuptools]
+# Aplikasi desktop dijalankan sebagai skrip (main.py), bukan paket terpasang.
+# Bagian ini hanya untuk metadata + target versi semantic-release.
+
+[tool.semantic_release]
+version_variable = []
+version_toml = ["pyproject.toml:project.version"]
+allow_zero_version = true
+major_on_zero = false
+tag_format = "v{version}"
+commit_author = "semantic-release-bot <semantic-release-bot@martynus.net>"
+commit_message = "chore(release): {version} [skip ci]"
+
+[tool.semantic_release.branches.main]
+match = "(main|master)"
+prerelease = false
+
+[tool.semantic_release.changelog]
+changelog_file = "CHANGELOG.md"
+exclude_commit_patterns = [
+    "^chore\\(release\\)",
+    "^ci:",
+    "^docs:",
+]
+
+[tool.semantic_release.changelog.hover]
+enabled = false

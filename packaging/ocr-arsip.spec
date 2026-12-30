@@ -1,5 +1,16 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller spec untuk OCR Arsip (desktop). Build di OS target (Windows untuk .exe).
+# PyInstaller spec untuk OCR Arsip (desktop).
+#
+# Build di OS target (Windows untuk installer .exe, Linux untuk AppImage).
+# Output --onedir (COLLECT) WAJIB: Velopack mem-paket dan meng-update sebuah
+# folder, tidak kompatibel dengan --onefile.
+#
+# Data termuat:
+# - pyproject.toml (sumber tunggal versi, dibaca core/version.py setelah dibekukan)
+# - config/, skills/ (default yang di-seed ke runtime root milik user)
+# - ui/assets/
+#
+# Jangan masukkan: referensi/, workbook kantor, PDF sampel, .env, atau token.
 
 from pathlib import Path
 
@@ -12,6 +23,7 @@ a = Analysis(
     pathex=[str(project_root)],
     binaries=[],
     datas=[
+        (str(project_root / 'pyproject.toml'), '.'),
         (str(project_root / 'config'), 'config'),
         (str(project_root / 'skills'), 'skills'),
         (str(project_root / 'ui' / 'assets'), 'ui/assets'),
@@ -23,6 +35,8 @@ a = Analysis(
         'onnxruntime',
         'keyring.backends',
         'platformdirs',
+        'velopack',
+        'core.version',
     ],
     hookspath=[],
     hooksconfig={},

@@ -23,6 +23,7 @@ class SekrePage(ModuleWorkspaceShell):
         on_back: Optional[Callable[[], None]] = None,
     ) -> None:
         self._on_back = on_back or (lambda: None)
+        self._review_dirty = False
         super().__init__(
             "Sekretariat",
             "Nomor agenda, DIB & ekspor TSV KK/DIB",
@@ -61,9 +62,30 @@ class SekrePage(ModuleWorkspaceShell):
         flags: Optional[List[str]] = None,
     ) -> None:
         """Muat bundle ke tab Review (opsional PDF + flag) dan pindah ke sana."""
+        self._review_dirty = True
         self.review_tab.load_bundle(bundle, pdf_path=pdf_path, flags=flags)
         self.set_tab_visible("review", True)
         self.set_current_tab("review")
+
+    # ------------------------------------------------------------------
+    # API pembaruan (guardrail Velopack): dipanggil MainWindow
+    # ------------------------------------------------------------------
+    def is_busy(self) -> bool:
+        return bool(self.tasks_tab.is_busy())
+
+    def has_unsaved_review(self) -> bool:
+        return self._review_dirty
+
+    def save_current_review(self) -> None:
+        if not self._review_dirty:
+            return
+        self.review_tab.save_and_sync()
+        self._review_dirty = False
+
+    def discard_current_review(self) -> None:
+        self._review_dirty = False
+        self.set_current_tab("tasks")
+        self.set_tab_visible("review", False)
 
     # ------------------------------------------------------------------
     # Internal
@@ -84,6 +106,7 @@ class SekrePage(ModuleWorkspaceShell):
         )
 
     def _on_review_saved(self, res: Dict[str, Any]) -> None:
+        self._review_dirty = False
         agenda = (res or {}).get("agenda_number")
         if agenda is not None:
             self.tasks_tab.mark_agenda_saved(agenda)

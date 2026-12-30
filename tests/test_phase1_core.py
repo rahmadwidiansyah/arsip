@@ -42,8 +42,12 @@ from src.jobs import (
     JobEvent,
     AiIndex2Entry,
     DibRow,
+    ReviewCorrection,
     cleanup_jobs,
+    delete_job,
     recover_orphaned_running_jobs,
+    set_review,
+    update_job,
 )
 from src.llm.pool.models import AiAccount, AiModel, AiRouting
 from src.notifications import TelegramSetting
@@ -508,10 +512,58 @@ class OrphanJobAndPermanentDataTests(unittest.TestCase):
             "ai_models",
             "ai_routing",
             "telegram_settings",
+            "review_corrections",
         ):
             self.assertIn(table, PERMANENT_TABLES)
         for table in ("jobs", "job_events"):
             self.assertIn(table, TEMPORARY_TABLES)
+
+    def test_review_correction_survives_job_deletion(self) -> None:
+        session_factory, _root = make_temp_session_factory(self)
+        now = time.time()
+        with session_factory.begin() as session:
+            session.add(
+                Job(
+                    id="review-1",
+                    name="Berkas Direview",
+                    drive_url="https://drive.example/review",
+                    status="review",
+                    stage="review",
+                    progress=95,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+        with patch.object(jobs_module, "SessionLocal", session_factory):
+            self.assertIsNotNone(
+                set_review(
+                    "review-1",
+                    {"no_berkas": "001", "items": [{"uraian": "hasil AI"}]},
+                    {"pages": 2},
+                )
+            )
+            self.assertIsNotNone(
+                update_job(
+                    "review-1",
+                    review_payload={"items": [{"uraian": "koreksi user"}]},
+                )
+            )
+            self.assertTrue(delete_job("review-1"))
+
+        with session_factory() as session:
+            self.assertIsNone(session.get(Job, "review-1"))
+            correction = session.scalar(
+                select(ReviewCorrection).where(ReviewCorrection.job_id == "review-1")
+            )
+            self.assertIsNotNone(correction)
+            self.assertEqual(
+                json.loads(correction.ai_result),
+                {"no_berkas": "001", "items": [{"uraian": "hasil AI"}]},
+            )
+            self.assertEqual(
+                json.loads(correction.review_payload),
+                {"items": [{"uraian": "koreksi user"}]},
+            )
 
     def test_recover_orphaned_running_jobs_requeues_only_running(self) -> None:
         session_factory, _root = make_temp_session_factory(self)

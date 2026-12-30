@@ -13,8 +13,26 @@ from typing import Any, Optional, Sequence
 logger = logging.getLogger("ocr-arsip.main")
 
 
+def _run_smoke_test() -> int:
+    """Bukti minimum untuk CI: bootstrap OK, worker bisa hidup, OCR bisa dimuat."""
+    from core.ocr_smoke import ocr_engine_smoke
+    from core.ocr_smoke import worker_smoke
+
+    bootstrap_ok, bootstrap_msg = ocr_engine_smoke()
+    print(f"[smoke] OCR: {'OK' if bootstrap_ok else 'GAGAL'} ({bootstrap_msg})")
+    worker_ok, worker_msg = worker_smoke()
+    print(f"[smoke] Worker: {'OK' if worker_ok else 'GAGAL'} ({worker_msg})")
+    return 0 if (bootstrap_ok and worker_ok) else 1
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     multiprocessing.freeze_support()
+
+    # Velopack: logika startup harus pertama (bisa restart proses untuk update).
+    # No-op saat dijalankan dari source.
+    from core.updater import run_velopack_startup
+
+    run_velopack_startup()
 
     from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -27,6 +45,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
+
+    # Mode smoke test (dipakai CI): buka aplikasi sebentar, pastikan worker hidup
+    # dan mesin OCR bisa dimuat, lalu keluar. Tidak membuka jendela.
+    if "--smoke" in [a for a in (argv or sys.argv if argv is None else argv)]:
+        return _run_smoke_test()
 
     app = QApplication.instance() or QApplication(list(argv) if argv else sys.argv)
     app.setApplicationName("OCR Arsip")

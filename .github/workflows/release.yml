@@ -1,0 +1,284 @@
+name: Release
+
+# Push ke main + workflow_dispatch (bangun ulang tag yang gagal).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag untuk dibangun ulang (contoh: v0.1.0)"
+        required: false
+
+# Cegah dua rilis berjalan bersamaan / tumpang tindih.
+concurrency:
+  group: release-pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+# Versi alat (dikuunci). Velopack (paket Python + alat vpk) harus sama: 1.2.161.
+env:
+  PY_VERSION: "3.12"
+  VPEL: "1.2.161"
+  DOTNET_VERSION: "8.0.x"
+  REPO_URL: "https://github.com/rahmadwidiansyah/arsip"
+  PACK_ID: "TVRI.JawaTengah.OCR-Arsip"
+
+jobs:
+  # ------------------------------------------------------------------
+  # 1. Test penuh sebelum merilis apa pun.
+  # ------------------------------------------------------------------
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PY_VERSION }}
+          cache: pip
+      - run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Run test suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_*.py"
+
+  # ------------------------------------------------------------------
+  # 2. version: python-semantic-release. Buat commit versi, changelog, tag.
+  #    TIDAK membuat GitHub Release (dikerjakan job publish).
+  # ------------------------------------------------------------------
+  version:
+    needs: test
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      issues: write
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # fetch-depth: 0 agar riwayat commit lengkap untuk analisis semver.
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PY_VERSION }}
+
+      - name: Semantic Release
+        id: release
+        uses: python-semantic-release/python-semantic-release@v10.7.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          # Identitas commit rilis sesuai ketentuan.
+          git_committer_name: "semantic-release-bot"
+          git_committer_email: "semantic-release-bot@martynus.net"
+          # Jangan buat VCS release di sini; job publish yang menerbitkan.
+          vcs_release: false
+
+  # ------------------------------------------------------------------
+  # 3. build: matrix Windows + Linux. Hanya jalan bila ada versi baru.
+  #    PyInstaller --onedir -> (ambil rilis sebelumnya) -> vpk pack -> smoke.
+  # ------------------------------------------------------------------
+  build:
+    needs: version
+    if: needs.version.outputs.released == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            channel: win
+            artifact_suffix: "win"
+          - os: ubuntu-22.04
+            channel: linux-x64
+            artifact_suffix: "linux"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PY_VERSION }}
+          cache: pip
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install "pyinstaller==6.22.3"
+        shell: bash
+
+      # .NET SDK wajib untuk menjalankan alat vpk (distribusi .NET global tool).
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Verify vpk version matches requirements.txt
+        run: |
+          pinned="$(grep -E '^velopack==' requirements.txt | cut -d= -f3)"
+          if [ "$pinned" != "${{ env.VPEL }}" ]; then
+            echo "GAGAL: env.VPEL=${{ env.VPEL }} tidak sama dengan velopack==$pinned di requirements.txt"
+            exit 1
+          fi
+          echo "vpk dikunci ke versi $pinned (sama dengan requirements.txt)"
+        shell: bash
+
+      - name: Install vpk (versi sama dengan paket velopack)
+        run: |
+          dotnet tool install -g vpk --version ${{ env.VPEL }}
+          $HOME/.dotnet/tools/vpk --version
+        shell: bash
+
+      - name: Build with PyInstaller (onedir)
+        run: |
+          python -m PyInstaller packaging/ocr-arsip.spec --clean --noconfirm
+        shell: bash
+
+      # Keamanan: paket TIDAK BOLEH membawa data internal. Gagal build bila ada.
+      - name: Verify no internal data in bundle
+        run: |
+          fail=0
+          for bad in "referensi" "SUMBER BARU.md" "master_reference.xlsx" ".env"; do
+            if find dist/OCRArsip -iname "*${bad}*" | grep -q .; then
+              echo "ERROR: data internal terdeteksi di bundle: $bad"
+              fail=1
+            fi
+          done
+          # Cegah API key / token mentah (Apps Script, Gemini/OpenAI, GitHub, Telegram).
+          if grep -rIE "AKfycb[A-Za-z0-9_/-]{40,}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|xoxb-[0-9]" dist/OCRArsip 2>/dev/null; then
+            echo "ERROR: pola API key/token terdeteksi di bundle"
+            fail=1
+          fi
+          [ "$fail" -eq 0 ] || exit 1
+        shell: bash
+
+      # vpk pack membentuk delta bila ada rilis sebelumnya di --outputDir.
+      # Rilis pertama tidak punya pendahulu: download gagal, lanjut tanpa delta.
+      - name: Download previous release for delta
+        run: |
+          export PATH="$HOME/.dotnet/tools:$PATH"
+          mkdir -p releases
+          vpk download github \
+            --repoUrl "${{ env.REPO_URL }}" \
+            --channel "${{ matrix.channel }}" \
+            --outputDir releases \
+            || echo "WARN: tidak ada rilis sebelumnya di channel ${{ matrix.channel }}; delta tidak dibuat."
+        shell: bash
+
+      - name: Pack Velopack release
+        run: |
+          export PATH="$HOME/.dotnet/tools:$PATH"
+          vpk pack \
+            --packId "${{ env.PACK_ID }}" \
+            --packVersion "${{ needs.version.outputs.version }}" \
+            --packDir dist/OCRArsip \
+            --mainExe "OCRArsip${{ runner.os == 'Windows' && '.exe' || '' }}" \
+            --channel "${{ matrix.channel }}" \
+            --outputDir releases \
+            --noPortable \
+            --delta BestSpeed
+        shell: bash
+
+      - name: Verify vpk output completeness
+        run: |
+          ls -la releases/
+          manifest="releases/releases.${{ matrix.channel }}.json"
+          test -f "$manifest" || { echo "GAGAL: $manifest tidak ada"; exit 1; }
+        shell: bash
+
+      - name: Smoke test the built app
+        run: |
+          # Bukti minimum: aplikasi terbuka, worker hidup, OCR bisa dimuat.
+          export QT_QPA_PLATFORM=offscreen
+          python main.py --smoke
+        shell: bash
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocr-arsip-${{ matrix.artifact_suffix }}-${{ needs.version.outputs.tag }}
+          path: releases/**
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------
+  # 4. publish: satu job, hasil kedua OS -> satu GitHub Release, terbit.
+  # ------------------------------------------------------------------
+  publish:
+    needs: [version, build]
+    if: needs.version.outputs.released == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install vpk (versi sama dengan paket velopack)
+        run: |
+          dotnet tool install -g vpk --version ${{ env.VPEL }}
+          $HOME/.dotnet/tools/vpk --version
+
+      - name: Download Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: ocr-arsip-win-${{ needs.version.outputs.tag }}
+          path: releases/win
+
+      - name: Download Linux build
+        uses: actions/download-artifact@v4
+        with:
+          name: ocr-arsip-linux-${{ needs.version.outputs.tag }}
+          path: releases/linux-x64
+
+      # Windows diunggah dulu tanpa --publish agar rilis tetap draft.
+      - name: Upload Windows assets (draft)
+        run: |
+          export PATH="$HOME/.dotnet/tools:$PATH"
+          tag="${{ needs.version.outputs.tag }}"
+          release_name="OCR Arsip ${tag#v}"
+          vpk upload github \
+            --repoUrl "${{ env.REPO_URL }}" \
+            --token "$GITHUB_TOKEN" \
+            --outputDir releases/win \
+            --channel win \
+            --tag "$tag" \
+            --releaseName "$release_name" \
+            --merge
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # --publish hanya di langkah terakhir; bila langkah mana pun gagal rilis
+      # tetap draft.
+      - name: Upload Linux assets & publish release
+        run: |
+          export PATH="$HOME/.dotnet/tools:$PATH"
+          tag="${{ needs.version.outputs.tag }}"
+          release_name="OCR Arsip ${tag#v}"
+          vpk upload github \
+            --repoUrl "${{ env.REPO_URL }}" \
+            --token "$GITHUB_TOKEN" \
+            --outputDir releases/linux-x64 \
+            --channel linux-x64 \
+            --tag "$tag" \
+            --releaseName "$release_name" \
+            --merge \
+            --publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

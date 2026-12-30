@@ -1,0 +1,60 @@
+name: CI
+
+# Jalur pull request: lint, test (Windows + Linux), dan cek format judul PR.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --upgrade pip
+          python -m pip install "ruff==0.9.10"
+      - run: ruff check .
+
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          # Qt di CI headless: backend offscreen.
+        shell: bash
+      - name: Run test suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
+
+  pr-title:
+    # Format judul PR mengikuti Conventional Commits (fix:, feat:, docs:, dsb.).
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check PR title format
+        uses: amannn/commitlint-lite-action@v1
+        with:
+          commitSha: ${{ github.event.pull_request.title }}
+          commitlintOptions: |
+            {
+              "extends": ["@commitlint/config-conventional"]
+            }

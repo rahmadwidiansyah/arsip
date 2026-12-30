@@ -24,6 +24,7 @@ class TuPage(ModuleWorkspaceShell):
         on_back: Optional[Callable[[], None]] = None,
     ) -> None:
         self._on_back = on_back or (lambda: None)
+        self._review_dirty = False
         super().__init__("Tata Usaha", "Modul arsip TU", self._on_back, parent)
 
         self.dashboard_tab = TuDashboardTab()
@@ -52,21 +53,48 @@ class TuPage(ModuleWorkspaceShell):
     # ------------------------------------------------------------------
     def open_job_by_id(self, job_id: str) -> None:
         """Buka tab Review dengan job yang diminta."""
+        self._review_dirty = True
         self.review_tab.load_job(job_id)
         self.set_tab_label("review", "Review")
         self.set_tab_visible("review", True)
         self.set_current_tab("review")
 
     # ------------------------------------------------------------------
+    # API pembaruan (guardrail Velopack): dipanggil MainWindow
+    # ------------------------------------------------------------------
+    def is_busy(self) -> bool:
+        """Ada job TU berjalan/antre."""
+        statuses = {str(j.get("status") or "") for j in getattr(self.tasks_tab, "_jobs", [])}
+        return bool(statuses & {"running", "queued"})
+
+    def has_unsaved_review(self) -> bool:
+        return self._review_dirty
+
+    def save_current_review(self) -> None:
+        if not self._review_dirty:
+            return
+        save = getattr(self.review_tab, "save", None)
+        if callable(save):
+            save()
+        self._review_dirty = False
+
+    def discard_current_review(self) -> None:
+        self._review_dirty = False
+        self._close_review()
+
+    # ------------------------------------------------------------------
     # Internal
     # ------------------------------------------------------------------
     def _open_review(self, job_id: str, preview: bool) -> None:
+        if not preview:
+            self._review_dirty = True
         self.review_tab.load_job(job_id, preview=preview)
         self.set_tab_label("review", "Preview" if preview else "Review")
         self.set_tab_visible("review", True)
         self.set_current_tab("review")
 
     def _close_review(self) -> None:
+        self._review_dirty = False
         self.set_current_tab("tasks")
         self.set_tab_visible("review", False)
 
@@ -77,6 +105,7 @@ class TuPage(ModuleWorkspaceShell):
             self.tasks_tab.refresh()
 
     def _on_review_saved(self, _job_id: str) -> None:
+        self._review_dirty = False
         self.dashboard_tab.refresh()
         self.tasks_tab.refresh()
         self.saved_tab.refresh()

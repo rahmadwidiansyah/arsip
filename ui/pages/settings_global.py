@@ -1117,6 +1117,29 @@ class SettingsGlobalPage(QWidget):
         self.backup_status_label.setProperty("helper", True)
         self.backup_status_label.setWordWrap(True)
         data_layout.addWidget(self.backup_status_label)
+
+        # Pembaruan aplikasi (Velopack)
+        update_sep = QFrame()
+        update_sep.setProperty("divider", True)
+        data_layout.addWidget(update_sep)
+        update_title = QLabel("Pembaruan aplikasi")
+        update_title.setProperty("sectionTitle", True)
+        data_layout.addWidget(update_title)
+        self.update_version_label = QLabel("")
+        self.update_version_label.setProperty("helper", True)
+        self.update_version_label.setWordWrap(True)
+        data_layout.addWidget(self.update_version_label)
+        update_btn_row = QHBoxLayout()
+        self.update_check_btn = QPushButton("Cek pembaruan")
+        self.update_check_btn.setProperty("role", "secondary")
+        self.update_check_btn.clicked.connect(self._update_check_clicked)
+        update_btn_row.addWidget(self.update_check_btn)
+        update_btn_row.addStretch(1)
+        data_layout.addLayout(update_btn_row)
+        self.update_status_label = QLabel("")
+        self.update_status_label.setProperty("helper", True)
+        self.update_status_label.setWordWrap(True)
+        data_layout.addWidget(self.update_status_label)
         layout.addWidget(data_card)
         layout.addStretch(1)
         return page
@@ -1128,6 +1151,50 @@ class SettingsGlobalPage(QWidget):
         self.theme_combo.setCurrentIndex(index if index >= 0 else 0)
         self.theme_combo.blockSignals(False)
         self.paths_label.setText(f"Data: {DATA_DIR}\nKonfigurasi: {CONFIG_DIR}")
+        self._refresh_update_version_label()
+
+    def _refresh_update_version_label(self) -> None:
+        try:
+            from core.updater import app_version, is_frozen
+
+            version_text = f"Versi {app_version()}"
+            if not is_frozen():
+                version_text += " (dijalankan dari source — pembaruan otomatis nonaktif)"
+            self.update_version_label.setText(version_text)
+        except Exception:  # noqa: BLE001
+            self.update_version_label.setText("Versi tidak diketahui.")
+
+    def _update_check_clicked(self) -> None:
+        self.update_status_label.setText("Memeriksa pembaruan…")
+        _set_tone(self.update_status_label, "muted")
+
+        def on_success(result: Any) -> None:
+            if not result.supported:
+                self.update_status_label.setText(
+                    "Dijalankan dari source; pengecekan pembaruan tidak berlaku."
+                )
+                _set_tone(self.update_status_label, "muted")
+                return
+            if result.has_update:
+                self.update_status_label.setText(
+                    f"Versi {result.latest_version or 'terbaru'} tersedia. "
+                    "Klik banner di atas jendela untuk mengunduh."
+                )
+                _set_tone(self.update_status_label, "warn")
+            elif result.error:
+                self.update_status_label.setText(f"Pengecekan gagal: {result.error}")
+                _set_tone(self.update_status_label, "danger")
+            else:
+                self.update_status_label.setText("Sudah versi terbaru.")
+                _set_tone(self.update_status_label, "success")
+
+        def on_error(message: str) -> None:
+            self.update_status_label.setText(f"Gagal memeriksa pembaruan: {message}")
+            _set_tone(self.update_status_label, "danger")
+
+        from core.updater import check_for_updates
+
+        self._run_task(check_for_updates, on_success, on_error)
 
     def _apply_theme_changed(self) -> None:
         mode = str(self.theme_combo.currentData() or "light")

@@ -465,6 +465,32 @@ QLabel[flagBanner="true"] {
     padding: 8px 12px;
     font-size: 12px;
 }
+QFrame[divider="true"] {
+    background: @border;
+    min-height: 1px;
+    max-height: 1px;
+    border: none;
+    margin-top: 6px;
+}
+QFrame#updateBanner {
+    background: @accent_soft;
+    border: 1px solid @accent;
+    border-radius: 8px;
+}
+QFrame#updateBanner QLabel {
+    color: @ink;
+}
+QFrame#updateBanner QProgressBar {
+    border: 1px solid @border;
+    border-radius: 4px;
+    background: @card_alt;
+    text-align: center;
+    font-size: 11px;
+    color: @ink;
+}
+QFrame#updateBanner QProgressBar::chunk {
+    background: @accent;
+}
 QLabel[busyBanner="true"] {
     background: @accent_soft;
     color: @accent_soft_text;

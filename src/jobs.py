@@ -190,6 +190,25 @@ class JobEvent(Base):
     created_at: Mapped[float] = mapped_column(Float, nullable=False)
 
 
+class ReviewCorrection(Base):
+    """Arsip permanen hasil AI dan payload review per job.
+
+    Sengaja tanpa foreign key ke ``jobs`` agar baris tetap ada setelah job
+    sementara dihapus oleh ``delete_job`` / ``cleanup_jobs``.
+    """
+
+    __tablename__ = "review_corrections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(512), default="", nullable=False)
+    file_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    ai_result: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    review_payload: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[float] = mapped_column(Float, nullable=False)
+    updated_at: Mapped[float] = mapped_column(Float, nullable=False)
+
+
 def _dump(value: Any) -> Optional[str]:
     if value is None:
         return None
@@ -308,6 +327,34 @@ def append_event(job_id: str, stage: str, status: str, detail: str = "") -> None
         )
 
 
+def _sync_review_correction(session: Any, job: Job) -> None:
+    """Salin result AI dan review_payload job ke tabel permanen."""
+    if job.result is None and job.review_payload is None:
+        return
+    now = time.time()
+    correction = session.scalar(
+        select(ReviewCorrection).where(ReviewCorrection.job_id == job.id)
+    )
+    if correction is None:
+        correction = ReviewCorrection(
+            job_id=job.id,
+            name=job.name or "",
+            file_id=job.file_id,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(correction)
+    if job.name:
+        correction.name = job.name
+    if job.file_id:
+        correction.file_id = job.file_id
+    if job.result is not None:
+        correction.ai_result = job.result
+    if job.review_payload is not None:
+        correction.review_payload = job.review_payload
+    correction.updated_at = now
+
+
 def update_job(job_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
     allowed = {
         "name", "label", "file_id", "status", "stage", "progress", "stage_detail",
@@ -323,6 +370,8 @@ def update_job(job_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
             if key in {"result", "ocr_meta", "review_payload", "routing"}:
                 value = _dump(value)
             setattr(job, key, value)
+        if "result" in fields or "review_payload" in fields:
+            _sync_review_correction(session, job)
         job.updated_at = time.time()
     return get_job(job_id)
 

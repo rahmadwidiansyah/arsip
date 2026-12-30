@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 
 from sqlalchemy import create_engine, event, inspect, text
@@ -9,6 +10,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .paths import DATA_DIR, DATABASE_PATH
+
+logger = logging.getLogger("ocr-arsip.db")
 
 
 class Base(DeclarativeBase):
@@ -23,6 +26,7 @@ PERMANENT_TABLES = (
     "ai_models",
     "ai_routing",
     "telegram_settings",
+    "review_corrections",
 )
 
 # Data kerja sementara: boleh dibersihkan setelah job selesai/dibatalkan.
@@ -84,8 +88,23 @@ def init_db() -> None:
     from src import notifications  # noqa: F401
     from src.llm.pool import models  # noqa: F401
 
-    Base.metadata.create_all(bind=engine)
-    _migrate_jobs_columns()
+    def _steps(engine_, current: int) -> int:
+        # DDL idempoten: buat tabel + tambahkan kolom yang hilang.
+        Base.metadata.create_all(bind=engine_)
+        _migrate_jobs_columns()
+        try:
+            from modules.sekre.service import service as sekre_service
+
+            sekre_service.ensure_tables()
+        except Exception:  # noqa: BLE001
+            logger.exception("Migrasi kolom sekre gagal (ditangani terpisah).")
+        from core.schema import SCHEMA_VERSION
+
+        return SCHEMA_VERSION
+
+    from core.schema import migrate_schema
+
+    migrate_schema(engine, _steps)
 
 
 def get_session() -> Session:

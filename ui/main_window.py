@@ -19,11 +19,13 @@ from PySide6.QtWidgets import (
 
 from core.references import MasterReferenceStatus, check_master_reference
 from core.settings import load_public_settings, save_settings
+from core.updater import AUTO_CHECK_INTERVAL_SECONDS
 from modules import get_module
 from ui.icons import make_icon
 from ui.pages.home_page import HomePage
 from ui.pages.settings_global import SettingsGlobalPage
 from ui.theme import active_palette, apply_theme
+from ui.widgets.update_banner import UpdateBanner
 
 _SIDEBAR_EXPANDED_WIDTH = 240
 _SIDEBAR_COLLAPSED_WIDTH = 64
@@ -72,10 +74,25 @@ class MainWindow(QMainWindow):
         self.master_status_label.setVisible(False)
         self.worker_status_label = QLabel("Worker belum dijalankan")
         self.worker_status_label.setVisible(False)
+
+        # Pembaruan (Velopack): banner permanen di atas konten + scheduler 6 jam.
+        self.update_banner = UpdateBanner(parent=self)
+        self._update_tasks: set = set()
+        self._update_checking = False
+        self._pending_update_after_jobs = False
+        self._update_banner_dismissed = False
+        self._update_release_notes: str = ""
         self._build_ui()
         self._sync_theme_button()
         self.set_sidebar_collapsed(False)
         self._refresh_master_status()
+
+        # Scheduler pengecekan otomatis: saat dibuka, lalu tiap 6 jam.
+        self._update_timer = QTimer(self)
+        self._update_timer.setInterval(AUTO_CHECK_INTERVAL_SECONDS * 1000)
+        self._update_timer.timeout.connect(self.check_for_updates)
+        self._update_timer.start()
+        self._maybe_check_updates_on_start()
 
         self._status_timer = QTimer(self)
         self._status_timer.setInterval(2000)
@@ -279,6 +296,10 @@ class MainWindow(QMainWindow):
         titles.addWidget(self.page_title)
         titles.addWidget(self.page_subtitle)
         header.addLayout(titles, 1)
+
+        # Banner pembaruan di paling atas konten (tetap terlihat sampai ditanggapi).
+        layout.addWidget(self.update_banner)
+        self._wire_update_banner()
         layout.addWidget(self._header_bar)
 
         self.warning_banner = QFrame()
@@ -598,7 +619,177 @@ class MainWindow(QMainWindow):
 
     def _refresh_statuses(self) -> None:
         self._refresh_master_status(recheck=True)
+        if self._pending_update_after_jobs:
+            self.on_jobs_finished_check()
+
+    # ---------- Pembaruan (Velopack) ----------
+    def _wire_update_banner(self) -> None:
+        self.update_banner.update_requested.connect(self._on_update_requested)
+        self.update_banner.defer_requested.connect(self._on_update_deferred)
+        self.update_banner.notes_requested.connect(self._on_update_notes_requested)
+        self.update_banner.retry_requested.connect(self._on_update_retry)
+
+    def _maybe_check_updates_on_start(self) -> None:
+        """Cek pembaruan saat aplikasi dibuka, kecuali banner sudah ditunda atau dari source."""
+        if self._update_banner_dismissed:
+            return
+        self.check_for_updates()
+
+    def check_for_updates(self, manual: bool = False) -> None:
+        """Jalankan pengecekan di luar thread UI; biarkan bila dari source / offline gagal."""
+        import logging
+
+        if self._update_checking or self._update_banner_dismissed:
+            return
+        self._update_checking = True
+
+        from core.updater import check_for_updates
+        from ui.async_utils import submit_task
+
+        def on_success(result) -> None:
+            if not manual and not result.supported:
+                logging.getLogger("ocr-arsip.update").info("Pengecekan dilewati: %s", result.detail)
+                return
+            if result.has_update:
+                self._show_update_available(result)
+            elif result.error and manual:
+                logging.getLogger("ocr-arsip.update").info("Cek gagal/terputus: %s", result.error)
+                self._set_activity_status(f"Cek pembaruan gagal: {result.error}")
+
+        def on_error(message: str) -> None:
+            logging.getLogger("ocr-arsip.update").info("Cek pembaruan error: %s", message)
+
+        submit_task(
+            check_for_updates,
+            on_success=on_success,
+            on_error=on_error,
+            on_finished=lambda: setattr(self, "_update_checking", False),
+            keep_alive=self._update_tasks,
+        )
+
+    def _show_update_available(self, result) -> None:
+        self._update_release_notes = result.release_notes
+        self.update_banner.show_update(result)
+
+    def _on_update_requested(self) -> None:
+        """'Update sekarang': unduh dengan progres, lalu pasang & restart.
+
+        Guardrail:
+        - Ada job berjalan → tunggu selesai, beri tahu user (job antre tidak hilang).
+        - Ada review belum disimpan → minta simpan atau batalkan.
+        """
+        if self._jobs_running_hint():
+            self._pending_update_after_jobs = True
+            self.update_banner.show_blocked_by_jobs()
+            return
+        if self._unsaved_review_prompt():
+            self._start_update_download()
+            return
+        self._start_update_download()
+
+    def _jobs_running_hint(self) -> bool:
+        """Ada pekerjaan antre/berjalan di DB (worker masih hidup, antrean tidak hilang)."""
+        try:
+            from core.db import engine
+            from sqlalchemy import text
+
+            with engine.connect() as conn:
+                row = conn.execute(
+                    text("SELECT COUNT(*) FROM jobs WHERE status IN ('queued', 'running')")
+                ).scalar()
+            return int(row or 0) > 0
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _unsaved_review_prompt(self) -> bool:
+        """Bila ada review belum disimpan, minta simpan / batalkan.
+
+        Return True = lanjut update; False = dibatalkan user.
+        """
+        from PySide6.QtWidgets import QMessageBox
+
+        for page in self.module_pages.values():
+            if not hasattr(page, "has_unsaved_review"):
+                continue
+            if not page.has_unsaved_review():
+                continue
+            answer = QMessageBox.question(
+                self,
+                "Review belum disimpan",
+                "Masih ada review yang belum disimpan. Simpan sebelum melanjutkan pembaruan?",
+                QMessageBox.StandardButton.Save
+                | QMessageBox.StandardButton.Discard
+                | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Save,
+            )
+            if answer == QMessageBox.StandardButton.Save:
+                save = getattr(page, "save_current_review", None)
+                if callable(save):
+                    save()
+            elif answer == QMessageBox.StandardButton.Discard:
+                discard = getattr(page, "discard_current_review", None)
+                if callable(discard):
+                    discard()
+            else:
+                return False
+        return True
+
+    def _start_update_download(self) -> None:
+        from core.updater import apply_and_restart, download_updates
+        from ui.async_utils import submit_task
+
+        self.update_btn_state_guard = True
+
+        def progress(percent: int) -> None:
+            self.update_banner.show_download_progress(percent)
+
+        def on_error(message: str) -> None:
+            self.update_banner.show_download_failed(message)
+
+        def apply_step() -> None:
+            apply_and_restart()
+
+        submit_task(
+            lambda: download_updates(progress_callback=progress),
+            on_success=lambda _info: submit_task(apply_step, keep_alive=self._update_tasks),
+            on_error=on_error,
+            keep_alive=self._update_tasks,
+        )
+
+    def _on_update_deferred(self) -> None:
+        """'Nanti': banner hilang sampai aplikasi dibuka lagi."""
+        self._update_banner_dismissed = True
+        self.update_banner.dismiss()
+
+    def _on_update_notes_requested(self) -> None:
+        from PySide6.QtWidgets import QDialog, QTextBrowser, QVBoxLayout
+
+        notes = self._update_release_notes or "Tidak ada catatan rilis."
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Catatan rilis")
+        dialog.resize(560, 420)
+        text = QTextBrowser(dialog)
+        text.setOpenExternalLinks(True)
+        text.setPlainText(notes)
+        vbox = QVBoxLayout(dialog)
+        vbox.addWidget(text)
+        dialog.exec()
+
+    def _on_update_retry(self) -> None:
+        self._start_update_download()
+
+    def _set_activity_status(self, text: str) -> None:
+        label = getattr(self, "worker_status_label", None)
+        if label is not None:
+            label.setText(text)
+
+    def on_jobs_finished_check(self) -> None:
+        """Panggil setelah job selesai; lanjutkan update yang ditunda bila ada."""
+        if self._pending_update_after_jobs and not self._jobs_running_hint():
+            self._pending_update_after_jobs = False
+            self._start_update_download()
 
     def closeEvent(self, event: Any) -> None:  # noqa: N802
         self._status_timer.stop()
+        self._update_timer.stop()
         super().closeEvent(event)
