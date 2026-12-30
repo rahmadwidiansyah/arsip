@@ -28,6 +28,7 @@ config/master_reference.xlsx
 # Local reference materials (never committed)
 referensi/
 Arsip sampel appscript not final/
+SUMBER BARU.md
 
 # Test reports & logs
 playwright-report/
