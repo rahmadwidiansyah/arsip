@@ -3,8 +3,9 @@
 Dua mode tata letak didukung:
 - Mode dev/repo: data berada di bawah ``BASE_DIR`` (repo sendiri).
 - Mode frozen/platformdirs (build termuat atau ``OCR_ARSIP_USE_PLATFORMDIRS=1``):
-  data berada di folder ``platformdirs`` milik user, dan default bawaan
-  (``config/`` + ``skills/``) disalin dari bundle aplikasi saat pertama jalan.
+  data runtime berada di folder ``platformdirs`` milik user, sedangkan
+  ``BASE_DIR`` tetap menjadi lokasi resource bundle (misalnya ``skills/``).
+  Default bawaan dari bundle disalin ke root runtime saat pertama jalan.
 """
 
 from __future__ import annotations
@@ -17,26 +18,6 @@ from pathlib import Path
 from platformdirs import user_data_dir
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-CONFIG_DIR = BASE_DIR / "config"
-SKILLS_DIR = BASE_DIR / "skills"
-CACHE_DIR = BASE_DIR / "cache"
-OUTPUT_DIR = BASE_DIR / "output"
-DATA_DIR = BASE_DIR / "data"
-
-SETTINGS_FILE = CONFIG_DIR / "settings.json"
-ENV_FILE = BASE_DIR / ".env"
-MASTER_XLSX_FILE = CONFIG_DIR / "master_reference.xlsx"
-OUTPUT_XLSX_FILE = OUTPUT_DIR / "hasil_input_dib.xlsx"
-SKILL_FILE = SKILLS_DIR / "arsip_tvri_extractor.md"
-
-DATABASE_PATH = DATA_DIR / "ocr_arsip.db"
-SECRET_KEY_PATH = DATA_DIR / "secret.key"
-SECRET_VAULT_PATH = DATA_DIR / "secrets.vault"
-
-# Subfolder runtime yang pasti dibuat di root runtime.
-_RUNTIME_SUBDIRS = ("config", "skills", "cache", "output", "data")
-# Subfolder bawaan yang disalin dari bundle saat seed.
-_SEED_SUBDIRS = ("config", "skills")
 
 
 def resolve_runtime_root() -> Path:
@@ -51,6 +32,33 @@ def resolve_runtime_root() -> Path:
     if frozen or use_platformdirs:
         return Path(user_data_dir("ocr-arsip", "TVRI"))
     return BASE_DIR
+
+
+# Semua path yang bisa ditulis harus berada di root runtime. Di build frozen
+# (misalnya AppImage) BASE_DIR berada di mount read-only, jadi jangan memakai
+# BASE_DIR untuk data pengguna.
+RUNTIME_ROOT = resolve_runtime_root()
+
+CONFIG_DIR = RUNTIME_ROOT / "config"
+SKILLS_DIR = RUNTIME_ROOT / "skills"
+CACHE_DIR = RUNTIME_ROOT / "cache"
+OUTPUT_DIR = RUNTIME_ROOT / "output"
+DATA_DIR = RUNTIME_ROOT / "data"
+
+SETTINGS_FILE = CONFIG_DIR / "settings.json"
+ENV_FILE = RUNTIME_ROOT / ".env"
+MASTER_XLSX_FILE = CONFIG_DIR / "master_reference.xlsx"
+OUTPUT_XLSX_FILE = OUTPUT_DIR / "hasil_input_dib.xlsx"
+SKILL_FILE = SKILLS_DIR / "arsip_tvri_extractor.md"
+
+DATABASE_PATH = DATA_DIR / "ocr_arsip.db"
+SECRET_KEY_PATH = DATA_DIR / "secret.key"
+SECRET_VAULT_PATH = DATA_DIR / "secrets.vault"
+
+# Subfolder runtime yang pasti dibuat di root runtime.
+_RUNTIME_SUBDIRS = ("config", "skills", "cache", "output", "data")
+# Subfolder bawaan yang disalin dari bundle saat seed.
+_SEED_SUBDIRS = ("config", "skills")
 
 
 def _seed_dir(src_dir: Path, dst_dir: Path) -> None:
