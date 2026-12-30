@@ -67,10 +67,13 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Check PR title format
-        uses: amannn/commitlint-lite-action@v1
-        with:
-          commitSha: ${{ github.event.pull_request.title }}
-          commitlintOptions: |
-            {
-              "extends": ["@commitlint/config-conventional"]
-            }
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! echo "$PR_TITLE" | grep -qE "^(feat|fix|docs|style|refactor|test|chore|ci|build|perf|revert)(\(.+\))?: .{1,}"; then
+            echo "ERROR: Judul PR tidak mengikuti Conventional Commits."
+            echo "Contoh: feat(ui): tambah halaman beranda"
+            echo "Judul PR: $PR_TITLE"
+            exit 1
+          fi
+          echo "OK: $PR_TITLE"

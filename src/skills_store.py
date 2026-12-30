@@ -98,7 +98,7 @@ def read_skill() -> Dict[str, Any]:
         raise SkillNotFoundError(f"File skill tidak ditemukan: {SKILL_FILE}")
     raw = SKILL_FILE.read_bytes()
     try:
-        content = raw.decode("utf-8")
+        content = raw.decode("utf-8").replace("\r\n", "\n")
     except UnicodeDecodeError as exc:
         raise SkillError("File skill bukan teks UTF-8 yang valid.") from exc
     return {
