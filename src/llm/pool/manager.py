@@ -245,7 +245,7 @@ def test_account(account_id: int, model: Optional[str] = None) -> Dict[str, Any]
     for candidate in candidates:
         started = time.monotonic()
         try:
-            result = adapter.generate_text(
+            adapter.generate_text(
                 LLMRequest(
                     system_prompt="Balas hanya dengan teks: ok",
                     user_prompt="Tes koneksi.",

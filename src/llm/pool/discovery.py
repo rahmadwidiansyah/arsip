@@ -94,7 +94,6 @@ def discover(account_id: int, force: bool = False, timeout: int = 20) -> Dict[st
         if account is None:
             return _result(account_id, "unknown", "error", [], "Akun tidak ditemukan.")
         provider = account.provider
-        alias = account.alias
         api_key = get_account_api_key(account)
         base_url = account.base_url or ""
         last_discovery = account.last_discovery_at

@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import multiprocessing
 import sys
-from typing import Any, Optional, Sequence
+from typing import Optional, Sequence
 
 logger = logging.getLogger("ocr-arsip.main")
 

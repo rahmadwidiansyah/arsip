@@ -13,7 +13,7 @@ Kebijakan penundaan mengikuti ketentuan rilis:
 
 from __future__ import annotations
 
-from typing import Callable, Optional
+from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QProgressBar,
     QPushButton,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -151,7 +150,6 @@ class UpdateBanner(QFrame):
         downloading = mode in {"downloading"}
         failed = mode == "download_failed"
         blocked = mode == "blocked_jobs"
-        idle = mode == "idle"
 
         self.update_btn.setVisible(not downloading and not failed)
         self.notes_btn.setVisible(not downloading and not failed)

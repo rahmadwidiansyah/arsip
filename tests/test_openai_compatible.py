@@ -16,7 +16,7 @@ from src.db import SessionLocal, init_db  # noqa: E402
 from src.llm.adapters.openai_compatible import OpenAICompatibleAdapter  # noqa: E402
 from src.llm.exceptions import AiProviderException, AiRateLimitException, AiTimeoutException  # noqa: E402
 from core import secrets as core_secrets  # noqa: E402
-from src.llm.pool import classifier, discovery, health, manager, resolver  # noqa: E402
+from src.llm.pool import classifier, discovery, manager, resolver  # noqa: E402
 from src.llm.pool import crypto as pool_crypto  # noqa: E402
 from src.llm.pool.crypto import encrypt  # noqa: E402
 from src.llm.pool.models import AiAccount, AiModel, AiRouting  # noqa: E402
