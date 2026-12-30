@@ -38,29 +38,41 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libegl1 libgles2 libgl1
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgles2 libgl1 \
+            libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-xinerama0 libxcb-xfixes0 \
+            libdbus-1-3 libxcb-cursor0 xvfb
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install "pytest>=8.0" "ruff==0.9.10"
-          # Qt di CI headless: backend offscreen.
         shell: bash
-      - name: Run test suite
+
+      - name: Run test suite (Linux)
+        if: runner.os == 'Linux'
         env:
           QT_QPA_PLATFORM: offscreen
-          # Diperlukan agar modul core/, src/, modules/ dapat diimpor dari tests/.
-          # Di Linux/macOS ${{ github.workspace }} setara dengan `.`;
-          # di Windows path-separator tetap benar karena GitHub Actions
-          # mengekspansi github.workspace dengan backslash yang dikenali Python.
           PYTHONPATH: ${{ github.workspace }}
+          OCR_ARSIP_DISABLE_KEYRING: "1"
         run: |
-          python -m pytest tests/ --tb=short -q \
-            --ignore=tests/test_phase1_ui.py \
-            --ignore=tests/test_phase3_tu_ui.py \
-            --ignore=tests/test_phase4_sekre.py
+          xvfb-run -a python -m pytest tests/ --tb=short -q
         shell: bash
+
+      - name: Run test suite (Windows)
+        if: runner.os == 'Windows'
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: ${{ github.workspace }}
+          OCR_ARSIP_DISABLE_KEYRING: "1"
+        run: |
+          python -m pytest tests/ --tb=short -q `
+            --ignore=tests/test_phase1_ui.py `
+            --ignore=tests/test_phase3_tu_ui.py `
+            --ignore=tests/test_phase4_sekre.py
+        shell: pwsh
 
   pr-title:
     # Format judul PR mengikuti Conventional Commits (fix:, feat:, docs:, dsb.).
