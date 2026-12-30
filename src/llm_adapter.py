@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 
 from .llm.exceptions import AiConfigurationException
 from .llm.factory import LLMAdapterFactory, PROVIDER_GEMINI
-from .llm.pool.executor import call_json_with_pool
+from .llm.pool.executor import call_json_with_pool, get_last_routing  # noqa: F401
 from .llm.pool.resolver import resolve
 from .llm.schemas import LLMRequest
 

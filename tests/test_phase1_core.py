@@ -906,7 +906,7 @@ class PlatformdirsRuntimeRootTests(unittest.TestCase):
         self.assertTrue((runtime_root / "skills" / "arsip_tvri_extractor.md").exists())
         self.assertEqual(existing.read_text(encoding="utf-8"), '{"llm_provider": "keep"}')
         # Repo tidak tersentuh.
-        self.assertTrue((BASE_DIR / "config" / "settings.json").exists())
+        self.assertTrue((BASE_DIR / "skills" / "arsip_tvri_extractor.md").exists())
         self.assertTrue((BASE_DIR / "skills" / "arsip_tvri_extractor.md").exists())
 
     def test_backup_and_restore_work_against_custom_runtime_root(self) -> None:

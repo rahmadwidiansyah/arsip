@@ -68,6 +68,21 @@ class NormalizationTests(unittest.TestCase):
 
 
 class ValidatorTests(unittest.TestCase):
+    _MASTER_MOCK = {
+        "index2_set": set(), "jra_map": {}, "up_set": set(),
+        "dib_map": {}, "klas_map": {}, "classifications": [], "indexes2": [],
+    }
+
+    def setUp(self) -> None:
+        for target in (
+            "src.validator.load_master_data",
+            "src.dib_export.load_master_data",
+            "src.master_loader.ensure_master_exists",
+        ):
+            p = patch(target, return_value=self._MASTER_MOCK)
+            p.start()
+            self.addCleanup(p.stop)
+
     def test_zero_confidence_is_not_replaced_by_default(self) -> None:
         extraction = {
             "no_berkas": "312A",
@@ -198,6 +213,21 @@ class OcrTests(unittest.TestCase):
 
 
 class FormulaInjectionTests(unittest.TestCase):
+    _MASTER_MOCK = {
+        "index2_set": set(), "jra_map": {}, "up_set": set(),
+        "dib_map": {}, "klas_map": {}, "classifications": [], "indexes2": [],
+    }
+
+    def setUp(self) -> None:
+        for target in (
+            "src.validator.load_master_data",
+            "src.dib_export.load_master_data",
+            "src.master_loader.ensure_master_exists",
+        ):
+            p = patch(target, return_value=self._MASTER_MOCK)
+            p.start()
+            self.addCleanup(p.stop)
+
     def test_sanitize_spreadsheet_cell_prefixes_formula(self) -> None:
         self.assertEqual(sanitize_spreadsheet_cell("=HYPERLINK(\"x\")"), "'=HYPERLINK(\"x\")")
         self.assertEqual(sanitize_spreadsheet_cell("+SUM(A1:A2)"), "'+SUM(A1:A2)")

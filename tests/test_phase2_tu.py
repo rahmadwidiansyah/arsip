@@ -145,7 +145,9 @@ class TuServiceCharacterizationTests(unittest.TestCase):
         output = root / "output.xlsx"
         _minimal_master(master)
         # gunakan master asli untuk lookup klasifikasi agar build_rows valid
-        real_master = Path("/home/widi/Belajar/project/ocr-arsip/config/master_reference.xlsx")
+        real_master = Path(__file__).parent.parent / "config" / "master_reference.xlsx"
+        if not real_master.exists():
+            self.skipTest("master_reference.xlsx tidak ada di CI")
 
         service = TuService()
         payload = {
@@ -238,7 +240,9 @@ class TuServiceCharacterizationTests(unittest.TestCase):
 
     def test_build_tsv_respects_formula_separator_and_sanitizes(self) -> None:
         factory, root = _make_temp_db(self)
-        real_master = Path("/home/widi/Belajar/project/ocr-arsip/config/master_reference.xlsx")
+        real_master = Path(__file__).parent.parent / "config" / "master_reference.xlsx"
+        if not real_master.exists():
+            self.skipTest("master_reference.xlsx tidak ada di CI")
         output = root / "output.xlsx"
         service = TuService()
 
