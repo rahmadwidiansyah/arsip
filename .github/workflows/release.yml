@@ -1,14 +1,21 @@
 name: Release
 
-# Push ke main + workflow_dispatch (bangun ulang tag yang gagal).
+# Push ke main + pull_request (build tanpa publish) + workflow_dispatch.
 on:
   push:
     branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       tag:
         description: "Tag untuk dibangun ulang (contoh: v0.1.0)"
         required: false
+      build_only:
+        description: "Hanya build + smoke test; jangan publish"
+        required: false
+        default: false
+        type: boolean
 
 # Cegah dua rilis berjalan bersamaan / tumpang tindih.
 concurrency:
@@ -38,13 +45,25 @@ jobs:
         with:
           python-version: ${{ env.PY_VERSION }}
           cache: pip
-      - run: |
+      - name: Install system dependencies (Linux only)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgles2 libgl1 \
+            libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-xinerama0 libxcb-xfixes0 \
+            libdbus-1-3 libxcb-cursor0 xvfb
+      - name: Install dependencies
+        run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+          python -m pip install "pytest>=8.0"
       - name: Run test suite
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m unittest discover -s tests -p "test_*.py"
+          PYTHONPATH: ${{ github.workspace }}
+          OCR_ARSIP_DISABLE_KEYRING: "1"
+        run: xvfb-run -a python -m pytest tests/ --tb=short -q
 
   # ------------------------------------------------------------------
   # 2. version: python-semantic-release. Buat commit versi, changelog, tag.
@@ -57,9 +76,10 @@ jobs:
       contents: write
       issues: write
     outputs:
-      released: ${{ steps.release.outputs.released }}
-      tag: ${{ steps.release.outputs.tag }}
-      version: ${{ steps.release.outputs.version }}
+      released: ${{ steps.manual.outputs.released || steps.release.outputs.released }}
+      tag: ${{ steps.manual.outputs.tag || steps.release.outputs.tag }}
+      version: ${{ steps.manual.outputs.version || steps.release.outputs.version }}
+      ref: ${{ steps.manual.outputs.ref || steps.release.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,8 +91,33 @@ jobs:
         with:
           python-version: ${{ env.PY_VERSION }}
 
+      - name: Resolve version for PR / rebuild / build-only
+        id: manual
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && (inputs.tag != '' || inputs.build_only == true))
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            tag="${{ inputs.tag }}"
+            ref="$tag"
+          else
+            version="$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")"
+            tag="v$version"
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              ref="${{ github.sha }}"
+            else
+              ref="${{ github.ref }}"
+            fi
+          fi
+          {
+            echo "released=true"
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "ref=$ref"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Semantic Release
         id: release
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && (inputs.tag != '' || inputs.build_only == true))
         uses: python-semantic-release/python-semantic-release@v10.7.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -95,15 +140,15 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            channel: win
-            artifact_suffix: "win"
+            channel: win-x64
+            artifact_suffix: "win-x64"
           - os: ubuntu-22.04
             channel: linux-x64
             artifact_suffix: "linux"
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.version.outputs.tag }}
+          ref: ${{ needs.version.outputs.ref || needs.version.outputs.tag }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -199,9 +244,11 @@ jobs:
 
       - name: Smoke test the built app
         run: |
-          # Bukti minimum: aplikasi terbuka, worker hidup, OCR bisa dimuat.
+          # Bukti minimum: aplikasi hasil build terbuka, worker hidup, OCR bisa dimuat.
           export QT_QPA_PLATFORM=offscreen
-          python main.py --smoke
+          exe="dist/OCRArsip/OCRArsip${{ runner.os == 'Windows' && '.exe' || '' }}"
+          test -f "$exe"
+          "$exe" --smoke
         shell: bash
 
       - name: Upload build artifacts
@@ -216,7 +263,7 @@ jobs:
   # ------------------------------------------------------------------
   publish:
     needs: [version, build]
-    if: needs.version.outputs.released == 'true'
+    if: needs.version.outputs.released == 'true' && github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -238,7 +285,7 @@ jobs:
       - name: Download Windows build
         uses: actions/download-artifact@v4
         with:
-          name: ocr-arsip-win-${{ needs.version.outputs.tag }}
+          name: ocr-arsip-win-x64-${{ needs.version.outputs.tag }}
           path: releases/win
 
       - name: Download Linux build
@@ -257,7 +304,7 @@ jobs:
             --repoUrl "${{ env.REPO_URL }}" \
             --token "$GITHUB_TOKEN" \
             --outputDir releases/win \
-            --channel win \
+            --channel win-x64 \
             --tag "$tag" \
             --releaseName "$release_name" \
             --merge
