@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import os
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import openpyxl
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 os.environ.setdefault("OCR_ARSIP_DISABLE_KEYRING", "1")
@@ -18,14 +17,10 @@ os.environ.setdefault("OCR_ARSIP_DISABLE_KEYRING", "1")
 from core.db import Base
 from modules.tu.service import TuService
 from src.jobs import (
-    DibRow,
-    Job,
     STATUS_COMPLETED,
     STATUS_QUEUED,
     STATUS_REVIEW,
     STATUS_RUNNING,
-    append_event,
-    create_job,
     get_job,
     recover_orphaned_running_jobs,
     update_job,
@@ -61,7 +56,7 @@ def _minimal_master(path: Path) -> None:
     for c in range(1, 21):
         ws.cell(10, c).value = None
     wb.create_sheet("Master Indeks 2")
-    ws2 = wb.create_sheet("Master Klas JRA SKKAAD")
+    wb.create_sheet("Master Klas JRA SKKAAD")
     # minimal rows agar load_master_data tidak error keras pada struktur? load reads real file usually.
     wb.save(path)
 
@@ -81,7 +76,8 @@ class TuLocalPdfAndBatchTests(unittest.TestCase):
             patch("src.config.CACHE_DIR", cache_dir),
         ]
         for p in patches:
-            p.start(); self.addCleanup(p.stop)
+            p.start()
+            self.addCleanup(p.stop)
 
         job = service.create_job(str(pdf_path), name="Lokal")
         self.assertTrue(job["file_id"].startswith("local-"))
@@ -120,7 +116,8 @@ class TuLocalPdfAndBatchTests(unittest.TestCase):
             patch("src.config.CACHE_DIR", cache_dir),
         ]
         for p in patches:
-            p.start(); self.addCleanup(p.stop)
+            p.start()
+            self.addCleanup(p.stop)
 
         missing = root / "tidak-ada.pdf"
         with self.assertRaises(ValueError) as ctx:

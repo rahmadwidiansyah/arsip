@@ -590,7 +590,6 @@ class UiHeadlessTests(unittest.TestCase):
             self.assertIn("gemini-2.5-flash", wizard.test_status.text())
 
     def test_main_window_with_existing_master_hides_banner(self) -> None:
-        from unittest.mock import patch
 
         present = MasterReferenceStatus(
             exists=True,
@@ -667,7 +666,7 @@ class UiHeadlessTests(unittest.TestCase):
         dialog2._validate_and_accept()
         self.assertEqual(dialog2.payload()["api_key"], "sk-baru")
 
-    def test_apply_theme_supports_light_and_dark_palettes(self) -> None:
+    def test_apply_theme_full_coverage(self) -> None:
         from unittest.mock import patch
         from ui.theme import PALETTE, PALETTES, apply_theme
 

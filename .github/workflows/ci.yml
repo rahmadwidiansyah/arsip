@@ -38,6 +38,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+          python -m pip install "pytest>=8.0" "ruff==0.9.10"
           # Qt di CI headless: backend offscreen.
         shell: bash
       - name: Run test suite

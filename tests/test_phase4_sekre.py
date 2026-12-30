@@ -1,6 +1,7 @@
 """Uji penerimaan modul Sekre (sampel 1898/1900/1901) secara terisolasi."""
 
 from __future__ import annotations
+from typing import Any, Dict, List
 
 import os
 import shutil
@@ -158,7 +159,6 @@ class SekreAcceptanceTests(unittest.TestCase):
             patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
         ]
         # ensure_tables uses core.db.engine to create tables; patch it to temp engine
-        from sqlalchemy import create_engine as _ce
         eng = factory.kw["bind"]
         patches.append(patch("core.db.engine", eng))
 
@@ -218,7 +218,8 @@ class SekreAcceptanceTests(unittest.TestCase):
             patch("core.db.engine", eng),
         ]
         for p in patches:
-            p.start(); self.addCleanup(p.stop)
+            p.start()
+            self.addCleanup(p.stop)
         from modules.sekre.models import SekreBundle, SekreItem
         SekreBundle.__table__.create(bind=eng, checkfirst=True)
         SekreItem.__table__.create(bind=eng, checkfirst=True)
