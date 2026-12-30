@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 from sqlalchemy import select
 
 from ...db import SessionLocal
-from .crypto import decrypt
+from .crypto import get_account_api_key
 from .classifier import (
     CAT_AUTH,
     CAT_CONTEXT_LIMIT,
@@ -137,7 +137,7 @@ def load_accounts() -> list[Dict[str, Any]]:
                     "provider": account.provider,
                     "alias": account.alias,
                     "priority": account.priority,
-                    "api_key": decrypt(account.api_key),
+                    "api_key": get_account_api_key(account),
                     "base_url": account.base_url or "",
                     "is_active": bool(account.is_active),
                     "is_valid": bool(account.is_valid),

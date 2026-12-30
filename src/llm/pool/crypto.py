@@ -1,15 +1,22 @@
-"""Enkripsi kunci API memakai Fernet dengan kunci lokal."""
+"""Enkripsi warisan Fernet dan akses kunci API akun melalui keyring/vault."""
 
 from __future__ import annotations
 
 import os
-from pathlib import Path
+from typing import Any
 
 from cryptography.fernet import Fernet
 
-from ...config import BASE_DIR
+from core.paths import SECRET_KEY_PATH
+from core.secrets import (
+    SecretStore,
+    account_secret_name,
+    delete_secret,
+    get_secret,
+    set_secret,
+)
 
-SECRET_PATH = BASE_DIR / "data" / "secret.key"
+SECRET_PATH = SECRET_KEY_PATH
 
 
 def _cipher() -> Fernet:
@@ -41,3 +48,29 @@ def decrypt(value: str) -> str:
         return _cipher().decrypt(value.encode("ascii")).decode("utf-8")
     except Exception:
         return ""
+
+
+def decrypt_legacy(value: str) -> str:
+    return decrypt(value)
+
+
+def get_account_api_key(account: Any) -> str:
+    """Ambil kunci dari penyimpanan rahasia, lalu fallback ciphertext DB lama."""
+    account_id = getattr(account, "id", None)
+    if account_id is not None:
+        stored = get_secret(account_secret_name(int(account_id)))
+        if stored:
+            return stored
+    raw = str(getattr(account, "api_key", "") or "")
+    return decrypt(raw) if raw else ""
+
+
+def set_account_api_key(account_id: int, plain: str, store: SecretStore | None = None) -> None:
+    if plain:
+        set_secret(account_secret_name(int(account_id)), plain, store=store)
+    else:
+        delete_account_api_key(account_id, store=store)
+
+
+def delete_account_api_key(account_id: int, store: SecretStore | None = None) -> None:
+    delete_secret(account_secret_name(int(account_id)), store=store)

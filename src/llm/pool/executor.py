@@ -7,7 +7,7 @@ import random
 import time
 import uuid
 from contextvars import ContextVar
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 
 from ..exceptions import AiProviderException
 from ..factory import LLMAdapterFactory

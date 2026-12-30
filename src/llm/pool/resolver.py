@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import time
 from typing import Any, Dict, List
 
 from sqlalchemy import select
@@ -116,7 +114,7 @@ def resolve() -> Dict[str, Any]:
             {
                 "id": 0,
                 "provider": "gemini",
-                "alias": "Default (.env)",
+                "alias": "Default (pengaturan)",
                 "priority": 99,
                 "api_key": str(settings.get("gemini_api_key") or ""),
                 "base_url": "",
@@ -145,7 +143,7 @@ def resolve() -> Dict[str, Any]:
             {
                 "id": 0,
                 "provider": "openai_compatible",
-                "alias": "Default (.env)",
+                "alias": "Default (pengaturan)",
                 "priority": 99,
                 "api_key": str(settings.get("openai_api_key") or "").strip() or "not-needed",
                 "base_url": str(settings.get("openai_base_url") or ""),

@@ -12,8 +12,9 @@ import httpx
 from sqlalchemy import Boolean, Float, Integer, String, Text, select
 from sqlalchemy.orm import Mapped, mapped_column
 
+from core.secrets import SECRET_TELEGRAM_TOKEN, get_secret, set_secret
 from .db import Base, SessionLocal
-from .llm.pool.crypto import decrypt, encrypt
+from .llm.pool.crypto import decrypt
 
 logger = logging.getLogger("ocr-arsip.telegram")
 
@@ -55,10 +56,18 @@ def _get_or_create(session: Any) -> TelegramSetting:
     return row
 
 
+def _stored_token(row: Any = None) -> str:
+    token = get_secret(SECRET_TELEGRAM_TOKEN)
+    if token:
+        return token
+    legacy = str(getattr(row, "bot_token", "") or "").strip() if row is not None else ""
+    return decrypt(legacy) if legacy else ""
+
+
 def get_public_settings() -> Dict[str, Any]:
     with SessionLocal.begin() as session:
         row = _get_or_create(session)
-        token = decrypt(row.bot_token)
+        token = _stored_token(row)
         return {
             "enabled": bool(row.enabled),
             "chat_id": row.chat_id or "",
@@ -89,8 +98,9 @@ def save_settings(payload: Dict[str, Any]) -> Dict[str, Any]:
     with SessionLocal.begin() as session:
         row = _get_or_create(session)
         if token_input:
-            row.bot_token = encrypt(token_input)
-        if enabled and not decrypt(row.bot_token):
+            set_secret(SECRET_TELEGRAM_TOKEN, token_input)
+            row.bot_token = ""
+        if enabled and not _stored_token(row):
             raise ValueError("Bot Token wajib diisi saat notifikasi diaktifkan.")
         row.enabled = enabled
         row.chat_id = chat_id
@@ -171,7 +181,7 @@ def test_connection(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if not token or not chat_id:
         with SessionLocal() as session:
             row = session.get(TelegramSetting, 1)
-        saved_token = decrypt(row.bot_token) if row else ""
+        saved_token = _stored_token(row)
         if not token:
             token = saved_token
         if not chat_id:
@@ -322,7 +332,7 @@ def _dispatch(event: str, builder: Callable[[], str]) -> None:
             return
         if event == "failed" and not row.notify_failed:
             return
-        token = decrypt(row.bot_token)
+        token = _stored_token(row)
         chat_id = row.chat_id
 
     if not token or not chat_id:

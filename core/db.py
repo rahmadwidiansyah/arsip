@@ -1,0 +1,129 @@
+"""Koneksi database SQLite lokal. Postgres hanya dipertahankan untuk kompatibilitas sementara."""
+
+from __future__ import annotations
+
+import logging
+import os
+
+from sqlalchemy import create_engine, event, inspect, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+from .paths import DATA_DIR, DATABASE_PATH
+
+logger = logging.getLogger("ocr-arsip.db")
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+# Data permanen pengguna: tidak boleh terhapus oleh pembersihan job/cache.
+PERMANENT_TABLES = (
+    "dib_rows",
+    "ai_index2_entries",
+    "ai_accounts",
+    "ai_models",
+    "ai_routing",
+    "telegram_settings",
+    "review_corrections",
+)
+
+# Data kerja sementara: boleh dibersihkan setelah job selesai/dibatalkan.
+# `stream_events` (SSE web) dipensiunkan pada Fase 3; tabel lama bisa tetap ada di DB.
+TEMPORARY_TABLES = ("jobs", "job_events")
+
+SQLITE_PATH = DATABASE_PATH
+
+
+def _resolve_database_url() -> str:
+    raw = (os.environ.get("DATABASE_URL") or "").strip()
+    if not raw:
+        return f"sqlite:///{SQLITE_PATH}"
+
+    # Kompatibilitas container web lama; akan dihapus pada Fase 3.
+    if os.environ.get("IN_DOCKER", "").lower() in {"1", "true", "yes"}:
+        for host in ("@localhost", "@127.0.0.1"):
+            if host in raw:
+                raw = raw.replace(host, "@host.docker.internal", 1)
+                break
+    return raw
+
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DATABASE_URL = _resolve_database_url()
+IS_SQLITE = DATABASE_URL.startswith("sqlite")
+
+_engine_kwargs: dict = {"pool_pre_ping": True, "future": True}
+if IS_SQLITE:
+    _engine_kwargs["connect_args"] = {"check_same_thread": False}
+
+engine: Engine = create_engine(DATABASE_URL, **_engine_kwargs)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+if IS_SQLITE:
+
+    @event.listens_for(engine, "connect")
+    def _enable_sqlite_pragmas(dbapi_conn, _record):  # type: ignore[no-untyped-def]
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+
+def _migrate_jobs_columns() -> None:
+    inspector = inspect(engine)
+    if "jobs" not in inspector.get_table_names():
+        return
+    existing = {column["name"] for column in inspector.get_columns("jobs")}
+    if "routing" not in existing:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE jobs ADD COLUMN routing TEXT"))
+
+
+def init_db() -> None:
+    # Impor model lama agar seluruh tabel terdaftar pada Base yang sama.
+    from src import jobs  # noqa: F401
+    from src import notifications  # noqa: F401
+    from src.llm.pool import models  # noqa: F401
+
+    def _steps(engine_, current: int) -> int:
+        # DDL idempoten: buat tabel + tambahkan kolom yang hilang.
+        Base.metadata.create_all(bind=engine_)
+        _migrate_jobs_columns()
+        try:
+            from modules.sekre.service import service as sekre_service
+
+            sekre_service.ensure_tables()
+        except Exception:  # noqa: BLE001
+            logger.exception("Migrasi kolom sekre gagal (ditangani terpisah).")
+        from core.schema import SCHEMA_VERSION
+
+        return SCHEMA_VERSION
+
+    from core.schema import migrate_schema
+
+    migrate_schema(engine, _steps)
+
+
+def get_session() -> Session:
+    return SessionLocal()
+
+
+def table_counts(session_factory=None) -> dict[str, int]:
+    """Jumlah baris per tabel yang sudah ada; dipakai verifikasi data permanen."""
+    from sqlalchemy import inspect as sa_inspect
+
+    factory = session_factory or SessionLocal
+    with factory() as session:
+        inspector = sa_inspect(session.get_bind())
+        existing = set(inspector.get_table_names())
+        counts: dict[str, int] = {}
+        for table in PERMANENT_TABLES + TEMPORARY_TABLES:
+            if table not in existing:
+                continue
+            counts[table] = int(
+                session.execute(text(f'SELECT COUNT(*) FROM "{table}"')).scalar() or 0
+            )
+        return counts

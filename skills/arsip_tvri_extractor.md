@@ -16,6 +16,7 @@ Baca dokumen secara berurutan dari `HALAMAN 1` hingga `HALAMAN N`. Setiap halama
 1. **Item 1 - `DISPOSISI`:**
    - Dikenali dari kop `DISPOSISI KEPALA TVRI STASIUN JAWA TENGAH`.
    - Ekstrak `Nomor Agenda` (angka maupun alfanumerik seperti `312`, `312A`, `59A`, `129B`) sebagai `nomor_dokumen` sekaligus **`no_berkas`**.
+   - Ekstrak juga `Nomor Surat` pada lembar disposisi (contoh `16119/KP.16.04/I.5/XII/2026`) ke field `nomor_surat`; rapikan spasi berlebih di dalam nomor.
 
 2. **Item Surat Utama / Naskah Dinas Induk (Internal maupun Eksternal):**
    - Setiap kali ditemukan kop/judul surat baru yang berdiri sendiri, buat item induk baru sesuai jenisnya:
@@ -66,7 +67,8 @@ Baca dokumen secara berurutan dari `HALAMAN 1` hingga `HALAMAN N`. Setiap halama
 Gunakan format tanggal Indonesia `DD Bulan YYYY` (contoh: `09 Maret 2026`):
 
 1. **`DISPOSISI`**:
-   `Disposisi Nomor Agenda {nomor_agenda} Tanggal {DD Bulan YYYY} dari Kepala TVRI Stasiun Jawa Tengah Kepada Kepala Sub Bagian Tata Usaha Perihal {perihal}`
+   `Disposisi Nomor Surat {nomor_surat} Tanggal {DD Bulan YYYY} dari Kepala TVRI Stasiun Jawa Tengah Kepada Kepala Sub Bagian Tata Usaha Perihal {perihal}`
+   *(Pengaturan Sekre dapat mengganti bagian nomor menjadi `Nomor Agenda {nomor_agenda}`; aplikasi menyesuaikan uraian akhir.)*
 2. **`NOTA_DINAS`**:
    `Nota Dinas Nomor {nomor_surat} Tanggal {DD Bulan YYYY} dari {dari} Kepada {kepada} Perihal {perihal}`
 3. **`SURAT_TUGAS`**:
@@ -138,6 +140,7 @@ Keluarkan **hanya** objek JSON berikut tanpa teks tambahan di luar JSON:
       "page_end": 1,
       "jumlah": 1,
       "nomor_dokumen": "string",
+      "nomor_surat": "string (khusus DISPOSISI, contoh 16119/KP.16.04/I.5/XII/2026)",
       "tanggal_iso": "YYYY-MM-DD",
       "dari": "string",
       "kepada": "string",

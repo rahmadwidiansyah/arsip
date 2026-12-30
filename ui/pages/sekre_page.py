@@ -1,0 +1,134 @@
+"""Halaman modul Sekretariat: shell workspace 4 tab (Review muncul saat aktif)."""
+
+from __future__ import annotations
+
+from typing import Any, Callable, Dict, List, Optional
+
+from PySide6.QtWidgets import QWidget
+
+from modules.sekre.service import service as sekre_service
+from ui.pages.sekre.data_tab import SekreDataTab
+from ui.pages.sekre.review_tab import SekreReviewTab
+from ui.pages.sekre.settings_tab import SekreSettingsTab
+from ui.pages.sekre.tasks_tab import SekreTasksTab
+from ui.widgets.module_shell import ModuleWorkspaceShell
+
+
+class SekrePage(ModuleWorkspaceShell):
+    """Modul Sekretariat: proses PDF async, review KK/DIB, data lokal, pengaturan."""
+
+    def __init__(
+        self,
+        parent: Optional[QWidget] = None,
+        on_back: Optional[Callable[[], None]] = None,
+    ) -> None:
+        self._on_back = on_back or (lambda: None)
+        self._review_dirty = False
+        super().__init__(
+            "Sekretariat",
+            "Nomor agenda, DIB & ekspor TSV KK/DIB",
+            self._on_back,
+            parent,
+        )
+
+        self.tasks_tab = SekreTasksTab()
+        self.review_tab = SekreReviewTab()
+        self.data_tab = SekreDataTab()
+        self.settings_tab = SekreSettingsTab()
+
+        self.add_tab("tasks", "Tugas dan Proses", self.tasks_tab, icon="tasks")
+        self.add_tab("review", "Review", self.review_tab, icon="review", visible=False)
+        self.add_tab("data", "Data Tersimpan", self.data_tab, icon="database")
+        self.add_tab("settings", "Pengaturan", self.settings_tab, icon="settings")
+
+        self.tasks_tab.result_ready.connect(self._on_process_result)
+        self.tasks_tab.open_bundle_requested.connect(self._open_bundle_payload)
+        self.tasks_tab.data_changed.connect(self._on_tasks_data_changed)
+        self.tasks_tab.sync_bundle_requested.connect(self._sync_bundle_by_id)
+        self.data_tab.load_into_review_requested.connect(self.open_bundle)
+        self.data_tab.bundle_changed.connect(self._on_data_changed)
+        self.review_tab.bundle_saved.connect(self._on_review_saved)
+        self.review_tab.back_requested.connect(lambda: self.set_current_tab("tasks"))
+        self.data_tab.refresh()
+        self.settings_tab.refresh()
+
+    # ------------------------------------------------------------------
+    # API publik
+    # ------------------------------------------------------------------
+    def open_bundle(
+        self,
+        bundle: Dict[str, Any],
+        pdf_path: str = "",
+        flags: Optional[List[str]] = None,
+    ) -> None:
+        """Muat bundle ke tab Review (opsional PDF + flag) dan pindah ke sana."""
+        self._review_dirty = True
+        self.review_tab.load_bundle(bundle, pdf_path=pdf_path, flags=flags)
+        self.set_tab_visible("review", True)
+        self.set_current_tab("review")
+
+    # ------------------------------------------------------------------
+    # API pembaruan (guardrail Velopack): dipanggil MainWindow
+    # ------------------------------------------------------------------
+    def is_busy(self) -> bool:
+        return bool(self.tasks_tab.is_busy())
+
+    def has_unsaved_review(self) -> bool:
+        return self._review_dirty
+
+    def save_current_review(self) -> None:
+        if not self._review_dirty:
+            return
+        self.review_tab.save_and_sync()
+        self._review_dirty = False
+
+    def discard_current_review(self) -> None:
+        self._review_dirty = False
+        self.set_current_tab("tasks")
+        self.set_tab_visible("review", False)
+
+    # ------------------------------------------------------------------
+    # Internal
+    # ------------------------------------------------------------------
+    def _open_bundle_payload(self, payload: Dict[str, Any]) -> None:
+        self.open_bundle(
+            payload.get("bundle") or {},
+            pdf_path=str(payload.get("pdf_path") or ""),
+            flags=list(payload.get("flags") or []),
+        )
+
+    def _on_process_result(self, payload: Dict[str, Any]) -> None:
+        result = payload.get("result") or {}
+        self.open_bundle(
+            payload.get("bundle") or {},
+            pdf_path=str(payload.get("pdf_path") or ""),
+            flags=list(result.get("review_flags") or []),
+        )
+
+    def _on_review_saved(self, res: Dict[str, Any]) -> None:
+        self._review_dirty = False
+        agenda = (res or {}).get("agenda_number")
+        if agenda is not None:
+            self.tasks_tab.mark_agenda_saved(agenda)
+        bid = (res or {}).get("bundle_id")
+        if bid is not None:
+            self.tasks_tab.sync_finished()
+        self.tasks_tab.refresh()
+        self.data_tab.refresh()
+        self.settings_tab.refresh()
+
+    def _sync_bundle_by_id(self, bundle_id: int) -> None:
+        """Sinkronkan bundle spesifik ke Sheets (dipicu tombol 'Kirim' di tab Tugas)."""
+        try:
+            bundle = sekre_service.get_bundle(bundle_id)
+        except Exception:  # noqa: BLE001
+            return
+        self.review_tab.save_bundle_and_sync(bundle)
+
+    def _on_data_changed(self) -> None:
+        self.tasks_tab.refresh()
+        self.settings_tab.refresh()
+
+    def _on_tasks_data_changed(self) -> None:
+        self.data_tab.refresh()
+        self.settings_tab.refresh()

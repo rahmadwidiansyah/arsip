@@ -6,10 +6,10 @@ from typing import Any, Callable, Dict, Tuple
 
 from .archive_agent import run_extraction_agent
 from .config import load_settings
-from .drive_fetcher import download_pdf_from_drive, resolve_pdf_name
+from .drive_fetcher import download_pdf_from_drive, resolve_pdf_name, resolve_pdf_source
 from .jobs import STAGE_ANALYZING, STAGE_DOWNLOADING, STAGE_EXTRACTING, STAGE_VALIDATING, update_job
 from .llm_adapter import get_last_routing
-from .ocr_processor import extract_pdf_pages
+from .ocr_processor import classify_low_text_pages, extract_pdf_pages
 from .validator import validate_extraction
 
 ProgressCallback = Callable[[str, int, str], None]
@@ -20,11 +20,16 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
     job_id = job["id"]
     settings = load_settings()
 
-    progress(STAGE_DOWNLOADING, 10, "Mengunduh PDF dari Google Drive")
-    pdf_path, file_id, canonical_url = download_pdf_from_drive(
-        job["drive_url"], force_redownload=bool(job.get("force_redownload"))
-    )
-    pdf_name = resolve_pdf_name(file_id, job.get("drive_url", ""))
+    source = str(job.get("drive_url") or "")
+    if source.startswith("local://"):
+        progress(STAGE_DOWNLOADING, 10, "Menyiapkan file PDF lokal")
+        pdf_path, file_id, canonical_url = resolve_pdf_source(source)
+    else:
+        progress(STAGE_DOWNLOADING, 10, "Mengunduh PDF dari Google Drive")
+        pdf_path, file_id, canonical_url = download_pdf_from_drive(
+            source, force_redownload=bool(job.get("force_redownload"))
+        )
+    pdf_name = resolve_pdf_name(file_id, source)
     update_job(job_id, file_id=file_id, name=pdf_name)
 
     progress(STAGE_EXTRACTING, 15, "Memulai ekstraksi teks per halaman")
@@ -35,6 +40,12 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
         progress(STAGE_EXTRACTING, pct, f"Halaman {page_num} dari {total} ({mode_label})")
 
     ocr_result = extract_pdf_pages(pdf_path, on_page=on_page)
+
+    # Golokkan halaman minim teks via vision bila tersedia; hanya 'scan_buram'
+    # yang menurunkan skor OCR. Offline/non-vision fallback aman (flag review).
+    if ocr_result.get("low_text_pages"):
+        progress(STAGE_EXTRACTING, 45, "Menggolongkan halaman minim teks (vision)")
+        classify_low_text_pages(pdf_path, ocr_result, settings)
 
     progress(STAGE_ANALYZING, 60, "Mengirim dokumen ke AI Agent")
     extraction = run_extraction_agent(

@@ -2,6 +2,11 @@
 
 File skill dibaca ulang oleh agent setiap kali job dijalankan, sehingga
 perubahan lewat halaman Pengaturan langsung dipakai job berikutnya.
+
+Bagian keamanan (guard injeksi prompt) dan kontrak skema JSON WAJIB TIDAK
+tersimpan di file skill: keduanya selalu dilampirkan programatik oleh
+``src.archive_agent.build_system_prompt()``, sehingga tidak dapat dihapus
+melalui editor skill.
 """
 
 from __future__ import annotations
@@ -17,6 +22,12 @@ from .config import SKILL_FILE, SKILLS_DIR
 
 DEFAULT_SKILL_FILE = SKILLS_DIR / "defaults" / SKILL_FILE.name
 MAX_SKILL_BYTES = 200_000
+
+LOCKED_FOOTER_NOTE = (
+    "Bagian keamanan (guard injeksi prompt) dan kontrak skema JSON wajib "
+    "ditambahkan otomatis oleh aplikasi di setiap job. Bagian itu tidak "
+    "tersimpan di file skill dan tidak dapat dihapus lewat editor skill."
+)
 
 
 class SkillError(RuntimeError):
@@ -87,10 +98,14 @@ def read_skill() -> Dict[str, Any]:
         raise SkillNotFoundError(f"File skill tidak ditemukan: {SKILL_FILE}")
     raw = SKILL_FILE.read_bytes()
     try:
-        content = raw.decode("utf-8")
+        content = raw.decode("utf-8").replace("\r\n", "\n")
     except UnicodeDecodeError as exc:
         raise SkillError("File skill bukan teks UTF-8 yang valid.") from exc
-    return {**_metadata(SKILL_FILE, raw), "content": content}
+    return {
+        **_metadata(SKILL_FILE, raw),
+        "content": content,
+        "locked_footer_note": LOCKED_FOOTER_NOTE,
+    }
 
 
 def write_skill(content: str) -> Dict[str, Any]:

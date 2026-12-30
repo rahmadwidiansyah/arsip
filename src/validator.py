@@ -6,11 +6,16 @@ from difflib import get_close_matches
 from typing import Any, Dict, List
 
 from .master_loader import load_master_data
+from .normalization import normalize_kode_klasifikasi, normalize_no_berkas, normalize_nomor_surat
 
 FLAG_MESSAGES = {
     "OCR_LOW_QUALITY": (
         "Kualitas OCR scan rendah atau buram pada sebagian halaman. "
         "Periksa nomor surat dan tanggal."
+    ),
+    "TEKS_MENCURIGAKAN": (
+        "Teks dokumen mengandung indikasi upaya injeksi prompt (mis. perintah "
+        "menimpa aturan). Hasil ekstraksi perlu pemeriksaan manual."
     ),
     "PAGE_COUNT_MISMATCH": (
         "Total kolom Jumlah halaman item tidak sama dengan jumlah halaman PDF."
@@ -46,9 +51,29 @@ def send_desktop_notification(title: str, body: str) -> None:
             check=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            timeout=3,
         )
     except Exception:
         pass
+
+
+def _coerce_float(value: Any, default: float) -> float:
+    """Konversi angka tanpa mengubah nilai 0.0 menjadi nilai bawaan."""
+    if value is None or value == "":
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _coerce_int(value: Any, default: int = 0) -> int:
+    if value is None or value == "":
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def validate_extraction(
@@ -57,27 +82,31 @@ def validate_extraction(
     settings: Dict[str, Any],
 ) -> Dict[str, Any]:
     master = load_master_data()
-    valid_codes = {c["code"]: c for c in master["classifications"]}
+    valid_codes = {
+        normalize_kode_klasifikasi(c["code"]): c
+        for c in master["classifications"]
+    }
     valid_idx2_map = {it["index2"].lower(): it for it in master["indexes2"]}
 
     flags: List[str] = list(dict.fromkeys(extraction.get("review_flags") or []))
-    try:
-        llm_conf = float(extraction.get("confidence_score") or 0.85)
-    except (TypeError, ValueError):
-        llm_conf = 0.85
+    llm_conf = _coerce_float(extraction.get("confidence_score"), 0.85)
     llm_conf = max(0.0, min(1.0, llm_conf))
-    try:
-        ocr_conf = float(ocr_result.get("ocr_quality_score") or 0.95)
-    except (TypeError, ValueError):
-        ocr_conf = 0.95
+    ocr_conf = _coerce_float(ocr_result.get("ocr_quality_score"), 0.95)
+    ocr_conf = max(0.0, min(1.0, ocr_conf))
 
-    no_berkas = str(extraction.get("no_berkas") or "").strip().upper()
+    no_berkas = normalize_no_berkas(extraction.get("no_berkas"))
+    extraction["no_berkas"] = no_berkas
     if not no_berkas or not re.match(r"^[0-9]+[A-Z]?$", no_berkas):
         if "MISSING_AGENDA_NUMBER" not in flags:
             flags.append("MISSING_AGENDA_NUMBER")
 
-    kode = str(extraction.get("kode_klasifikasi") or "").strip().upper()
-    kode_disp = str(extraction.get("kode_klasifikasi_disposisi") or "").strip().upper()
+    kode = normalize_kode_klasifikasi(extraction.get("kode_klasifikasi"))
+    extraction["kode_klasifikasi"] = kode
+    kode_disp = normalize_kode_klasifikasi(
+        extraction.get("kode_klasifikasi_disposisi")
+    )
+    if extraction.get("kode_klasifikasi_disposisi") is not None:
+        extraction["kode_klasifikasi_disposisi"] = kode_disp or None
     suggested_codes: List[Dict[str, str]] = []
 
     if kode_disp and kode and kode_disp != kode:
@@ -104,8 +133,21 @@ def validate_extraction(
             flags.append("NEW_INDEX2_GENERATED")
 
     items = extraction.get("items") or []
-    total_pages = int(ocr_result.get("total_pages") or 0)
-    sum_qty = sum(int(it.get("jumlah") or 1) for it in items)
+    if not isinstance(items, list):
+        items = []
+        extraction["items"] = items
+    sum_qty = 0
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        if "nomor_dokumen" in item:
+            item["nomor_dokumen"] = normalize_nomor_surat(item.get("nomor_dokumen"))
+        qty = _coerce_int(item.get("jumlah"), 1)
+        if qty < 1:
+            qty = 1
+        item["jumlah"] = qty
+        sum_qty += qty
+    total_pages = _coerce_int(ocr_result.get("total_pages"), 0)
     if total_pages > 0 and sum_qty != total_pages:
         if "PAGE_COUNT_MISMATCH" not in flags:
             flags.append("PAGE_COUNT_MISMATCH")
@@ -113,28 +155,43 @@ def validate_extraction(
     disp_dates = [
         it.get("tanggal_iso")
         for it in items
-        if it.get("jenis_dokumen") == "DISPOSISI" and it.get("tanggal_iso")
+        if isinstance(it, dict)
+        and it.get("jenis_dokumen") == "DISPOSISI"
+        and it.get("tanggal_iso")
     ]
     other_dates = [
         it.get("tanggal_iso")
         for it in items
-        if it.get("jenis_dokumen") not in ("DISPOSISI", "LAMPIRAN")
+        if isinstance(it, dict)
+        and it.get("jenis_dokumen") not in ("DISPOSISI", "LAMPIRAN")
         and it.get("tanggal_iso")
     ]
     if disp_dates and other_dates and disp_dates[0] < min(other_dates):
         if "DATE_ANOMALY" not in flags:
             flags.append("DATE_ANOMALY")
-    if any(not it.get("tanggal_iso") for it in items):
+    if any(
+        isinstance(it, dict) and not it.get("tanggal_iso")
+        for it in items
+    ):
         if "DATE_ANOMALY" not in flags:
             flags.append("DATE_ANOMALY")
 
-    if ocr_result.get("low_text_pages", 0) > 0 and "OCR_LOW_QUALITY" not in flags:
+    low_text_pages = _coerce_int(ocr_result.get("low_text_pages"), 0)
+    low_text_classified = bool(ocr_result.get("classified"))
+    scan_buram_pages = _coerce_int(ocr_result.get("scan_buram_pages"), 0)
+    # Flag kualitas rendah bila ada halaman minim teks DAN (belum terklasifikasi
+    # via vision ATAU ada halaman scan_buram). Halaman foto/lampiran/kosong yang
+    # sudah terklasifikasi tidak memicu penalti.
+    if low_text_pages > 0 and "OCR_LOW_QUALITY" not in flags and (
+        not low_text_classified or scan_buram_pages > 0
+    ):
         flags.append("OCR_LOW_QUALITY")
 
     penalty = 0.0
     for flag in flags:
         if flag in (
             "OCR_LOW_QUALITY",
+            "TEKS_MENCURIGAKAN",
             "KODE_KLASIFIKASI_TIDAK_TERDAFTAR",
             "MISSING_AGENDA_NUMBER",
             "DATE_ANOMALY",
@@ -150,7 +207,7 @@ def validate_extraction(
             penalty += 0.04
 
     combined_score = round(max(0.10, min(llm_conf, ocr_conf) - penalty), 2)
-    threshold = float(settings.get("confidence_threshold") or 0.85)
+    threshold = _coerce_float(settings.get("confidence_threshold"), 0.85)
     needs_review = (combined_score < threshold) or (len(flags) > 0)
 
     extraction["confidence_score"] = combined_score

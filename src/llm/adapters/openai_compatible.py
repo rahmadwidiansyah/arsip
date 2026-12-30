@@ -10,7 +10,7 @@ from ..exceptions import (
     AiTimeoutException,
     AiTokenLimitException,
 )
-from ..schemas import LLMRequest, LLMResponse, LLMUsage
+from ..schemas import LLMRequest, LLMUsage
 from .base import BaseAdapter
 
 

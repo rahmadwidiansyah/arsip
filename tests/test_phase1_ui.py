@@ -1,0 +1,689 @@
+"""Test kerangka UI PySide6, registry modul, dan Pengaturan Global (headless)."""
+
+from __future__ import annotations
+
+import os
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from core.references import MasterReferenceStatus  # noqa: E402
+from modules import get_module, list_modules  # noqa: E402
+from src.llm.pool import manager as ai_manager  # noqa: E402
+from ui.pages.ai_account_dialog import AccountDialog  # noqa: E402
+from ui.pages.settings_global import SettingsGlobalPage  # noqa: E402
+from ui.main_window import MainWindow  # noqa: E402
+
+
+ACCOUNT = {
+    "id": 7,
+    "provider": "gemini",
+    "alias": "Akun Uji",
+    "base_url": "",
+    "is_active": True,
+    "is_valid": True,
+    "priority": 1,
+    "health_status": "unknown",
+    "key_suffix": "1234",
+    "key_configured": True,
+    "last_tested_at": None,
+    "last_test_status": "",
+    "last_test_message": "",
+    "last_discovery_at": None,
+    "discovery_status": "live",
+    "consecutive_failures": 0,
+    "cooldown_until": None,
+    "in_cooldown": False,
+    "model_count": 2,
+}
+
+MODELS = [
+    {
+        "id": 101,
+        "account_id": 7,
+        "model_id": "gemini-2.5-flash",
+        "display_name": "Gemini 2.5 Flash",
+        "supports_generate": True,
+        "category": "text_generation",
+        "variant": "flash",
+        "release_channel": "stable",
+        "free_tier": "free",
+        "is_eligible": True,
+        "is_enabled": True,
+        "failure_count": 0,
+        "last_error": "",
+        "last_seen_at": None,
+        "input_token_limit": None,
+        "output_token_limit": None,
+    },
+    {
+        "id": 102,
+        "account_id": 7,
+        "model_id": "gemini-2.5-pro",
+        "display_name": "Gemini 2.5 Pro",
+        "supports_generate": True,
+        "category": "text_generation",
+        "variant": "pro",
+        "release_channel": "stable",
+        "free_tier": "paid",
+        "is_eligible": True,
+        "is_enabled": True,
+        "failure_count": 2,
+        "last_error": "rate limit",
+        "last_seen_at": None,
+        "input_token_limit": None,
+        "output_token_limit": None,
+    },
+]
+
+ROUTING = {
+    "mode": "manual",
+    "free_policy": "free_only",
+    "allow_paid_fallback": False,
+    "max_candidates": 6,
+    "max_attempts": 4,
+    "primary_provider": "gemini",
+    "primary_model": "gemini-2.5-flash",
+    "fallback_models": ["gemini-2.5-pro", "Coding"],
+    "updated_at": 0.0,
+}
+
+SECRET_STATUS = {
+    "backend": "fernet",
+    "label": "Fallback Fernet lokal",
+    "detail": "Keyring tidak tersedia. Rahasia disimpan terenkripsi.",
+}
+
+TELEGRAM = {
+    "enabled": False,
+    "chat_id": "",
+    "notify_finished": True,
+    "notify_failed": True,
+    "token_configured": True,
+    "token_suffix": "abcd",
+    "last_sent_at": None,
+    "last_error": "",
+    "updated_at": 0.0,
+}
+
+RESOLVE = {
+    "candidates": [
+        {
+            "account_id": 7,
+            "alias": "Akun Uji",
+            "provider": "gemini",
+            "model_id": "gemini-2.5-flash",
+            "free_tier": "free",
+            "score": 100,
+        },
+        {
+            "account_id": 8,
+            "alias": "OpenAI Lokal",
+            "provider": "openai_compatible",
+            "model_id": "gpt-4o-mini",
+            "free_tier": "unknown",
+            "score": 50,
+        },
+    ],
+    "skipped": [
+        {
+            "provider": "gemini",
+            "model": "gemini-2.5-pro",
+            "reason": "difilter kebijakan model gratis",
+        },
+    ],
+    "method": "auto",
+    "routing": dict(ROUTING),
+}
+
+
+class ModuleRegistryTests(unittest.TestCase):
+    def test_builtin_modules_are_registered_in_order(self) -> None:
+        modules = list_modules()
+        self.assertEqual([module.id for module in modules], ["tu", "sekre", "humas"])
+        self.assertEqual([module.name for module in modules], ["Tata Usaha", "Sekretariat", "Humas"])
+        self.assertEqual(get_module("humas").status_label, "Kartu persiapan")
+        self.assertTrue(all(module.description for module in modules))
+        with self.assertRaises(KeyError):
+            get_module("tidak-ada")
+
+
+class UiHeadlessTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _patch_manager(self):
+        from unittest.mock import patch
+
+        return (
+            patch("ui.pages.settings_global.secret_backend_status", return_value=dict(SECRET_STATUS)),
+            patch.object(ai_manager, "list_accounts", return_value=[dict(ACCOUNT)]),
+            patch.object(ai_manager, "list_models", return_value=[dict(m) for m in MODELS]),
+            patch.object(ai_manager, "get_routing", return_value=dict(ROUTING)),
+            patch("ui.pages.settings_global.telegram_get_public_settings", return_value=dict(TELEGRAM)),
+            patch("ui.pages.settings_global.routing_resolve", return_value=dict(RESOLVE)),
+            patch("ui.pages.settings_global.probe_ocr_engine", return_value={"ok": True, "api": "rapidocr_v2"}),
+        )
+
+    def test_module_pages_can_be_created(self) -> None:
+        for module in list_modules():
+            page = module.create_page()
+            self.assertIsNotNone(page)
+            page.deleteLater()
+        self.app.processEvents()
+
+    def test_pdf_viewer_handles_valid_pdf_zoom_and_missing_cache(self) -> None:
+        import pymupdf
+        import tempfile
+        from pathlib import Path
+
+        from ui.widgets.pdf_viewer import PdfViewerWidget
+
+        with tempfile.TemporaryDirectory() as td:
+            pdf_path = Path(td) / "dua-halaman.pdf"
+            doc = pymupdf.open()
+            try:
+                doc.new_page()
+                doc.new_page()
+                doc.save(pdf_path)
+            finally:
+                doc.close()
+
+            viewer = PdfViewerWidget()
+            self.addCleanup(viewer.deleteLater)
+            viewer.resize(520, 520)
+            viewer.show()
+            self.app.processEvents()
+            viewer.load_pdf(pdf_path)
+            self.assertEqual(viewer.page_count(), 2)
+            self.assertEqual(viewer.current_page(), 1)
+            self.assertTrue(viewer._fit_mode)
+            self.assertLess(viewer.zoom_factor(), 1.0)
+            viewer.set_page(2)
+            self.assertEqual(viewer.current_page(), 2)
+            zoom_before = viewer.zoom_factor()
+            viewer.zoom_in()
+            self.assertFalse(viewer._fit_mode)
+            self.assertGreater(viewer.zoom_factor(), zoom_before)
+            viewer.zoom_fit()
+            self.assertTrue(viewer._fit_mode)
+            self.assertAlmostEqual(viewer.zoom_factor(), zoom_before, places=2)
+            viewer.clear()
+            self.assertEqual(viewer.page_count(), 0)
+
+            calls: list[bool] = []
+            viewer.load_pdf(
+                Path("/nonexistent/arsip-hilang.pdf"),
+                missing_hint="PDF cache tidak ditemukan.",
+                on_redownload=lambda: calls.append(True),
+            )
+            self.assertEqual(viewer.page_count(), 0)
+            self.assertIn("tidak ditemukan", viewer.missing_message())
+            self.assertTrue(viewer.redownload_button().isEnabled())
+            viewer.redownload_button().click()
+            self.assertEqual(calls, [True])
+
+    def test_module_workspace_shell_switches_tabs_and_emits_back(self) -> None:
+        from PySide6.QtWidgets import QLabel
+
+        from ui.widgets.module_shell import ModuleWorkspaceShell
+
+        back_calls: list[bool] = []
+        shell = ModuleWorkspaceShell(
+            title="Tata Usaha",
+            subtitle="Modul arsip TU",
+            on_back=lambda: back_calls.append(True),
+        )
+        self.addCleanup(shell.deleteLater)
+
+        shell.add_tab("dashboard", "Dashboard", QLabel("dashboard"))
+        shell.add_tab("tasks", "Tugas", QLabel("tasks"))
+        self.assertEqual(shell.current_tab_key(), "dashboard")
+
+        shell.set_current_tab("tasks")
+        self.assertEqual(shell.current_tab_key(), "tasks")
+        shell.set_current_tab("tidak-ada")  # harus aman (diabaikan)
+        self.assertEqual(shell.current_tab_key(), "tasks")
+
+        shell.back_button().click()
+        self.assertEqual(back_calls, [True])
+
+    def test_apply_theme_supports_light_and_dark_palettes(self) -> None:
+        from ui.theme import PALETTES, apply_theme
+        self.assertIn("light", PALETTES)
+        self.assertIn("dark", PALETTES)
+        self.assertEqual(PALETTES["light"]["accent"], "#4F46E5")
+        self.assertEqual(PALETTES["dark"]["navy"], "#0F172A")
+        self.assertEqual(apply_theme(self.app, mode="dark"), "dark")
+        self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
+        self.assertEqual(apply_theme(self.app, mode="light"), "light")
+
+    def test_settings_page_shows_accounts_models_routing_and_toggles_model(self) -> None:
+        from unittest.mock import patch
+
+        calls: list[tuple[int, bool]] = []
+        patches = self._patch_manager()
+        patches += (
+            patch.object(
+                ai_manager,
+                "set_model_enabled",
+                side_effect=lambda model_id, enabled: calls.append((model_id, enabled)),
+            ),
+        )
+        for item in patches:
+            item.start()
+        self.addCleanup(lambda: [item.stop() for item in reversed(patches)])
+
+        page = SettingsGlobalPage()
+        self.addCleanup(page.deleteLater)
+
+        self.assertEqual(page.secret_badge.text(), "Fallback Fernet lokal")
+        self.assertIn("config/settings.json", page.secret_detail_label.text())
+        self.assertEqual(page.accounts_table.rowCount(), 1)
+        self.assertEqual(page.accounts_table.item(0, 0).text(), "Akun Uji")
+        self.assertEqual(page.accounts_table.item(0, 1).text(), "Gemini")
+        self.assertEqual(page.accounts_table.item(0, 2).text(), "Siap")
+        self.assertEqual(page.accounts_table.item(0, 3).text(), "2")
+        self.assertEqual(page.accounts_table.item(0, 5).text(), "•••• 1234")
+        self.assertEqual(page.models_table.rowCount(), 2)
+
+        first_model = page.models_table.item(0, 4)
+        self.assertEqual(first_model.checkState(), Qt.CheckState.Checked)
+        page._on_model_item_clicked(first_model)
+        self.assertEqual(calls, [(101, False)])
+        self.assertEqual(first_model.checkState(), Qt.CheckState.Unchecked)
+        page._on_model_item_clicked(first_model)
+        self.assertEqual(calls, [(101, False), (101, True)])
+
+        page.models_filter.setText("pro")
+        self.assertEqual(page.models_table.rowCount(), 1)
+        self.assertEqual(page.models_table.item(0, 0).text(), "gemini-2.5-pro")
+
+        self.assertEqual(page.routing_mode_combo.currentData(), "manual")
+        self.assertEqual(page.routing_policy_combo.currentData(), "free_only")
+        self.assertFalse(page.routing_allow_paid_check.isChecked())
+        self.assertEqual(page.routing_max_candidates_spin.value(), 6)
+        self.assertEqual(page.routing_max_attempts_spin.value(), 4)
+        self.assertEqual(page.routing_primary_provider_combo.currentData(), "gemini")
+        self.assertEqual(page.routing_primary_model_edit.text(), "gemini-2.5-flash")
+        self.assertEqual(
+            page.routing_fallback_edit.text(), "gemini-2.5-pro, Coding"
+        )
+
+    def test_settings_page_empty_accounts_state(self) -> None:
+        from unittest.mock import patch
+
+        with (
+            patch("ui.pages.settings_global.secret_backend_status", return_value=dict(SECRET_STATUS)),
+            patch.object(ai_manager, "list_accounts", return_value=[]),
+            patch.object(ai_manager, "list_models", return_value=[]),
+            patch.object(ai_manager, "get_routing", return_value=dict(ROUTING)),
+            patch("ui.pages.settings_global.telegram_get_public_settings", return_value=dict(TELEGRAM)),
+            patch("ui.pages.settings_global.routing_resolve", return_value=dict(RESOLVE)),
+            patch("ui.pages.settings_global.probe_ocr_engine", return_value={"ok": True, "api": "rapidocr_v2"}),
+        ):
+            page = SettingsGlobalPage()
+            self.addCleanup(page.deleteLater)
+            self.assertEqual(page.accounts_table.rowCount(), 0)
+            self.assertFalse(page.accounts_empty.isHidden())
+            self.assertEqual(page.models_table.rowCount(), 0)
+            self.assertFalse(page.edit_btn.isEnabled())
+            self.assertFalse(page.test_btn.isEnabled())
+
+    def test_settings_page_shows_active_routing_candidates_and_telegram_tab(self) -> None:
+        import time
+
+        from unittest.mock import patch
+
+        saved: list[dict] = []
+        test_calls: list[dict] = []
+        patches = self._patch_manager()
+        patches += (
+            patch(
+                "ui.pages.settings_global.telegram_save_settings",
+                side_effect=lambda payload: saved.append(dict(payload)) or dict(TELEGRAM),
+            ),
+            patch(
+                "ui.pages.settings_global.telegram_test_connection",
+                side_effect=lambda payload=None: test_calls.append(dict(payload or {}))
+                or {"ok": True, "message": "terkirim"},
+            ),
+        )
+        for item in patches:
+            item.start()
+        self.addCleanup(lambda: [item.stop() for item in reversed(patches)])
+
+        page = SettingsGlobalPage()
+        self.addCleanup(page.deleteLater)
+
+        self.assertEqual(
+            [page.tabs.tabText(i) for i in range(page.tabs.count())],
+            ["Akun dan Model", "Routing AI", "Notifikasi Telegram", "Tampilan, OCR dan Data"],
+        )
+
+        # Kandidat aktif routing dirender
+        candidate_texts = [
+            page.routing_candidates.item(i).text() for i in range(page.routing_candidates.count())
+        ]
+        self.assertIn("gemini-2.5-flash", " ".join(candidate_texts))
+        self.assertIn("gpt-4o-mini", " ".join(candidate_texts))
+        self.assertIn("difilter kebijakan model gratis", page.routing_skipped_label.text())
+
+        # Tab Telegram: muat, simpan, tes kirim (async)
+        self.assertTrue(page.telegram_enabled_check.isEnabled())
+        self.assertIn("abcd", page.telegram_token_suffix.text())
+        page.telegram_enabled_check.setChecked(True)
+        page.telegram_chat_edit.setText("-100123")
+        page.save_telegram()
+        self.assertEqual(saved[-1]["chat_id"], "-100123")
+        self.assertTrue(saved[-1]["enabled"])
+        self.assertIn("disimpan", page.telegram_status_label.text())
+
+        page.telegram_test_btn.click()
+        for _ in range(400):
+            self.app.processEvents()
+            time.sleep(0.01)
+            text = page.telegram_status_label.text().lower()
+            if "tes" in text or "gagal" in text:
+                break
+        self.assertEqual(len(test_calls), 1)
+        self.assertEqual(test_calls[0].get("chat_id"), "-100123")
+        self.assertIn("tes", page.telegram_status_label.text().lower())
+
+    def test_settings_page_backup_restore_and_ocr_status(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as td:
+            zip_path = Path(td) / "backup.zip"
+            zip_path.write_bytes(b"PK")
+            saved: list[dict] = []
+            patches = self._patch_manager()
+            patches += (
+                patch(
+                    "ui.pages.settings_global.create_backup_archive",
+                    return_value=zip_path,
+                ),
+                patch(
+                    "ui.pages.settings_global.restore_backup_archive",
+                    return_value={"ok": True, "restored_files": ["config/settings.json"], "count": 1},
+                ),
+                patch(
+                    "ui.pages.settings_global.save_core_settings",
+                    side_effect=lambda s: saved.append(dict(s)) or s,
+                ),
+            )
+            for item in patches:
+                item.start()
+            self.addCleanup(lambda: [item.stop() for item in reversed(patches)])
+
+            page = SettingsGlobalPage()
+            self.addCleanup(page.deleteLater)
+
+            # Tampilan: tema + path data
+            self.assertEqual(page.theme_combo.count(), 2)
+            self.assertIn("data", page.paths_label.text().lower())
+
+            # Probe OCR (patched, sinkron)
+            page.ocr_probe_and_apply()
+            self.assertIn("rapidocr_v2", page.ocr_status_label.text())
+
+            # Backup & restore (patched)
+            created = page.create_backup()
+            self.assertEqual(created, zip_path)
+            page._on_backup_created(created)
+            self.assertIn("backup dibuat", page.backup_status_label.text().lower())
+
+            restored = page.restore_backup(zip_path)
+            self.assertTrue(restored["ok"])
+            page._on_restored(restored)
+            self.assertIn("1", page.backup_status_label.text())
+
+            # Pilih tema gelapkan: persist via save_core_settings (patched)
+            page.theme_combo.setCurrentIndex(0)
+            page.theme_combo.setCurrentIndex(1)
+            self.assertEqual(saved[-1], {"theme": "dark"})
+
+    def test_main_window_navigation_banner_and_worker_status(self) -> None:
+        from unittest.mock import patch
+
+        missing = MasterReferenceStatus(
+            exists=False,
+            path=__import__("pathlib").Path("/tmp/tidak-ada-master.xlsx"),
+            message="Master referensi belum ditemukan.",
+            guidance="Letakkan workbook master di config/master_reference.xlsx.",
+        )
+        patches = self._patch_manager()
+        # Data ringkasan Beranda di-patch agar tidak menyentuh DB asli.
+        patches += (
+            patch("src.jobs.list_jobs", return_value=[]),
+            patch("src.dib_export.get_output_state_from_db", return_value={"total_rows": 0, "last_row": None}),
+            patch.object(__import__("modules.sekre.service", fromlist=["service"]).service, "list_bundles", return_value=[]),
+        )
+        for item in patches:
+            item.start()
+        self.addCleanup(lambda: [item.stop() for item in reversed(patches)])
+
+        window = MainWindow(worker_controller=None, master_status=missing)
+        self.addCleanup(window.close)
+        self.assertEqual(
+            [entry["key"] for entry in window._nav_entries],
+            ["home", "settings"],
+        )
+        self.assertEqual(window.current_page_key(), "home")
+        self.assertEqual(set(window.home_page.module_cards), {"tu", "sekre", "humas"})
+        self.assertFalse(window.warning_banner.isHidden())
+        self.assertIn("config/master_reference.xlsx", window.warning_guidance.text())
+        self.assertEqual(window.master_status_label.text(), "Master referensi belum ada")
+        self.assertEqual(window.worker_status_label.text(), "Worker belum dijalankan")
+
+        window.show()
+        self.app.processEvents()
+        self.assertTrue(window.warning_banner.isVisible())
+
+        # Klik kartu Tata Usaha -> workspace modul TU; lalu kembali ke Beranda.
+        window.home_page.module_cards["tu"].click()
+        self.app.processEvents()
+        self.assertIsNot(window.stack.currentWidget(), window.home_page)
+        tu_page = window.module_pages.get("tu")
+        self.assertIsNotNone(tu_page)
+        window.show_home()
+        self.app.processEvents()
+        self.assertIs(window.stack.currentWidget(), window.home_page)
+
+        # Toggle tema harus mengganti mode dan menyimpan ke settings.
+        with (
+            patch("core.settings.load_public_settings", return_value={"theme": "light"}),
+            patch("ui.main_window.load_public_settings", return_value={"theme": "light"}),
+        ):
+            window._theme = "light"
+            saved: dict = {}
+            with patch("ui.main_window.save_settings", side_effect=lambda s: saved.update(s) or True):
+                window.toggle_theme()
+                self.assertEqual(window.current_theme(), "dark")
+                self.assertEqual(saved.get("theme"), "dark")
+                window.toggle_theme()
+                self.assertEqual(window.current_theme(), "light")
+                self.assertEqual(saved.get("theme"), "light")
+
+        # Toggle sidebar collapse/expand
+        self.assertFalse(window.is_sidebar_collapsed())
+        window.sidebar_toggle_btn.click()
+        self.app.processEvents()
+        self.assertTrue(window.is_sidebar_collapsed())
+        self.assertEqual(window._sidebar.width(), 64)
+        self.assertTrue(window._brand_block.isHidden())
+        window.sidebar_toggle_btn.click()
+        self.app.processEvents()
+        self.assertFalse(window.is_sidebar_collapsed())
+        self.assertEqual(window._sidebar.width(), 240)
+        self.assertFalse(window._brand_block.isHidden())
+
+        window.open_settings()
+        self.assertIs(window.stack.currentWidget(), window.settings_page)
+        window.close()
+        self.app.processEvents()
+
+    def test_first_run_wizard_can_skip_all_steps(self) -> None:
+        from unittest.mock import patch
+
+        from ui.pages.first_run_wizard import FirstRunWizard
+
+        with patch.object(ai_manager, "list_accounts", return_value=[]):
+            wizard = FirstRunWizard()
+        self.addCleanup(wizard.deleteLater)
+        for _ in range(3):
+            wizard.skip_button().click()
+            self.app.processEvents()
+        self.assertIn(wizard.result(), (0, 1))
+        wizard.accept()
+        self.app.processEvents()
+
+    def test_first_run_wizard_saves_account_and_runs_real_connection_test(self) -> None:
+        from unittest.mock import patch
+
+        from ui.pages.first_run_wizard import FirstRunWizard
+
+        created: list[dict] = []
+        tested: list[int] = []
+
+        def fake_submit(fn, **kwargs):
+            result = fn()
+            if kwargs.get("on_success") is not None:
+                kwargs["on_success"](result)
+            if kwargs.get("on_finished") is not None:
+                kwargs["on_finished"]()
+            return None
+
+        with (
+            patch.object(
+                ai_manager,
+                "create_account",
+                side_effect=lambda **kw: created.append(kw) or {"id": 42, **kw},
+            ),
+            patch.object(
+                ai_manager,
+                "test_account",
+                side_effect=lambda aid: tested.append(aid)
+                or {"ok": True, "model": "gemini-2.5-flash", "latency_ms": 120},
+            ),
+            patch("ui.pages.first_run_wizard.submit_task", side_effect=fake_submit),
+        ):
+            wizard = FirstRunWizard()
+            self.addCleanup(wizard.deleteLater)
+            wizard.alias_edit.setText("Akun Kantor")
+            wizard.api_key_edit.setText("AIza-test-key")
+            wizard.next_button().click()
+            self.assertEqual(wizard.current_step(), 1)
+            self.assertEqual(len(created), 1)
+            self.assertEqual(created[0]["alias"], "Akun Kantor")
+            self.assertEqual(created[0]["api_key"], "AIza-test-key")
+
+            wizard.test_btn.click()
+            self.assertEqual(tested, [42])
+            self.assertIn("berhasil", wizard.test_status.text().lower())
+            self.assertIn("gemini-2.5-flash", wizard.test_status.text())
+
+    def test_main_window_with_existing_master_hides_banner(self) -> None:
+
+        present = MasterReferenceStatus(
+            exists=True,
+            path=__import__("pathlib").Path("/tmp/master.xlsx"),
+            message="Master referensi tersedia.",
+            guidance="",
+        )
+        patches = self._patch_manager()
+        for item in patches:
+            item.start()
+        self.addCleanup(lambda: [item.stop() for item in reversed(patches)])
+        window = MainWindow(worker_controller=None, master_status=present)
+        self.addCleanup(window.close)
+        self.assertTrue(window.warning_banner.isHidden())
+        self.assertEqual(window.master_status_label.text(), "Master referensi siap")
+
+    def test_account_dialog_validation_and_payload(self) -> None:
+        dialog = AccountDialog()
+        self.addCleanup(dialog.close)
+        self.assertEqual(dialog.provider_combo.currentData(), "gemini")
+
+        dialog._validate_and_accept()
+        self.assertNotEqual(dialog.result(), 1)
+        self.assertTrue(dialog.error_label.isVisibleTo(dialog) or dialog.error_label.text())
+        self.assertIn("API key Gemini", dialog.error_label.text())
+
+        dialog.alias_edit.setText("Akun Baru")
+        dialog.api_key_edit.setText("AIza-uji")
+        dialog._validate_and_accept()
+        self.assertEqual(dialog.result(), 1)
+        payload = dialog.payload()
+        self.assertEqual(payload["provider"], "gemini")
+        self.assertEqual(payload["alias"], "Akun Baru")
+        self.assertEqual(payload["api_key"], "AIza-uji")
+        self.assertEqual(payload["priority"], 1)
+
+        compatible = AccountDialog()
+        self.addCleanup(compatible.close)
+        index = compatible.provider_combo.findData("openai_compatible")
+        compatible.provider_combo.setCurrentIndex(index)
+        compatible._validate_and_accept()
+        self.assertNotEqual(compatible.result(), 1)
+        self.assertIn("Base URL", compatible.error_label.text())
+        compatible.base_url_edit.setText("http://localhost:11434/v1")
+        compatible._validate_and_accept()
+        self.assertIn("model", compatible.error_label.text().lower())
+        compatible.model_edit.setText("llama3.2")
+        compatible._validate_and_accept()
+        self.assertEqual(compatible.result(), 1)
+        compatible_payload = compatible.payload()
+        self.assertEqual(compatible_payload["provider"], "openai_compatible")
+        self.assertEqual(compatible_payload["base_url"], "http://localhost:11434/v1")
+        self.assertEqual(compatible_payload["model"], "llama3.2")
+        self.assertEqual(compatible_payload["api_key"], "")
+
+    def test_account_dialog_edit_keeps_key_when_blank(self) -> None:
+        dialog = AccountDialog(account=dict(ACCOUNT))
+        self.addCleanup(dialog.close)
+        self.assertFalse(dialog.provider_combo.isEnabled())
+        self.assertIn("1234", dialog.api_key_edit.placeholderText())
+        dialog.alias_edit.setText("Akun Diubah")
+        dialog.priority_spin.setValue(3)
+        dialog._validate_and_accept()
+        self.assertEqual(dialog.result(), 1)
+        payload = dialog.payload()
+        self.assertEqual(payload["alias"], "Akun Diubah")
+        self.assertEqual(payload["priority"], 3)
+        self.assertNotIn("api_key", payload)
+        self.assertTrue(payload["is_active"])
+
+        dialog2 = AccountDialog(account=dict(ACCOUNT))
+        self.addCleanup(dialog2.close)
+        dialog2.api_key_edit.setText("sk-baru")
+        dialog2._validate_and_accept()
+        self.assertEqual(dialog2.payload()["api_key"], "sk-baru")
+
+    def test_apply_theme_full_coverage(self) -> None:
+        from unittest.mock import patch
+        from ui.theme import PALETTE, PALETTES, apply_theme
+
+        self.assertIn("light", PALETTES)
+        self.assertIn("dark", PALETTES)
+        self.assertIs(PALETTE, PALETTES["light"])
+        self.assertEqual(PALETTES["light"]["accent"], "#4F46E5")
+        self.assertEqual(PALETTES["dark"]["navy"], "#0F172A")
+        self.assertEqual(apply_theme(self.app, mode="dark"), "dark")
+        self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
+        self.assertEqual(apply_theme(self.app, mode="light"), "light")
+        with patch("ui.theme.load_public_settings", return_value={"theme": "dark"}):
+            self.assertEqual(apply_theme(self.app), "dark")
+            self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
+        # Kembalikan ke light agar state QApplication bersih untuk test lain.
+        apply_theme(self.app, mode="light")
+
+
+if __name__ == "__main__":
+    unittest.main()
