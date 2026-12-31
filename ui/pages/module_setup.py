@@ -438,7 +438,7 @@ class ModuleSetupBanner(QFrame):
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(12)
         text_box = QVBoxLayout()
-        text_box.setSpacing(2)
+        text_box.setSpacing(4)
         title = QLabel("Setup modul belum selesai")
         title.setStyleSheet("font-weight: 600;")
         self.detail_label = QLabel(

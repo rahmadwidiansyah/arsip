@@ -128,8 +128,8 @@ class PdfViewerWidget(QWidget):
         toolbar = QWidget()
         toolbar.setObjectName("pdfToolbar")
         bar = QHBoxLayout(toolbar)
-        bar.setContentsMargins(6, 4, 6, 4)
-        bar.setSpacing(2)
+        bar.setContentsMargins(8, 4, 8, 4)
+        bar.setSpacing(4)
 
         def make_divider() -> QFrame:
             div = QFrame()

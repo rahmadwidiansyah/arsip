@@ -43,7 +43,7 @@ class UpdateBanner(QFrame):
         self.setVisible(False)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 10, 16, 10)
+        layout.setContentsMargins(16, 8, 16, 8)
         layout.setSpacing(12)
 
         self.info_label = QLabel("")

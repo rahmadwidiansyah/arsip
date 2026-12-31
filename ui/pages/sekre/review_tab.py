@@ -94,7 +94,7 @@ class SekreReviewTab(QWidget):
         layout.addWidget(self.splitter, 1)
 
         footer = QVBoxLayout()
-        footer.setSpacing(6)
+        footer.setSpacing(8)
 
         self.status_label = QLabel("")
         self.status_label.setProperty("helper", True)
@@ -151,15 +151,15 @@ class SekreReviewTab(QWidget):
     def _build_form_scroll(self) -> QWidget:
         host = QWidget()
         layout = QVBoxLayout(host)
-        layout.setContentsMargins(6, 4, 6, 8)
+        layout.setContentsMargins(8, 4, 8, 8)
         layout.setSpacing(8)
 
         def make_card(title_text: str):
             card = QFrame()
             card.setProperty("card", True)
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(12, 10, 12, 10)
-            card_layout.setSpacing(6)
+            card_layout.setContentsMargins(12, 8, 12, 8)
+            card_layout.setSpacing(8)
             title = QLabel(title_text)
             title.setProperty("sectionTitle", True)
             card_layout.addWidget(title)
@@ -183,7 +183,7 @@ class SekreReviewTab(QWidget):
             field = QWidget()
             field_layout = QVBoxLayout(field)
             field_layout.setContentsMargins(0, 0, 0, 0)
-            field_layout.setSpacing(2)
+            field_layout.setSpacing(4)
             label = QLabel(label_text)
             label.setProperty("fieldLabel", True)
             widget.setMinimumWidth(0)
@@ -226,7 +226,7 @@ class SekreReviewTab(QWidget):
 
         penerima_box = QWidget()
         p_grid = QGridLayout(penerima_box)
-        p_grid.setContentsMargins(0, 2, 0, 0)
+        p_grid.setContentsMargins(0, 4, 0, 0)
         p_grid.setHorizontalSpacing(12)
         p_grid.setVerticalSpacing(4)
         p_grid.setColumnStretch(0, 1)
@@ -307,7 +307,7 @@ class SekreReviewTab(QWidget):
         items_layout.addWidget(self.items_table, 1)
 
         actions = QHBoxLayout()
-        actions.setSpacing(6)
+        actions.setSpacing(8)
         add_row_btn = QPushButton("Tambah item")
         add_row_btn.setProperty("role", "secondary")
         add_row_btn.clicked.connect(lambda: self.add_item_row())

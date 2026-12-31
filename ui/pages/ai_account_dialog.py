@@ -53,8 +53,8 @@ class AccountDialog(QDialog):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 20)
-        layout.setSpacing(14)
+        layout.setContentsMargins(24, 24, 24, 20)
+        layout.setSpacing(16)
 
         heading = QLabel("Tambah akun AI" if self._mode == "create" else "Ubah akun AI")
         heading.setProperty("cardTitle", True)
@@ -99,7 +99,7 @@ class AccountDialog(QDialog):
         key_row = QWidget()
         key_row_layout = QVBoxLayout(key_row)
         key_row_layout.setContentsMargins(0, 0, 0, 0)
-        key_row_layout.setSpacing(6)
+        key_row_layout.setSpacing(8)
         key_row_layout.addWidget(self.api_key_edit)
         key_row_layout.addWidget(self.show_key_check)
         key_layout.addWidget(key_label)

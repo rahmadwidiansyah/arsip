@@ -144,7 +144,7 @@ class MainWindow(QMainWindow):
         self._brand_block = QWidget()
         brand_layout = QVBoxLayout(self._brand_block)
         brand_layout.setContentsMargins(0, 0, 0, 0)
-        brand_layout.setSpacing(2)
+        brand_layout.setSpacing(4)
         title = QLabel("OCR Arsip")
         title.setObjectName("brandTitle")
         subtitle = QLabel(f"v{APP_VERSION}")
@@ -337,7 +337,7 @@ class MainWindow(QMainWindow):
         icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         banner_layout.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
         banner_text = QVBoxLayout()
-        banner_text.setSpacing(2)
+        banner_text.setSpacing(4)
         self.warning_title = QLabel("Master referensi belum ditemukan")
         self.warning_title.setStyleSheet("font-weight: 600;")
         self.warning_guidance = QLabel("")
@@ -524,7 +524,7 @@ class MainWindow(QMainWindow):
             return
         self._in_review_mode = True
         self._sidebar_before_review = self._sidebar_collapsed
-        self._content_layout.setContentsMargins(12, 10, 12, 10)
+        self._content_layout.setContentsMargins(12, 8, 12, 8)
         self._content_layout.setSpacing(8)
         if not self._sidebar_collapsed:
             self.set_sidebar_collapsed(True)

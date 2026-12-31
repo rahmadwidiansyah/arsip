@@ -106,7 +106,7 @@ class TuSavedRowsTab(QWidget):
         card = QFrame()
         card.setProperty("card", True)
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(12, 10, 12, 10)
+        card_layout.setContentsMargins(12, 8, 12, 8)
         card_layout.setSpacing(8)
 
         self.rows_table = QTableWidget(0, 6)

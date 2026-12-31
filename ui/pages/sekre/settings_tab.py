@@ -133,7 +133,7 @@ class SekreSettingsTab(QWidget):
         uraian_card.setProperty("card", True)
         uraian_layout = QVBoxLayout(uraian_card)
         uraian_layout.setContentsMargins(20, 16, 20, 16)
-        uraian_layout.setSpacing(10)
+        uraian_layout.setSpacing(8)
 
         uraian_title = QLabel("Format Uraian & TSV")
         uraian_title.setProperty("sectionTitle", True)
@@ -174,7 +174,7 @@ class SekreSettingsTab(QWidget):
         defaults_card.setProperty("card", True)
         defaults_layout = QVBoxLayout(defaults_card)
         defaults_layout.setContentsMargins(20, 16, 20, 16)
-        defaults_layout.setSpacing(10)
+        defaults_layout.setSpacing(8)
 
         defaults_title = QLabel("Default Nilai Sekre (KK & DIB)")
         defaults_title.setProperty("sectionTitle", True)
@@ -188,7 +188,7 @@ class SekreSettingsTab(QWidget):
 
         def add_default_field(r: int, c: int, label_text: str, widget: QWidget, span: int = 1) -> None:
             box = QVBoxLayout()
-            box.setSpacing(3)
+            box.setSpacing(4)
             lbl = QLabel(label_text)
             lbl.setProperty("fieldLabel", True)
             box.addWidget(lbl)
@@ -235,7 +235,7 @@ class SekreSettingsTab(QWidget):
         sheets_card.setProperty("card", True)
         sheets_layout = QVBoxLayout(sheets_card)
         sheets_layout.setContentsMargins(20, 16, 20, 16)
-        sheets_layout.setSpacing(10)
+        sheets_layout.setSpacing(8)
 
         sheets_title = QLabel("Integrasi Google Sheets (Template Apps Script)")
         sheets_title.setProperty("sectionTitle", True)

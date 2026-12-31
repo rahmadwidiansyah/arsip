@@ -520,7 +520,7 @@ class HomePage(QWidget):
         tabs_container = QWidget()
         tabs_container.setObjectName("filterTabs")
         tabs_layout = QHBoxLayout(tabs_container)
-        tabs_layout.setContentsMargins(3, 3, 3, 3)
+        tabs_layout.setContentsMargins(4, 4, 4, 4)
         tabs_layout.setSpacing(0)
         for key, text in (("all", "Semua"), ("review", "Perlu review"), ("failed", "Gagal")):
             tab = QPushButton(text)

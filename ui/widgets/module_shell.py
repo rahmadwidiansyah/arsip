@@ -64,7 +64,7 @@ class ModuleWorkspaceShell(QWidget):
         row.setSpacing(12)
 
         titles = QVBoxLayout()
-        titles.setSpacing(2)
+        titles.setSpacing(4)
         self._title_label = QLabel(title)
         self._title_label.setObjectName("pageTitle")
         self._subtitle_label = QLabel("")
