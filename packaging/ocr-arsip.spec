@@ -34,6 +34,7 @@ a = Analysis(
         (str(project_root / 'pyproject.toml'), '.'),
         (str(project_root / 'skills'), 'skills'),
         (str(project_root / 'ui' / 'assets'), 'ui/assets'),
+        (str(project_root / 'design' / 'tokens.json'), 'design/tokens.json'),
     ] + rapidocr_datas,
     hiddenimports=[
         'sqlalchemy.sql.default_comparator',

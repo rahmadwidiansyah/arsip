@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from modules.tu import service as tu_service
-from ui.theme import active_palette, score_band_label, score_tone
+from ui.theme import ROW_HEIGHT, active_palette, score_band_label, score_tone
 from ui.widgets.flow_layout import FlowLayout
 from ui.widgets.row_hover import install_table_row_hover
 
@@ -286,8 +286,8 @@ class TuTasksTab(QWidget):
         self.jobs_table.setShowGrid(False)
         self.jobs_table.setWordWrap(False)
         self.jobs_table.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.jobs_table.verticalHeader().setDefaultSectionSize(44)
-        self.jobs_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.jobs_table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
+        self.jobs_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         header = self.jobs_table.horizontalHeader()
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -695,7 +695,7 @@ class TuTasksTab(QWidget):
                 row = self.jobs_table.rowCount()
                 self.jobs_table.insertRow(row)
                 error = str(job.get("error") or "").strip()
-                self.jobs_table.setRowHeight(row, 54 if status == "failed" and error else 44)
+                self.jobs_table.setRowHeight(row, ROW_HEIGHT + 2 if status == "failed" and error else ROW_HEIGHT)
 
                 # Simpan teks/UserRole di item agar pencarian/test tetap kompatibel.
                 id_item = QTableWidgetItem("")

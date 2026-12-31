@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from modules.sekre.service import service as sekre_service
 from src import drive_fetcher
 from ui.async_utils import submit_task
+from ui.theme import ROW_HEIGHT
 from ui.widgets.row_hover import install_table_row_hover
 
 
@@ -123,14 +124,14 @@ class SekreTasksTab(QWidget):
             ["Sumber / Dokumen", "Agenda", "Hal", "Status", "Aksi"]
         )
         self.tasks_table.verticalHeader().setVisible(False)
-        self.tasks_table.verticalHeader().setDefaultSectionSize(44)
+        self.tasks_table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self.tasks_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.tasks_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.tasks_table.setAlternatingRowColors(True)
         self.tasks_table.setShowGrid(False)
         self.tasks_table.setWordWrap(False)
         self.tasks_table.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.tasks_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.tasks_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         hh = self.tasks_table.horizontalHeader()
         hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
