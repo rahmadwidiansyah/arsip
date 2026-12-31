@@ -1,0 +1,102 @@
+# Progres Fase 1–9 (satu branch: `feat/fase-1-sampai-9`)
+
+Instruksi pengguna (1 Jan 2027): Fase 1–9 dikerjakan berurutan di **satu branch**
+dari `main`, tanpa berhenti antar fase. Fase 10 (Humas) **tidak** dikerjakan.
+Commit updater `43a9222` disertakan (dicherry-pick). Minimal **satu commit per
+fase**, semua test harus lulus sebelum lanjut. Satu PR `feat:` di akhir; jangan
+merge. Koreksi laporan berlaku: akun AI/model/routing **GLOBAL**,
+`trigger_onepick`. Yang butuh kredensial user dibangun dengan mock, ditandai
+**BELUM TERVERIFIKASI**; template Apps Script tidak dihapus sebelum Google
+terbukti jalan. Screenshot UI Terang/Gelap disiapkan di akhir.
+
+Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
+
+## Status fase
+
+| Fase | Status | Commit |
+|---|---|---|
+| Pra (updater) | ✅ cherry-pick `43a9222` → `a0eb0d4` | `a0eb0d4` |
+| 1 Dokumen permanen & preview | 🔄 berjalan | — |
+| 2 Form bersama + antrean Sekre | ⬜ | — |
+| 3 Setup per modul | ⬜ | — |
+| 4 Redesain UI | ⬜ | — |
+| 5 Google + Sheets | ⬜ | — |
+| 6 Pisahkan inti/UI | ⬜ | — |
+| 7 Server dasar | ⬜ | — |
+| 8 Server Sekre + service account | ⬜ | — |
+| 9 Deploy/backup/panduan | ⬜ | — |
+| Screenshot & PR | ⬜ | — |
+
+## Referensi commit WIP (dipakai ulang selektif, bukan merge)
+
+- `8198a95` fix: dokumen permanen (Fase 1)
+- `b7acf25` feat: form bersama + antrean Sekre (Fase 2)
+- `13a6adc`, `080ef54`, `8504570`, `2f8eb45` redesain UI (Fase 4)
+- Branch `feat/setup-permodul-redesign-ui` tetap ada sebagai referensi.
+
+## Catatan lingkungan test
+
+- Env: `QT_QPA_PLATFORM=offscreen`, `OCR_ARSIP_DISABLE_KEYRING=1`,
+  `OCR_ARSIP_USE_PLATFORMDIRS=1`, XDG (`XDG_DATA_HOME`, `XDG_CONFIG_HOME`,
+  `XDG_CACHE_HOME`) menunjuk folder sementara di `/tmp/opencode/...`.
+- Baseline di `main` (v0.2.0): **134 test lulus** (pytest, 1 warning).
+- Laporan Fase 0: `docs/fase-0-laporan-audit-dan-rencana.md` (untracked,
+  disetujui dengan koreksi; bagian 3.2/3.3/3.4 berisi gap per fase).
+
+## Rencana kerja per fase (dari laporan Fase 0)
+
+### Fase 1 — fix: dokumen permanen & preview
+Gap (3.2): migrasi dokumen tidak boleh ditelan diam (`core/db.py` try/except
+menelan kegagalan `migrate_legacy_documents()`), kegagalan simpan dokumen di
+`src/pipeline.py` & `modules/sekre/service.py` harus dilog/dilaporkan, test
+migrasi dari DB mirip v0.2.0 + restart berulang, dedup penulisan dokumen.
+Acceptance 5.1: preview tetap tampil setelah file asli dihapus, dibuka ulang,
+cleanup dijalankan; relink/redownload; backup/restore menyertakan dokumen.
+
+### Fase 2 — feat: form bersama + antrean Sekre
+Gap (3.3): nama tugas pengguna tertimpa oleh pipeline (`src/pipeline.py`,
+`core/worker.py`), `no_berkas_override` tidak diteruskan ke pipeline Sekre,
+baris file lokal belum punya input nama/no. berkas, perilaku duplikat per
+baris, test end-to-end.
+
+### Fase 3 — feat: setup per modul
+Akun AI/model/routing tetap GLOBAL. Wizard per modul: TU (master referensi,
+skill), Sekre (pengaturan dasar). Status setup per modul, jalur lewati,
+peringatan master hanya TU.
+
+### Fase 4 — feat: redesain UI
+Token ke `design/tokens.json`; font 22/15/13/12; spacing ×4; radius kartu 16 /
+kontrol 10; sidebar kontekstual 232px; tabel `QTableView`+delegate, baris 52px,
+paginasi; Review PDF+form bersebelahan; state kosong/muat/gagal; akses
+keyboard; kontras ≥4.5:1. Acuan `referensi/sampel-ui.html` (di-ignore, hanya
+dibaca). Screenshot Terang/Gelap di akhir (1366×768, skala 100/125/150%).
+
+### Fase 5 — feat: Google + Sheets
+OAuth Desktop + PKCE loopback, scope `drive.file` + `trigger_onepick`, Sheets
+API baca/tulis. Token hanya di SecretStore/keyring. Sanitasi formula.
+**Semua mock; BELUM TERVERIFIKASI** tanpa kredensial user. Template Apps Script
+tidak dihapus.
+
+### Fase 6 — refactor: pisahkan inti/UI
+`src/` → `core/`, entry point ke `desktop/`, test batas arsitektur, hapus
+`docker/` rusak.
+
+### Fase 7 — feat: server dasar
+`server/` FastAPI + Jinja2 + HTMX + PDF.js; PostgreSQL; skema/migrasi portabel
+SQLite+PostgreSQL; auth Argon2, cookie HttpOnly/Secure/SameSite, CSRF,
+rate-limit login, admin pertama via CLI. Jalankan test dengan SQLite mock;
+PostgreSQL nyata BELUM TERVERIFIKASI.
+
+### Fase 8 — feat: server Sekre + service account
+Antrean/form/review Sekre di server; tulis Sheets via service account
+(kredensial di luar browser); batasan divisi; hak akses per peran. Mock untuk
+Google; BELUM TERVERIFIKASI.
+
+### Fase 9 — feat: deploy/backup/panduan
+`deploy/` (PC kantor, systemd), backup/restore PostgreSQL + dokumen, update
+rilis, panduan pengguna/admin, uji restore berkala (script + test).
+
+## Log
+
+- 2027-01-01: branch `feat/fase-1-sampai-9` dibuat dari `main` (`6bbf142`);
+  cherry-pick `43a9222` → `a0eb0d4` (fix updater). Suite: 134 lulus.
