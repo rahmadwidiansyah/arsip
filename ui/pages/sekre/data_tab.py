@@ -26,6 +26,7 @@ from modules.sekre.service import service as sekre_service
 from ui.async_utils import submit_task
 from ui.widgets.flow_layout import FlowLayout
 from ui.widgets.row_hover import install_table_row_hover
+from ui.theme import ROW_HEIGHT
 
 LOCAL_STATUS = "Belum terkirim (lokal)"
 
@@ -99,7 +100,7 @@ class _KkSubView(QWidget):
             ["Agenda", "No. berkas", "Tanggal surat", "Nomor surat", "Asal surat", "Hal / Perihal", "Status"]
         )
         self._table.verticalHeader().setVisible(False)
-        self._table.verticalHeader().setDefaultSectionSize(32)
+        self._table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -263,7 +264,7 @@ class _DibSubView(QWidget):
             ["No. item", "Uraian informasi", "Tanggal", "Jml", "Tingkat"]
         )
         self._table.verticalHeader().setVisible(False)
-        self._table.verticalHeader().setDefaultSectionSize(32)
+        self._table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)

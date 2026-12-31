@@ -28,6 +28,7 @@ from modules.tu import service as tu_service
 from ui.async_utils import submit_task
 from ui.pages.tu.tsv_dialog import TsvExportDialog
 from ui.widgets.flow_layout import FlowLayout
+from ui.theme import ROW_HEIGHT
 
 PAGE_SIZE = 50
 _MSG_YES = QMessageBox.StandardButton.Yes
@@ -43,7 +44,6 @@ class TuSavedRowsTab(QWidget):
         self._visible_rows: List[Dict[str, Any]] = []
         self._total: int = 0
         self._page: int = 1
-        self._total_pages: int = 1
         self._build_ui()
         self.refresh()
 
@@ -121,7 +121,7 @@ class TuSavedRowsTab(QWidget):
         self.rows_table.setShowGrid(False)
         self.rows_table.setWordWrap(False)
         self.rows_table.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.rows_table.verticalHeader().setDefaultSectionSize(34)
+        self.rows_table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         header = self.rows_table.horizontalHeader()
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         for col in (0, 1, 2, 4, 5):
@@ -129,28 +129,42 @@ class TuSavedRowsTab(QWidget):
         self.rows_table.itemSelectionChanged.connect(self._on_selection_changed)
         card_layout.addWidget(self.rows_table)
 
-        pager = QHBoxLayout()
-        pager.setSpacing(8)
-        self.prev_btn = QPushButton("Sebelumnya")
-        self.prev_btn.setProperty("role", "secondary")
-        self.prev_btn.clicked.connect(self.prev_page)
-        self.next_btn = QPushButton("Berikutnya")
-        self.next_btn.setProperty("role", "secondary")
-        self.next_btn.clicked.connect(self.next_page)
-        self.page_label = QLabel("Halaman 1 / 1")
-        self.page_label.setProperty("helper", True)
+        from ui.widgets.pagination import Paginator
+
+        self.paginator = Paginator(page_size=PAGE_SIZE)
+        self.paginator.page_changed.connect(lambda _page: self.refresh())
         self.selection_label = QLabel("0 baris dipilih")
         self.selection_label.setProperty("helper", True)
-        self.total_label = QLabel("0 baris")
-        self.total_label.setProperty("helper", True)
-        pager.addWidget(self.prev_btn)
-        pager.addWidget(self.page_label)
-        pager.addWidget(self.next_btn)
+        pager = QHBoxLayout()
+        pager.setContentsMargins(0, 0, 0, 0)
+        pager.setSpacing(8)
+        pager.addWidget(self.paginator)
         pager.addWidget(self.selection_label)
-        pager.addStretch(1)
-        pager.addWidget(self.total_label)
         card_layout.addLayout(pager)
         layout.addWidget(card, 1)
+
+    # Alias kompatibilitas untuk kontrol paginasi yang kini berada di Paginator.
+    @property
+    def prev_btn(self) -> QPushButton:
+        return self.paginator.prev_button
+
+    @property
+    def next_btn(self) -> QPushButton:
+        return self.paginator.next_button
+
+    @property
+    def page_label(self) -> QLabel:
+        return self.paginator.page_label
+
+    @property
+    def total_label(self) -> QLabel:
+        return self.paginator.total_label
+
+    def prev_page(self) -> None:
+        self.paginator.prev_page()
+
+    def next_page(self) -> None:
+        self.paginator.next_page()
 
     # ------------------------------------------------------------------
     # API publik
@@ -160,12 +174,12 @@ class TuSavedRowsTab(QWidget):
         try:
             result = tu_service.list_saved_rows(page=self._page, per_page=PAGE_SIZE)
         except Exception as exc:  # noqa: BLE001
-            self.total_label.setText(f"Gagal memuat baris: {exc}")
+            self.paginator.total_label.setText(f"Gagal memuat baris: {exc}")
             return
         self._rows = list(result.get("rows") or [])
         self._total = int(result.get("total") or 0)
-        self._total_pages = max(1, int(result.get("total_pages") or 1))
-        self._page = max(1, min(self._page, self._total_pages))
+        self.paginator.set_total(self._total, page_size=PAGE_SIZE)
+        self._page = self.paginator.page()
         self.apply_filters()
 
     def apply_filters(self) -> None:
@@ -209,10 +223,6 @@ class TuSavedRowsTab(QWidget):
             self.rows_table.blockSignals(False)
 
         self._on_selection_changed()
-        self.page_label.setText(f"Halaman {self._page} / {self._total_pages}")
-        self.total_label.setText(f"{self._total} baris tersimpan")
-        self.prev_btn.setEnabled(self._page > 1)
-        self.next_btn.setEnabled(self._page < self._total_pages)
 
     def selected_rows(self) -> List[Dict[str, Any]]:
         """Kembalikan baris terpilih sesuai urutan tampil di tabel."""
@@ -317,16 +327,6 @@ class TuSavedRowsTab(QWidget):
     # ------------------------------------------------------------------
     # Internal
     # ------------------------------------------------------------------
-    def prev_page(self) -> None:
-        if self._page > 1:
-            self._page -= 1
-            self.refresh()
-
-    def next_page(self) -> None:
-        if self._page < self._total_pages:
-            self._page += 1
-            self.refresh()
-
     def _on_export_done(self, path: Any) -> None:
         QMessageBox.information(self, "XLSX siap", f"Workbook diperbarui:\n{path}")
 

@@ -44,7 +44,7 @@ from src.notifications import (
 from src.ocr_processor import _get_ocr_engine
 from ui.async_utils import FunctionTask, submit_task
 from ui.pages.ai_account_dialog import AccountDialog
-from ui.theme import active_palette, apply_theme
+from ui.theme import ROW_HEIGHT, active_palette, apply_theme
 
 
 def _set_tone(widget: QWidget, tone: str) -> None:
@@ -238,7 +238,7 @@ class SettingsGlobalPage(QWidget):
         self.accounts_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.accounts_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.accounts_table.verticalHeader().setVisible(False)
-        self.accounts_table.verticalHeader().setDefaultSectionSize(38)
+        self.accounts_table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self.accounts_table.setShowGrid(False)
         self.accounts_table.setAlternatingRowColors(True)
         self.accounts_table.setWordWrap(False)
@@ -282,7 +282,7 @@ class SettingsGlobalPage(QWidget):
         self.models_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.models_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.models_table.verticalHeader().setVisible(False)
-        self.models_table.verticalHeader().setDefaultSectionSize(34)
+        self.models_table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self.models_table.setShowGrid(False)
         self.models_table.setAlternatingRowColors(True)
         self.models_table.setMinimumHeight(220)
