@@ -17,7 +17,7 @@ Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
 |---|---|---|
 | Pra (updater) | ✅ cherry-pick `43a9222` → `a0eb0d4` | `a0eb0d4` |
 | 1 Dokumen permanen & preview | ✅ 149 test lulus | `ca04b0e`, `797f64c` |
-| 2 Form bersama + antrean Sekre | 🔄 berjalan | — |
+| 2 Form bersama + antrean Sekre | ✅ 166 test lulus | `7e431ce`, `88dfba7` |
 | 3 Setup per modul | ⬜ | — |
 | 4 Redesain UI | ⬜ | — |
 | 5 Google + Sheets | ⬜ | — |
@@ -109,3 +109,13 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   log kegagalan TU/Sekre. Suite: 149 lulus, 1 warning.
   BELUM TERVERIFIKASI: migrasi memakai salinan DB v0.2.0 nyata milik
   pengguna (test memakai DB sintetis dengan subset skema v0.2.0).
+- 2027-01-01 Fase 2: cherry-pick `b7acf25` → `7e431ce`; lalu `88dfba7`:
+  nama tugas pengguna tidak lagi tertimpa (kolom baru `jobs.task_label`
+  menyimpan nama berkas; review menampilkan keduanya); `no_berkas_override`
+  diteruskan worker Sekre ke `process_pdf` (tidak lagi hardcode `""`);
+  baris file lokal di dialog Tugas Baru kini punya input nama & no. berkas
+  (`_LocalFileRow`); duplikat tetap memblokir batch dan dijaga ulang di
+  `_create_jobs`. Test baru `tests/test_fase2_task_identity.py` (5 test).
+  Suite: 166 lulus, 1 warning.
+  BELUM TERVERIFIKASI: pilihan duplikat-memblokir menunggu konfirmasi
+  pengguna (laporan Fase 0 3.3.4).
