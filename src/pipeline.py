@@ -30,7 +30,20 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
             source, force_redownload=bool(job.get("force_redownload"))
         )
     pdf_name = resolve_pdf_name(file_id, source)
-    update_job(job_id, file_id=file_id, name=pdf_name)
+    document_id = job.get("document_id")
+    try:
+        from core.documents import SOURCE_DRIVE, SOURCE_LOCAL, store_document_from_file
+
+        doc = store_document_from_file(
+            pdf_path,
+            original_name=pdf_name,
+            source_type=SOURCE_LOCAL if source.startswith("local://") else SOURCE_DRIVE,
+            source_url=canonical_url,
+        )
+        document_id = int(doc["id"])
+    except Exception:  # noqa: BLE001 - job lama tanpa tabel documents tetap bisa lanjut
+        document_id = int(document_id) if document_id else None
+    update_job(job_id, file_id=file_id, name=pdf_name, document_id=document_id)
 
     progress(STAGE_EXTRACTING, 15, "Memulai ekstraksi teks per halaman")
 
@@ -40,6 +53,13 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
         progress(STAGE_EXTRACTING, pct, f"Halaman {page_num} dari {total} ({mode_label})")
 
     ocr_result = extract_pdf_pages(pdf_path, on_page=on_page)
+    if document_id:
+        try:
+            from core.documents import update_document_pages
+
+            update_document_pages(document_id, int(ocr_result.get("total_pages") or 0))
+        except Exception:  # noqa: BLE001
+            pass
 
     # Golokkan halaman minim teks via vision bila tersedia; hanya 'scan_buram'
     # yang menurunkan skor OCR. Offline/non-vision fallback aman (flag review).
@@ -78,5 +98,6 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
         "pdf_name": pdf_name,
         "drive_url": canonical_url,
         "file_id": file_id,
+        "document_id": document_id,
     }
     return validated, ocr_meta

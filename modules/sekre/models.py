@@ -39,6 +39,7 @@ class SekreBundle(Base):
     folder: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     keterangan: Mapped[str] = mapped_column(Text, default="", nullable=False)
     source_name: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    document_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
     penerima: Mapped[str] = mapped_column(Text, default="", nullable=False)
     tipe_dokumen: Mapped[str] = mapped_column(String(64), default="Disposisi", nullable=False)
     sync_status: Mapped[str] = mapped_column(String(24), default="local", nullable=False)
@@ -82,6 +83,7 @@ class SekreBundle(Base):
             "folder": self.folder,
             "keterangan": self.keterangan,
             "source_name": self.source_name,
+            "document_id": self.document_id,
             "penerima": self.penerima,
             "tipe_dokumen": self.tipe_dokumen,
             "sync_status": self.sync_status,

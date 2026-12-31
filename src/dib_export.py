@@ -86,9 +86,15 @@ def build_rows(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str, Dict
         if not uraian:
             raise ValueError(f"Uraian informasi item ke-{item_no} tidak boleh kosong.")
 
+        raw_document_id = payload.get("document_id")
+        try:
+            document_id = int(raw_document_id) if raw_document_id not in (None, "") else None
+        except (TypeError, ValueError):
+            document_id = None
         row = {
             "job_id": str(payload.get("job_id") or ""),
             "row_index": index,
+            "document_id": document_id,
             "no_berkas": no_berkas_raw if index == 0 else "",
             "kode": kode,
             "mid_code": kode[:8],

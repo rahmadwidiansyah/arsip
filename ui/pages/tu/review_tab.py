@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal
@@ -11,12 +12,14 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QCompleter,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
+    QMessageBox,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -32,6 +35,7 @@ from src import drive_fetcher
 from src.archive_agent import build_uraian_informasi
 from src.config import load_settings
 from src.dib_export import build_rows
+from ui.document_preview import load_document_into_viewer
 from ui.theme import score_band_label, score_tone
 from ui.widgets.pdf_viewer import PdfViewerWidget
 
@@ -551,13 +555,26 @@ class TuReviewTab(QWidget):
 
         file_id = str(self._job.get("file_id") or "")
         self.drive_url_edit.setText(str(self._job.get("drive_url") or ""))
-        on_redownload = self._redownload_pdf if self._job.get("drive_url", "").startswith("http") and file_id else None
-        pdf_path = drive_fetcher.CACHE_DIR / f"{file_id}.pdf" if file_id else None
-        self.viewer.load_pdf(
-            pdf_path,
-            missing_hint="PDF cache tidak ditemukan.",
-            on_redownload=on_redownload,
-        )
+        document_id = self._job.get("document_id")
+        if document_id:
+            load_document_into_viewer(
+                self.viewer,
+                document_id,
+                on_relink=self._relink_pdf,
+                on_redownload=self._redownload_pdf,
+            )
+        else:
+            on_redownload = (
+                self._redownload_pdf
+                if self._job.get("drive_url", "").startswith("http") and file_id
+                else None
+            )
+            pdf_path = drive_fetcher.CACHE_DIR / f"{file_id}.pdf" if file_id else None
+            self.viewer.load_pdf(
+                pdf_path,
+                missing_hint="PDF cache tidak ditemukan.",
+                on_redownload=on_redownload,
+            )
 
         name = self._job.get("label") or self._job.get("name") or self._job_id
         flags = (result.get("review_flags") or []) if isinstance(result, dict) else []
@@ -852,6 +869,7 @@ class TuReviewTab(QWidget):
             "no_box": self.no_box_edit.text().strip(),
             "no_folder": self.no_folder_edit.text().strip(),
             "drive_url": self._job.get("drive_url", ""),
+            "document_id": self._job.get("document_id"),
             "row_override": None,
             "items": self._items,
         }
@@ -982,10 +1000,42 @@ class TuReviewTab(QWidget):
             self.select_item(self._current + 1)
 
     def _redownload_pdf(self) -> None:
+        document_id = self._job.get("document_id")
+        if document_id:
+            from core.documents import redownload_document
+
+            try:
+                redownload_document(
+                    int(document_id), drive_url=str(self._job.get("drive_url") or "")
+                )
+            except Exception as exc:  # noqa: BLE001
+                QMessageBox.warning(self, "Gagal mengunduh ulang", str(exc))
+                return
+            self.load_job(self._job_id, preview=self._preview)
+            return
         from src.drive_fetcher import download_pdf_from_drive
 
         try:
             download_pdf_from_drive(str(self._job.get("drive_url") or ""))
         except Exception:  # noqa: BLE001
+            return
+        self.load_job(self._job_id, preview=self._preview)
+
+    def _relink_pdf(self, file_path: Optional[str] = None) -> None:
+        document_id = self._job.get("document_id")
+        if not document_id:
+            return
+        if not file_path:
+            file_path, _ = QFileDialog.getOpenFileName(
+                self, "Tautkan ulang file PDF", str(Path.home()), "PDF (*.pdf)"
+            )
+        if not file_path:
+            return
+        from core.documents import relink_document
+
+        try:
+            relink_document(int(document_id), file_path)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Gagal menautkan ulang file", str(exc))
             return
         self.load_job(self._job_id, preview=self._preview)

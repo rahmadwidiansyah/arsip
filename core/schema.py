@@ -20,7 +20,7 @@ from sqlalchemy.engine import Engine
 logger = logging.getLogger("ocr-arsip.schema")
 
 # Versi skema saat ini. Naikkan 1 untuk tiap perubahan struktur skema.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 def get_schema_version(engine: Engine) -> int:

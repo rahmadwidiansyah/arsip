@@ -182,6 +182,7 @@ class MainWindow(QMainWindow):
         )
         self.home_page.open_module_requested.connect(self.open_module)
         self.home_page.open_job_requested.connect(self._open_job_from_home)
+        self.home_page.open_bundle_requested.connect(self._open_bundle_from_home)
 
         self.settings_page = SettingsGlobalPage(parent=self.stack)
         self.stack.addWidget(self.settings_page)
@@ -605,6 +606,20 @@ class MainWindow(QMainWindow):
         page = self.module_pages.get("tu")
         if page is not None and hasattr(page, "open_job_by_id"):
             page.open_job_by_id(job_id)
+
+    def _open_bundle_from_home(self, bundle_id: int) -> None:
+        """Buka modul Sekre lalu tampilkan bundle tersimpan (pratinjau via resolver)."""
+        from modules.sekre.service import service as sekre_service
+
+        self.open_module("sekre")
+        page = self.module_pages.get("sekre")
+        if page is None or not hasattr(page, "open_bundle"):
+            return
+        try:
+            bundle = sekre_service.get_bundle(int(bundle_id))
+        except Exception:  # noqa: BLE001
+            return
+        page.open_bundle(bundle)
 
     # ---------- Status runtime ----------
     def _refresh_master_status(self, recheck: bool = False) -> None:

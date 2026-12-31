@@ -376,15 +376,20 @@ class SekreTasksTab(QWidget):
             self.status_label.setText(f"Gagal memuat bundle: {exc}")
             return
         pdf_path = ""
-        link = str(bundle.get("link_url") or "").strip()
-        if link.lower().startswith("http"):
-            try:
-                fid = drive_fetcher.extract_drive_file_id(link)
-                cached = drive_fetcher.CACHE_DIR / f"{fid}.pdf"
+        if not bundle.get("document_id"):
+            link = str(bundle.get("link_url") or "").strip()
+            file_id = ""
+            if link.startswith("local://"):
+                file_id = link[len("local://") :].strip()
+            elif link.lower().startswith("http"):
+                try:
+                    file_id = drive_fetcher.extract_drive_file_id(link)
+                except ValueError:
+                    file_id = ""
+            if file_id:
+                cached = drive_fetcher.CACHE_DIR / f"{file_id}.pdf"
                 if cached.exists():
                     pdf_path = str(cached)
-            except ValueError:
-                pass
         if entry.get("sync_status") == "failed":
             self.sync_bundle(int(bundle_id))
             return
@@ -433,9 +438,15 @@ class SekreTasksTab(QWidget):
         self._sessions = [
             item for item in self._sessions if item.get("kind") != "processing"
         ]
-        bundle = result.get("bundle") or {}
+        bundle = dict(result.get("bundle") or {})
         meta = result.get("ocr_meta") or {}
         res_detail = result.get("result") or {}
+        document_id = result.get("document_id") or bundle.get("document_id")
+        if document_id:
+            try:
+                bundle["document_id"] = int(document_id)
+            except (TypeError, ValueError):
+                pass
         agenda = str(bundle.get("agenda_number") or "?")
         name = Path(self._last_pdf).name if self._last_pdf else "PDF"
 

@@ -120,6 +120,7 @@ class HomePage(QWidget):
 
     open_module_requested = Signal(str)
     open_job_requested = Signal(str)
+    open_bundle_requested = Signal(int)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -221,26 +222,64 @@ class HomePage(QWidget):
             if widget is not None:
                 widget.deleteLater()
 
+        entries: List[Dict[str, Any]] = []
         try:
             from modules.tu import service as tu_service
 
-            jobs = tu_service.list_jobs(limit=5) or []
+            for job in (tu_service.list_jobs(limit=5) or [])[:5]:
+                raw_status = str(job.get("status") or "").strip().lower()
+                entries.append(
+                    {
+                        "kind": "job",
+                        "module": "tu",
+                        "id": str(job.get("id") or ""),
+                        "title": str(job.get("label") or job.get("name") or job.get("id", "-")),
+                        "status": raw_status,
+                        "created_at": float(job.get("created_at") or 0.0),
+                    }
+                )
         except Exception:
-            jobs = []
+            pass
+        try:
+            from modules.sekre import service as sekre_service
 
-        if not jobs:
+            for bundle in (sekre_service.list_bundles(limit=5) or [])[:5]:
+                state = str(bundle.get("state") or "completed").lower()
+                raw_status = "review" if state == "review" else "completed"
+                if str(bundle.get("sync_status") or "") == "failed":
+                    raw_status = "failed"
+                title = str(
+                    bundle.get("source_name")
+                    or f"Agenda {bundle.get('agenda_number', '-')} — {bundle.get('hal') or 'Sekre'}"
+                )
+                entries.append(
+                    {
+                        "kind": "bundle",
+                        "module": "sekre",
+                        "id": bundle.get("id"),
+                        "title": title,
+                        "status": raw_status,
+                        "created_at": float(bundle.get("created_at") or 0.0),
+                    }
+                )
+        except Exception:
+            pass
+        entries.sort(key=lambda item: item.get("created_at") or 0.0, reverse=True)
+        entries = entries[:5]
+
+        if not entries:
             self.recent_hint.setText("Belum ada tugas")
             empty = QLabel("Belum ada tugas. Buka modul Tata Usaha untuk menambahkan tugas baru")
             empty.setProperty("helper", True)
             self.recent_list.addWidget(empty)
             return
 
-        self.recent_hint.setText(f"{len(jobs)} terbaru")
-        for job in jobs:
-            raw_status = str(job.get("status") or "").strip().lower()
+        self.recent_hint.setText(f"{len(entries)} terbaru")
+        for entry in entries:
+            raw_status = str(entry.get("status") or "").strip().lower()
             status_text = _STATUS_LABELS.get(raw_status, raw_status or "-")
-            label = str(job.get("label") or job.get("name") or job.get("id", "-"))
-            job_id = str(job.get("id") or "")
+            module_prefix = "TU" if entry.get("module") == "tu" else "Sekre"
+            label = f"[{module_prefix}] {entry.get('title') or '-'}"
 
             row_btn = QPushButton()
             row_btn.setProperty("cardRow", True)
@@ -269,8 +308,13 @@ class HomePage(QWidget):
             status_badge.setProperty("tone", tone)
             row_layout.addWidget(status_badge, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
-            def _emit(_checked=False, jid=job_id) -> None:
-                self.open_job_requested.emit(jid)
+            if entry.get("kind") == "bundle":
+                def _emit(_checked=False, bid=entry.get("id")) -> None:
+                    if bid is not None:
+                        self.open_bundle_requested.emit(int(bid))
+            else:
+                def _emit(_checked=False, jid=entry.get("id")) -> None:
+                    self.open_job_requested.emit(str(jid or ""))
 
             row_btn.clicked.connect(_emit)
             self.recent_list.addWidget(row_btn)

@@ -112,17 +112,25 @@ class TuService:
         local_candidate = Path(raw)
         if local_candidate.exists() or local_candidate.suffix.lower() == ".pdf":
             from src.drive_fetcher import ingest_local_pdf
+            from core.documents import SOURCE_LOCAL, store_document_from_file
 
-            _pdf_path, file_id, canonical = ingest_local_pdf(local_candidate)
+            pdf_path, file_id, canonical = ingest_local_pdf(local_candidate)
             name = (name or "").strip() or local_candidate.name or f"Menyiapkan {file_id}"
+            doc = store_document_from_file(
+                pdf_path,
+                original_name=local_candidate.name,
+                source_type=SOURCE_LOCAL,
+                source_url=canonical,
+            )
             job = create_job(
                 drive_url=canonical,
                 name=name,
                 no_berkas_override=no_berkas_override,
                 force_redownload=False,
+                document_id=int(doc["id"]),
             )
             from src.jobs import update_job
-            updated = update_job(job["id"], file_id=file_id, name=name)
+            updated = update_job(job["id"], file_id=file_id, name=name, document_id=int(doc["id"]))
             return updated or job
 
         file_id = extract_drive_file_id(raw)
@@ -220,6 +228,10 @@ class TuService:
     def _persist_job_payload(
         self, job_id: str, payload: Dict[str, Any]
     ) -> Dict[str, Any]:
+        payload = dict(payload)
+        job_before = get_job(job_id)
+        if not payload.get("document_id") and job_before and job_before.get("document_id"):
+            payload["document_id"] = job_before.get("document_id")
         result = save_payload_to_db(job_id, payload)
         update_job(
             job_id,
@@ -246,6 +258,8 @@ class TuService:
         payload = dict(payload)
         if not payload.get("drive_url"):
             payload["drive_url"] = job.get("drive_url", "")
+        if not payload.get("document_id") and job.get("document_id"):
+            payload["document_id"] = job.get("document_id")
         return self._persist_job_payload(job_id, payload)
 
     def build_result_payload(self, job: Dict[str, Any]) -> Dict[str, Any]:
@@ -277,6 +291,7 @@ class TuService:
             "no_box": "",
             "no_folder": "",
             "drive_url": job.get("drive_url", ""),
+            "document_id": job.get("document_id"),
             "row_override": None,
             "items": items,
         }
@@ -369,6 +384,20 @@ class TuService:
         pdf_path, file_id, canonical_url = download_pdf_from_drive(
             drive_url, force_redownload=force_redownload
         )
+        document_id = None
+        try:
+            from core.documents import SOURCE_DRIVE, SOURCE_LOCAL, store_document_from_file
+            from src.drive_fetcher import resolve_pdf_name
+
+            doc = store_document_from_file(
+                pdf_path,
+                original_name=resolve_pdf_name(file_id, canonical_url),
+                source_type=SOURCE_LOCAL if str(drive_url).startswith("local://") else SOURCE_DRIVE,
+                source_url=canonical_url,
+            )
+            document_id = int(doc["id"])
+        except Exception:  # noqa: BLE001
+            document_id = None
         ocr_result = extract_pdf_pages(pdf_path)
         extraction = run_extraction_agent(
             ocr_result=ocr_result,
@@ -379,6 +408,7 @@ class TuService:
         validated = validate_extraction(extraction, ocr_result, settings)
         return {
             "file_id": file_id,
+            "document_id": document_id,
             "drive_url": canonical_url,
             "ocr_meta": {
                 "total_pages": ocr_result["total_pages"],

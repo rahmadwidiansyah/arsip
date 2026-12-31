@@ -42,6 +42,7 @@ class Job(Base):
     label: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     drive_url: Mapped[str] = mapped_column(Text, default="", nullable=False)
     file_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    document_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(24), default=STATUS_QUEUED, nullable=False, index=True)
     stage: Mapped[str] = mapped_column(String(24), default=STAGE_QUEUED, nullable=False)
     progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -69,6 +70,7 @@ class Job(Base):
             "label": self.label or "",
             "drive_url": self.drive_url,
             "file_id": self.file_id,
+            "document_id": self.document_id,
             "status": self.status,
             "stage": self.stage,
             "progress": self.progress,
@@ -107,6 +109,7 @@ class DibRow(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     job_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     row_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    document_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
     no_berkas: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     kode: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     mid_code: Mapped[str] = mapped_column(String(32), default="", nullable=False)
@@ -134,6 +137,7 @@ class DibRow(Base):
             "id": self.id,
             "job_id": self.job_id,
             "row_index": self.row_index,
+            "document_id": self.document_id,
             "no_berkas": self.no_berkas,
             "kode": self.kode,
             "mid_code": self.mid_code,
@@ -203,6 +207,7 @@ class ReviewCorrection(Base):
     job_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     name: Mapped[str] = mapped_column(String(512), default="", nullable=False)
     file_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    document_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
     ai_result: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     review_payload: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[float] = mapped_column(Float, nullable=False)
@@ -220,12 +225,14 @@ def create_job(
     name: str,
     no_berkas_override: str = "",
     force_redownload: bool = False,
+    document_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     now = time.time()
     job = Job(
         id=uuid.uuid4().hex[:16],
         name=name,
         drive_url=drive_url,
+        document_id=document_id,
         status=STATUS_QUEUED,
         stage=STAGE_QUEUED,
         progress=0,
@@ -340,6 +347,7 @@ def _sync_review_correction(session: Any, job: Job) -> None:
             job_id=job.id,
             name=job.name or "",
             file_id=job.file_id,
+            document_id=job.document_id,
             created_at=now,
             updated_at=now,
         )
@@ -348,6 +356,8 @@ def _sync_review_correction(session: Any, job: Job) -> None:
         correction.name = job.name
     if job.file_id:
         correction.file_id = job.file_id
+    if job.document_id is not None:
+        correction.document_id = job.document_id
     if job.result is not None:
         correction.ai_result = job.result
     if job.review_payload is not None:
@@ -357,8 +367,9 @@ def _sync_review_correction(session: Any, job: Job) -> None:
 
 def update_job(job_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
     allowed = {
-        "name", "label", "file_id", "status", "stage", "progress", "stage_detail",
-        "error", "result", "ocr_meta", "review_payload", "routing", "started_at", "finished_at",
+        "name", "label", "file_id", "document_id", "status", "stage", "progress",
+        "stage_detail", "error", "result", "ocr_meta", "review_payload", "routing",
+        "started_at", "finished_at",
     }
     with SessionLocal.begin() as session:
         job = session.scalar(select(Job).where(Job.id == job_id))
@@ -521,20 +532,81 @@ def set_label(job_id: str, label: str) -> Optional[Dict[str, Any]]:
     return update_job(job_id, label=label)
 
 
+def _file_id_from_link(raw: str) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if text.startswith("local://"):
+        return text[len("local://") :].strip()
+    if text.lower().startswith("http"):
+        try:
+            from src.drive_fetcher import extract_drive_file_id
+
+            return extract_drive_file_id(text)
+        except Exception:  # noqa: BLE001
+            return ""
+    return ""
+
+
+def _saved_file_ids(session: Any) -> set[str]:
+    """File_id yang masih dirujuk data permanen (agar cache tidak ikut terhapus)."""
+    from modules.sekre.models import SekreBundle
+    from core.documents import Document, referenced_document_ids
+
+    protected: set[str] = set()
+    for file_id in session.scalars(
+        select(ReviewCorrection.file_id).where(ReviewCorrection.file_id.is_not(None))
+    ).all():
+        if file_id:
+            protected.add(str(file_id))
+    for link in session.scalars(
+        select(DibRow.drive_url).where(DibRow.drive_url != "")
+    ).all():
+        fid = _file_id_from_link(link)
+        if fid:
+            protected.add(fid)
+    for link in session.scalars(
+        select(SekreBundle.link_url).where(SekreBundle.link_url != "")
+    ).all():
+        fid = _file_id_from_link(link)
+        if fid:
+            protected.add(fid)
+    referenced = referenced_document_ids(session)
+    if referenced:
+        for link in session.scalars(
+            select(Document.source_url).where(
+                Document.id.in_(referenced), Document.source_url != ""
+            )
+        ).all():
+            fid = _file_id_from_link(link)
+            if fid:
+                protected.add(fid)
+    return protected
+
+
 def cleanup_jobs(statuses: List[str], remove_cache: bool = True) -> Dict[str, Any]:
     """Hapus tugas sementara berdasarkan status, opsional hapus PDF cache.
 
-    Baris DIB, entri Indeks 2, akun/model AI, dan koreksi pengguna yang sudah
-    tersimpan bersifat permanen dan tidak ikut terhapus.
+    Baris DIB, entri Indeks 2, akun/model AI, koreksi pengguna, dan bundle
+    Sekre bersifat permanen dan tidak ikut terhapus. Berkas cache yang masih
+    dirujuk data permanen tidak dihapus, dan dokumen permanen hanya dihapus
+    bila tidak direferensikan data apa pun.
     """
     wanted = [status for status in statuses if status in TERMINAL_STATUSES]
     if not wanted and not remove_cache:
-        return {"deleted_jobs": 0, "deleted_files": [], "statuses": wanted}
+        return {
+            "deleted_jobs": 0,
+            "deleted_files": [],
+            "deleted_documents": [],
+            "statuses": wanted,
+        }
 
+    deleted_job_ids: List[str] = []
+    file_ids: set[str] = set()
     with SessionLocal.begin() as session:
         jobs = session.scalars(select(Job).where(Job.status.in_(wanted))).all()
         deleted_job_ids = [job.id for job in jobs]
-        file_ids = {job.file_id for job in jobs if job.file_id}
+        file_ids = {str(job.file_id) for job in jobs if job.file_id}
         for job in jobs:
             session.delete(job)
 
@@ -543,13 +615,16 @@ def cleanup_jobs(statuses: List[str], remove_cache: bool = True) -> Dict[str, An
         for file_id in session.scalars(select(Job.file_id).where(Job.file_id.is_not(None))).all():
             if file_id:
                 remaining_ids.add(str(file_id))
+        protected_ids = _saved_file_ids(session)
 
     deleted_files: List[str] = []
+    deleted_documents: List[str] = []
     if remove_cache:
-        candidates = {f"{file_id}{suffix}" for file_id in file_ids - remaining_ids for suffix in (".pdf", ".name")}
+        keep = remaining_ids | protected_ids
+        candidates = {f"{file_id}{suffix}" for file_id in file_ids - keep for suffix in (".pdf", ".name")}
         for suffix in (".pdf", ".name"):
             for path in CACHE_DIR.glob(f"*{suffix}"):
-                if path.stem not in remaining_ids:
+                if path.stem not in keep:
                     candidates.add(path.name)
         for filename in sorted(candidates):
             path = CACHE_DIR / filename
@@ -559,16 +634,22 @@ def cleanup_jobs(statuses: List[str], remove_cache: bool = True) -> Dict[str, An
                     deleted_files.append(filename)
             except OSError:
                 pass
+        try:
+            from core.documents import cleanup_unreferenced_documents
+
+            deleted_documents = cleanup_unreferenced_documents()
+        except Exception:  # noqa: BLE001
+            deleted_documents = []
 
     for deleted_id in deleted_job_ids:
         emit_event("job.deleted", deleted_id, {"status": "deleted"})
 
     return {
-        "deleted_jobs": len(jobs),
+        "deleted_jobs": len(deleted_job_ids),
         "deleted_files": deleted_files,
+        "deleted_documents": deleted_documents,
         "statuses": wanted,
     }
-
 
 def emit_event(event_type: str, job_id: Optional[str], data: Dict[str, Any]) -> None:
     """SSE/stream event dipensiunkan pada Fase 3; dipertahankan sebagai no-op kompatibilitas."""

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Optional
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
@@ -20,6 +21,7 @@ class Base(DeclarativeBase):
 
 # Data permanen pengguna: tidak boleh terhapus oleh pembersihan job/cache.
 PERMANENT_TABLES = (
+    "documents",
     "dib_rows",
     "ai_index2_entries",
     "ai_accounts",
@@ -75,14 +77,21 @@ if IS_SQLITE:
         cursor.close()
 
 
-def _migrate_jobs_columns() -> None:
-    inspector = inspect(engine)
-    if "jobs" not in inspector.get_table_names():
+def _ensure_column(engine_: Engine, table: str, column: str, ddl: str) -> None:
+    inspector = inspect(engine_)
+    if table not in inspector.get_table_names():
         return
-    existing = {column["name"] for column in inspector.get_columns("jobs")}
-    if "routing" not in existing:
-        with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE jobs ADD COLUMN routing TEXT"))
+    existing = {col["name"] for col in inspector.get_columns(table)}
+    if column not in existing:
+        with engine_.begin() as connection:
+            connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+
+
+def _migrate_jobs_columns(engine_: Optional[Engine] = None) -> None:
+    target = engine_ or engine
+    _ensure_column(target, "jobs", "routing", "TEXT")
+    for table in ("jobs", "dib_rows", "review_corrections"):
+        _ensure_column(target, table, "document_id", "INTEGER")
 
 
 def init_db() -> None:
@@ -95,17 +104,25 @@ def init_db() -> None:
         from src import jobs  # noqa: F401
         from src import notifications  # noqa: F401
         from src.llm.pool import models  # noqa: F401
+        from core import documents as _documents  # noqa: F401
 
         def _steps(engine_, current: int) -> int:
             # DDL idempoten: buat tabel + tambahkan kolom yang hilang.
             Base.metadata.create_all(bind=engine_)
-            _migrate_jobs_columns()
+            _migrate_jobs_columns(engine_)
             try:
                 from modules.sekre.service import service as sekre_service
 
                 sekre_service.ensure_tables()
             except Exception:  # noqa: BLE001
                 logger.exception("Migrasi kolom sekre gagal (ditangani terpisah).")
+            try:
+                factory = sessionmaker(
+                    bind=engine_, autoflush=False, expire_on_commit=False
+                )
+                _documents.migrate_legacy_documents(session_factory=factory)
+            except Exception:  # noqa: BLE001
+                logger.exception("Migrasi dokumen lama gagal (ditangani terpisah).")
             from core.schema import SCHEMA_VERSION
 
             return SCHEMA_VERSION
@@ -137,3 +154,7 @@ def table_counts(session_factory=None) -> dict[str, int]:
                 session.execute(text(f'SELECT COUNT(*) FROM "{table}"')).scalar() or 0
             )
         return counts
+
+
+# Daftarkan model Document pada Base yang sama untuk semua pemakai.
+from . import documents as _documents  # noqa: E402,F401

@@ -42,6 +42,7 @@ RUNTIME_ROOT = resolve_runtime_root()
 CONFIG_DIR = RUNTIME_ROOT / "config"
 SKILLS_DIR = RUNTIME_ROOT / "skills"
 CACHE_DIR = RUNTIME_ROOT / "cache"
+DOCUMENTS_DIR = RUNTIME_ROOT / "documents"
 OUTPUT_DIR = RUNTIME_ROOT / "output"
 DATA_DIR = RUNTIME_ROOT / "data"
 
@@ -56,7 +57,7 @@ SECRET_KEY_PATH = DATA_DIR / "secret.key"
 SECRET_VAULT_PATH = DATA_DIR / "secrets.vault"
 
 # Subfolder runtime yang pasti dibuat di root runtime.
-_RUNTIME_SUBDIRS = ("config", "skills", "cache", "output", "data")
+_RUNTIME_SUBDIRS = ("config", "skills", "cache", "documents", "output", "data")
 # Subfolder bawaan yang disalin dari bundle saat seed.
 _SEED_SUBDIRS = ("config", "skills")
 

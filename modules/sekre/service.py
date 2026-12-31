@@ -183,6 +183,7 @@ class SekreService:
             "synced_at": "REAL",
             "kk_row": "INTEGER",
             "dib_rows": "TEXT NOT NULL DEFAULT ''",
+            "document_id": "INTEGER",
         }
         with engine.begin() as conn:
             existing = {
@@ -221,7 +222,16 @@ class SekreService:
     # ---------- normalisasi payload ----------
     def normalize_bundle(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         settings = load_settings()
-        common = payload.get("common") or {}
+        common_raw = payload.get("common")
+        if isinstance(common_raw, dict):
+            common = common_raw
+        else:
+            # Kompatibilitas bundle datar hasil map_extraction_to_bundle/UI.
+            common = {
+                key: value
+                for key, value in payload.items()
+                if key not in {"items", "common"}
+            }
         items_in = payload.get("items") or []
         if not isinstance(items_in, list) or not items_in:
             raise SekreServiceError("Minimal harus ada 1 item dokumen.")
@@ -267,6 +277,10 @@ class SekreService:
         if not items:
             raise SekreServiceError("Item dokumen tidak valid.")
 
+        raw_document_id = common.get("document_id")
+        if raw_document_id in (None, ""):
+            raw_document_id = payload.get("document_id")
+        document_id = _safe_int(raw_document_id, 0) or None
         bundle = {
             "agenda_number": agenda,
             "no_berkas": no_berkas,
@@ -293,6 +307,7 @@ class SekreService:
             "folder": _clean(common.get("folder") if common.get("folder") not in (None, "") else settings.get("sekre_default_folder", "")),
             "keterangan": _clean(common.get("keterangan") if common.get("keterangan") not in (None, "") else settings.get("sekre_default_keterangan", "")),
             "source_name": _clean(common.get("source_name") or ""),
+            "document_id": document_id,
             "penerima": format_penerima_list(parse_penerima_list(common.get("penerima") or "")),
             "tipe_dokumen": _clean(common.get("tipe_dokumen") or "Disposisi") or "Disposisi",
             "items": items,
@@ -486,6 +501,8 @@ class SekreService:
                 row.folder = bundle["folder"]
                 row.keterangan = bundle["keterangan"]
                 row.source_name = bundle["source_name"]
+                if bundle.get("document_id") is not None:
+                    row.document_id = bundle["document_id"]
                 row.penerima = bundle["penerima"]
                 row.tipe_dokumen = bundle["tipe_dokumen"]
                 row.state = state
@@ -523,6 +540,7 @@ class SekreService:
                     folder=bundle["folder"],
                     keterangan=bundle["keterangan"],
                     source_name=bundle["source_name"],
+                    document_id=bundle.get("document_id"),
                     penerima=bundle["penerima"],
                     tipe_dokumen=bundle["tipe_dokumen"],
                     sync_status="local",
@@ -597,6 +615,7 @@ class SekreService:
         res["auto_saved"] = True
         res["state"] = "review"
         res["pdf_path"] = pdf_path
+        res["document_id"] = normalized.get("document_id")
         return res
 
     def delete_bundle(self, bundle_id: int) -> bool:
@@ -709,6 +728,20 @@ class SekreService:
 
         settings = load_settings()
         clean_drive_url = _clean(drive_url)
+        document_id: Optional[int] = None
+        try:
+            from core.documents import SOURCE_DRIVE, SOURCE_LOCAL, store_document_from_file
+
+            source_pdf = Path(pdf_path)
+            doc = store_document_from_file(
+                source_pdf,
+                original_name=source_name or source_pdf.name,
+                source_type=SOURCE_DRIVE if clean_drive_url.lower().startswith("http") else SOURCE_LOCAL,
+                source_url=clean_drive_url or f"local://{source_pdf.name}",
+            )
+            document_id = int(doc["id"])
+        except Exception:  # noqa: BLE001 - proses OCR tetap jalan walau penyimpanan gagal
+            document_id = None
         ocr_result = extract_pdf_pages(Path(pdf_path))
         extraction = run_extraction_agent(
             ocr_result=ocr_result,
@@ -736,8 +769,11 @@ class SekreService:
             checkboxes=checkbox_result,
             drive_url=clean_drive_url,
         )
+        if document_id is not None:
+            mapped["document_id"] = document_id
         return {
             "ok": True,
+            "document_id": document_id,
             "ocr_meta": {
                 "total_pages": ocr_result["total_pages"],
                 "scan_pages": ocr_result["scan_pages"],
