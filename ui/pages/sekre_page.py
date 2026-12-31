@@ -48,6 +48,14 @@ class SekrePage(ModuleWorkspaceShell):
         self.tasks_tab.jobs_created.connect(self._on_jobs_created)
         self.data_tab.load_into_review_requested.connect(self.open_bundle)
         self.data_tab.bundle_changed.connect(self._on_data_changed)
+
+        # Setup per modul: banner muncul sampai pengguna menyelesaikan/lewat.
+        from ui.pages.module_setup import ModuleSetupBanner
+
+        self.setup_banner = ModuleSetupBanner("sekre")
+        self.setup_banner.setup_requested.connect(self.open_setup_dialog)
+        self.setup_banner.skip_requested.connect(lambda _mid: self._on_setup_finished())
+        self.insert_widget_above_tabs(self.setup_banner)
         self.review_tab.bundle_saved.connect(self._on_review_saved)
         self.review_tab.back_requested.connect(lambda: self.set_current_tab("tasks"))
         self.data_tab.refresh()
@@ -56,6 +64,19 @@ class SekrePage(ModuleWorkspaceShell):
     # ------------------------------------------------------------------
     # API publik
     # ------------------------------------------------------------------
+    def open_setup_dialog(self) -> None:
+        """Buka wizard setup modul Sekretariat (pengaturan dasar)."""
+        from ui.pages.module_setup import ModuleSetupDialog
+
+        dialog = ModuleSetupDialog("sekre", parent=self)
+        dialog.finished_setup.connect(lambda _mid: self._on_setup_finished())
+        dialog.exec()
+
+    def _on_setup_finished(self) -> None:
+        self.settings_tab.refresh()
+        if getattr(self, "setup_banner", None) is not None:
+            self.setup_banner.refresh()
+
     def open_bundle(
         self,
         bundle: Dict[str, Any],

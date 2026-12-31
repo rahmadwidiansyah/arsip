@@ -54,6 +54,10 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "sekre_default_keterangan": "",
     "theme": "light",
     "first_run_completed": False,
+    # Status setup per modul. Akun AI/model/routing tetap global sehingga
+    # tidak ada kunci setup akun di sini.
+    "tu_setup_completed": False,
+    "sekre_setup_completed": False,
 }
 
 SECRET_SETTING_FIELDS = {
@@ -61,7 +65,13 @@ SECRET_SETTING_FIELDS = {
     "openai_api_key": SECRET_LEGACY_OPENAI,
 }
 
-_BOOL_KEYS = {"send_vision_page1", "desktop_notification", "first_run_completed"}
+_BOOL_KEYS = {
+    "send_vision_page1",
+    "desktop_notification",
+    "first_run_completed",
+    "tu_setup_completed",
+    "sekre_setup_completed",
+}
 _INT_KEYS = {"llm_timeout"}
 _FLOAT_KEYS = {"confidence_threshold"}
 _SECRET_FIELDS = set(SECRET_SETTING_FIELDS)

@@ -48,6 +48,27 @@ class TuPage(ModuleWorkspaceShell):
         self.review_tab.back_requested.connect(self._close_review)
         self.review_tab.saved.connect(self._on_review_saved)
 
+        # Setup per modul: banner muncul sampai pengguna menyelesaikan/lewat.
+        from ui.pages.module_setup import ModuleSetupBanner
+
+        self.setup_banner = ModuleSetupBanner("tu")
+        self.setup_banner.setup_requested.connect(self.open_setup_dialog)
+        self.setup_banner.skip_requested.connect(lambda _mid: self._on_setup_finished())
+        self.insert_widget_above_tabs(self.setup_banner)
+
+    def open_setup_dialog(self) -> None:
+        """Buka wizard setup modul TU (master + skill); akun AI tetap global."""
+        from ui.pages.module_setup import ModuleSetupDialog
+
+        dialog = ModuleSetupDialog("tu", parent=self)
+        dialog.finished_setup.connect(lambda _mid: self._on_setup_finished())
+        dialog.exec()
+
+    def _on_setup_finished(self) -> None:
+        self.settings_tab.refresh() if hasattr(self.settings_tab, "refresh") else None
+        if getattr(self, "setup_banner", None) is not None:
+            self.setup_banner.refresh()
+
     # ------------------------------------------------------------------
     # API publik
     # ------------------------------------------------------------------

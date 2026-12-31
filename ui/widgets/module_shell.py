@@ -145,6 +145,14 @@ class ModuleWorkspaceShell(QWidget):
             self._sync_header()
         self.nav_changed.emit()
 
+    def insert_widget_above_tabs(self, widget: QWidget) -> None:
+        """Sisipkan widget (mis. banner setup) di antara header dan baris tab."""
+        self.layout().insertWidget(1, widget)
+
+    def open_setup_dialog(self) -> None:
+        """Buka dialog setup modul ini (diimplementasi halaman modul)."""
+        return None
+
     def set_tab_visible(self, key: str, visible: bool) -> None:
         if key not in self._tab_buttons:
             return
