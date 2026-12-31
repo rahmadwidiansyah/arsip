@@ -42,7 +42,7 @@ jobs:
             libegl1 libgles2 libgl1 \
             libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-randr0 libxcb-render-util0 libxcb-xinerama0 libxcb-xfixes0 \
-            libdbus-1-3 libxcb-cursor0 xvfb
+            libxcb-shape0 libdbus-1-3 libxcb-cursor0 xvfb
 
       - name: Install dependencies
         run: |
