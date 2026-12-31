@@ -216,7 +216,7 @@ class DebUpdaterTests(unittest.TestCase):
         self.assertFalse((Path(tmp.name) / "updates" / "ocr-arsip_0.2.0_amd64.deb").exists())
         self.assertFalse((Path(tmp.name) / "updates" / "ocr-arsip_0.2.0_amd64.deb.part").exists())
 
-    def test_apply_deb_memakai_pkexec_lalu_restart(self) -> None:
+    def test_apply_deb_memakai_pkexec_apt_get_lalu_restart(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         deb = Path(tmp.name) / "ocr-arsip_0.2.0_amd64.deb"
@@ -230,6 +230,7 @@ class DebUpdaterTests(unittest.TestCase):
 
         with (
             patch.object(updater, "is_deb_installed", return_value=True),
+            patch.object(updater.shutil, "which", return_value="/usr/bin/apt-get"),
             patch.object(updater.subprocess, "run", return_value=run_mock) as run,
             patch.object(updater.os, "execv", side_effect=fake_execv),
             patch.object(updater.sys, "argv", ["OCRArsip", "--flag"]),
@@ -237,11 +238,44 @@ class DebUpdaterTests(unittest.TestCase):
             updater.apply_and_restart()
 
         command = run.call_args.args[0]
-        self.assertEqual(command[:4], ["pkexec", "dpkg", "-i", str(deb)])
+        self.assertEqual(
+            command,
+            [
+                "pkexec",
+                "env",
+                "DEBIAN_FRONTEND=noninteractive",
+                "/usr/bin/apt-get",
+                "install",
+                "-y",
+                str(deb),
+            ],
+        )
         self.assertTrue(run.call_args.kwargs["check"] is False)
         self.assertEqual(len(exec_calls), 1)
         self.assertEqual(exec_calls[0][1], [updater.sys.executable, "--flag"])
         self.assertIsNone(updater._pending_deb_path)
+
+    def test_apply_deb_fallback_dpkg_bila_apt_get_tidak_tersedia(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        deb = Path(tmp.name) / "ocr-arsip_0.2.0_amd64.deb"
+        deb.write_bytes(b"deb")
+        updater._pending_deb_path = deb
+        run_mock = SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        with (
+            patch.object(updater, "is_deb_installed", return_value=True),
+            patch.object(updater.shutil, "which", return_value=None),
+            patch.object(updater.subprocess, "run", return_value=run_mock) as run,
+            patch.object(updater.os, "execv"),
+            patch.object(updater.sys, "argv", ["OCRArsip"]),
+        ):
+            updater.apply_and_restart()
+
+        self.assertEqual(
+            run.call_args.args[0],
+            ["pkexec", "dpkg", "-i", str(deb)],
+        )
 
     def test_apply_deb_gagal_tidak_restart(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -252,6 +286,7 @@ class DebUpdaterTests(unittest.TestCase):
         failed = subprocess.CompletedProcess(["pkexec"], 1, stdout="", stderr="izin ditolak")
         with (
             patch.object(updater, "is_deb_installed", return_value=True),
+            patch.object(updater.shutil, "which", return_value="/usr/bin/apt-get"),
             patch.object(updater.subprocess, "run", return_value=failed),
             patch.object(updater.os, "execv") as execv,
         ):

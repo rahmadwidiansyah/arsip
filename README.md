@@ -60,7 +60,7 @@ Tersedia paket Debian untuk arsitektur `amd64` (x86_64) dan `arm64`:
 sudo apt install ./ocr-arsip_<versi>_amd64.deb   # atau _arm64.deb
 ```
 
-Pembaruan aplikasi `.deb` tidak memakai Velopack: aplikasi memeriksa GitHub Releases, mengunduh `.deb` sesuai arsitektur, memverifikasi checksum SHA-256 (`SHA256SUMS`), lalu memasangnya melalui `pkexec dpkg -i`.
+Pembaruan aplikasi `.deb` tidak memakai Velopack: aplikasi memeriksa GitHub Releases, mengunduh `.deb` sesuai arsitektur, memverifikasi checksum SHA-256 (`SHA256SUMS`), lalu memasangnya melalui `pkexec` dengan `apt-get install` agar dependensi ikut terpasang (fallback `dpkg -i` bila `apt-get` tidak tersedia).
 
 ### Catatan ARM64 (eksperimental)
 

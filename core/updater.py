@@ -5,7 +5,9 @@ Alur sesuai ketentuan rilis:
   tanpa token, tanpa prerelease.
 - Build paket ``.deb`` (amd64/arm64) tidak memakai Velopack: pembaruan dicek
   dari GitHub Releases, diunduh sesuai arsitektur, diverifikasi checksum
-  SHA-256 (``SHA256SUMS``), lalu dipasang melalui ``pkexec dpkg -i``.
+  SHA-256 (``SHA256SUMS``), lalu dipasang melalui ``pkexec`` dengan
+  ``apt-get install`` agar dependensi ikut terpasang (fallback ``dpkg -i``
+  bila ``apt-get`` tidak tersedia).
 - Pengecekan dijalankan di luar thread UI (panggilan sinkron ini dibungkus
   ``submit_task`` di lapisan UI).
 - Di luar build termuat (jalankan dari source) semua operasi dilewati dan
@@ -21,6 +23,7 @@ import hashlib
 import logging
 import os
 import platform
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -428,13 +431,36 @@ def download_updates(progress_callback: Optional[Callable[[int], None]] = None) 
     return info
 
 
+def _deb_install_command(path: Path) -> list[str]:
+    """Perintah pemasangan `.deb` dijalankan lewat ``pkexec``.
+
+    ``apt-get install`` dipilih bila tersedia karena menyelesaikan dependensi
+    paket dari repositori; ``dpkg -i`` tidak memasang dependensi yang belum
+    ada. ``apt-get`` dipakai (bukan ``apt``) karena antarmuka CLI-nya stabil
+    untuk skrip. Fallback ke ``dpkg -i`` hanya bila ``apt-get`` tidak ada.
+    """
+    apt_get = shutil.which("apt-get")
+    if apt_get:
+        # pkexec membersihkan environment, jadi DEBIAN_FRONTEND dioper lewat env.
+        return [
+            "pkexec",
+            "env",
+            "DEBIAN_FRONTEND=noninteractive",
+            apt_get,
+            "install",
+            "-y",
+            str(path),
+        ]
+    return ["pkexec", "dpkg", "-i", str(path)]
+
+
 def _apply_deb_and_restart(restart_args: Optional[list] = None) -> None:
     global _pending_deb_path
     path = _pending_deb_path
     if path is None or not Path(path).is_file():
         raise RuntimeError("Tidak ada pembaruan .deb yang sudah diunduh dan diverifikasi.")
 
-    command = ["pkexec", "dpkg", "-i", str(path)]
+    command = _deb_install_command(Path(path))
     try:
         result = subprocess.run(command, capture_output=True, text=True, check=False)
     except OSError as exc:
@@ -454,7 +480,9 @@ def apply_and_restart(restart_args: Optional[list] = None) -> None:
     """Pasang pembaruan yang sudah diunduh dan mulai ulang aplikasi.
 
     Proses tidak kembali setelah fungsi ini (aplikasi di-restart). Dipanggil
-    dari thread setelah unduhan selesai.
+    dari thread utama UI setelah jendela ditutup/disembunyikan, bukan dari
+    thread latar, agar ``pkexec``/``os.execv`` dan penerapan Velopack berjalan
+    di alur utama.
     """
     if is_deb_installed():
         _apply_deb_and_restart(restart_args)

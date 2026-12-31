@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -40,6 +40,11 @@ def _repolish(widget: QWidget) -> None:
 
 
 class MainWindow(QMainWindow):
+    # Sinyal agar pembaruan UI dari thread unduhan selalu dijalankan di thread utama.
+    update_progress = Signal(int)
+    update_download_succeeded = Signal(object)
+    update_download_failed = Signal(str)
+
     def __init__(
         self,
         worker_controller: Any = None,
@@ -81,6 +86,7 @@ class MainWindow(QMainWindow):
         self._update_checking = False
         self._pending_update_after_jobs = False
         self._update_banner_dismissed = False
+        self._update_apply_started = False
         self._update_release_notes: str = ""
         self._build_ui()
         self._sync_theme_button()
@@ -624,6 +630,9 @@ class MainWindow(QMainWindow):
 
     # ---------- Pembaruan (Velopack) ----------
     def _wire_update_banner(self) -> None:
+        self.update_progress.connect(self._on_update_progress)
+        self.update_download_succeeded.connect(self._on_update_download_succeeded)
+        self.update_download_failed.connect(self._on_update_download_failed)
         self.update_banner.update_requested.connect(self._on_update_requested)
         self.update_banner.defer_requested.connect(self._on_update_deferred)
         self.update_banner.notes_requested.connect(self._on_update_notes_requested)
@@ -676,14 +685,13 @@ class MainWindow(QMainWindow):
 
         Guardrail:
         - Ada job berjalan → tunggu selesai, beri tahu user (job antre tidak hilang).
-        - Ada review belum disimpan → minta simpan atau batalkan.
+        - Ada review belum disimpan → minta simpan atau batalkan; batal = jangan unduh.
         """
         if self._jobs_running_hint():
             self._pending_update_after_jobs = True
             self.update_banner.show_blocked_by_jobs()
             return
-        if self._unsaved_review_prompt():
-            self._start_update_download()
+        if not self._unsaved_review_prompt():
             return
         self._start_update_download()
 
@@ -735,26 +743,60 @@ class MainWindow(QMainWindow):
         return True
 
     def _start_update_download(self) -> None:
-        from core.updater import apply_and_restart, download_updates
+        from core.updater import download_updates
         from ui.async_utils import submit_task
 
         self.update_btn_state_guard = True
 
         def progress(percent: int) -> None:
-            self.update_banner.show_download_progress(percent)
+            # Callback ini dipanggil dari thread unduhan; sinyal mengantrekan
+            # pembaruan widget ke thread utama.
+            self.update_progress.emit(int(percent))
 
         def on_error(message: str) -> None:
-            self.update_banner.show_download_failed(message)
+            self.update_download_failed.emit(str(message))
 
-        def apply_step() -> None:
-            apply_and_restart()
+        def on_success(info: Any) -> None:
+            self.update_download_succeeded.emit(info)
 
         submit_task(
             lambda: download_updates(progress_callback=progress),
-            on_success=lambda _info: submit_task(apply_step, keep_alive=self._update_tasks),
+            on_success=on_success,
             on_error=on_error,
             keep_alive=self._update_tasks,
         )
+
+    def _on_update_progress(self, percent: int) -> None:
+        self.update_banner.show_download_progress(percent)
+
+    def _on_update_download_failed(self, message: str) -> None:
+        self.update_btn_state_guard = False
+        self.update_banner.show_download_failed(message)
+
+    def _on_update_download_succeeded(self, _info: Any) -> None:
+        """Unduhan selesai: tutup UI lalu terapkan update dari thread utama."""
+        if self._update_apply_started:
+            return
+        self._update_apply_started = True
+        self.update_btn_state_guard = False
+        self.update_banner.show_download_progress(100)
+        self._update_timer.stop()
+        self._status_timer.stop()
+        self.hide()
+        # Beri event loop kesempatan menutup jendela sebelum proses diganti.
+        QTimer.singleShot(0, self._apply_update_now)
+
+    def _apply_update_now(self) -> None:
+        from core.updater import apply_and_restart
+
+        try:
+            apply_and_restart()
+        except Exception as exc:  # noqa: BLE001
+            self._update_apply_started = False
+            self._update_timer.start()
+            self._status_timer.start()
+            self.show()
+            self.update_banner.show_download_failed(str(exc))
 
     def _on_update_deferred(self) -> None:
         """'Nanti': banner hilang sampai aplikasi dibuka lagi."""
@@ -776,7 +818,8 @@ class MainWindow(QMainWindow):
         dialog.exec()
 
     def _on_update_retry(self) -> None:
-        self._start_update_download()
+        # Coba lagi tetap melewati guardrail job/review yang sama.
+        self._on_update_requested()
 
     def _set_activity_status(self, text: str) -> None:
         label = getattr(self, "worker_status_label", None)
@@ -787,6 +830,12 @@ class MainWindow(QMainWindow):
         """Panggil setelah job selesai; lanjutkan update yang ditunda bila ada."""
         if self._pending_update_after_jobs and not self._jobs_running_hint():
             self._pending_update_after_jobs = False
+            if not self._unsaved_review_prompt():
+                # Batal: kembalikan banner ke aksi semula, jangan unduh.
+                result = self.update_banner.current_result()
+                if result is not None:
+                    self.update_banner.show_update(result)
+                return
             self._start_update_download()
 
     def closeEvent(self, event: Any) -> None:  # noqa: N802

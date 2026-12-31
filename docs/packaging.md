@@ -27,8 +27,8 @@ Setelah PyInstaller menghasilkan `dist/OCRArsip/`, bangun paket di host Linux de
 
 - Paket memasang aplikasi ke `/opt/ocr-arsip`, symlink `/usr/bin/ocr-arsip`, desktop entry, ikon, dan penanda `/usr/share/ocr-arsip/install-method`.
 - Hanya arsitektur `amd64` dan `arm64`; tidak ada build 32-bit.
-- CI menguji `.deb` dengan memasang paket di runner arsitektur masing-masing lalu menjalankan `--smoke`.
-- Pembaruan `.deb` tidak memakai Velopack: cek GitHub Releases, unduh sesuai arsitektur, verifikasi `SHA256SUMS` (SHA-256), lalu pasang via `pkexec dpkg -i`.
+- CI menguji `.deb` dengan memasang paket via `apt-get install` di runner arsitektur masing-masing lalu menjalankan `--smoke`.
+- Pembaruan `.deb` tidak memakai Velopack: cek GitHub Releases, unduh sesuai arsitektur, verifikasi `SHA256SUMS` (SHA-256), lalu pasang via `pkexec` + `apt-get install` (dependensi ikut terpasang; fallback `dpkg -i` bila `apt-get` tidak tersedia).
 
 ### ARM64 eksperimental
 

@@ -324,9 +324,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          deb="$(ls releases/ocr-arsip_*_${{ matrix.deb_arch }}.deb)"
+          deb="$(realpath "$(ls releases/ocr-arsip_*_${{ matrix.deb_arch }}.deb)")"
           test -f "$deb"
-          sudo dpkg -i "$deb"
+          # apt-get (bukan dpkg -i) agar dependensi paket ikut diselesaikan,
+          # sama seperti jalur pembaruan .deb di aplikasi.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb"
           installed_version="$(dpkg-query -W -f='${Version}' ocr-arsip)"
           case "$installed_version" in
             "${{ needs.version.outputs.version }}"*) ;;
@@ -337,7 +339,7 @@ jobs:
           export XDG_DATA_HOME="$(mktemp -d)"
           export OCR_ARSIP_DISABLE_KEYRING=1
           /opt/ocr-arsip/OCRArsip --smoke
-          sudo dpkg -r ocr-arsip
+          sudo apt-get remove -y ocr-arsip
 
       - name: Smoke test the built app
         run: |
@@ -560,7 +562,7 @@ jobs:
               printf '%s\n' ""
               printf '%s\n' "- Paket **Windows ARM64** dan **Linux ARM64** (\`.deb\` arm64) bersifat eksperimental dan **belum diuji di perangkat asli**."
               printf '%s\n' "- Paket **x64** tetap jalur utama dan wajib untuk rilis."
-              printf '%s\n' "- Pembaruan \`.deb\` memeriksa GitHub Releases, mengunduh sesuai arsitektur, memverifikasi checksum SHA-256, lalu memasang via \`pkexec\` (tanpa Velopack)."
+              printf '%s\n' "- Pembaruan \`.deb\` memeriksa GitHub Releases, mengunduh sesuai arsitektur, memverifikasi checksum SHA-256, lalu memasang via \`pkexec\` + \`apt-get\` (tanpa Velopack)."
             fi
           } > release-notes.md
           gh release edit "$tag" --notes-file release-notes.md
