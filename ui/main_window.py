@@ -20,15 +20,19 @@ from PySide6.QtWidgets import (
 from core.references import MasterReferenceStatus, check_master_reference
 from core.settings import load_public_settings, save_settings
 from core.updater import AUTO_CHECK_INTERVAL_SECONDS
-from modules import get_module
+from core.version import APP_VERSION
+from modules import get_module, list_modules
 from ui.icons import make_icon
 from ui.pages.home_page import HomePage
 from ui.pages.settings_global import SettingsGlobalPage
 from ui.theme import active_palette, apply_theme
 from ui.widgets.update_banner import UpdateBanner
 
-_SIDEBAR_EXPANDED_WIDTH = 240
-_SIDEBAR_COLLAPSED_WIDTH = 64
+_SIDEBAR_EXPANDED_WIDTH = 232
+_SIDEBAR_COLLAPSED_WIDTH = 72
+
+_MODULE_SIDEBAR_LABELS: Dict[str, str] = {"tu": "TU"}
+_MODULE_ICONS: Dict[str, str] = {"tu": "database", "sekre": "review", "humas": "tasks"}
 
 
 def _repolish(widget: QWidget) -> None:
@@ -139,94 +143,70 @@ class MainWindow(QMainWindow):
         brand_layout = QVBoxLayout(self._brand_block)
         brand_layout.setContentsMargins(0, 0, 0, 0)
         brand_layout.setSpacing(2)
-        eyebrow = QLabel("TVRI Jawa Tengah")
-        eyebrow.setObjectName("brandEyebrow")
         title = QLabel("OCR Arsip")
         title.setObjectName("brandTitle")
-        subtitle = QLabel("Pengelolaan arsip digital")
+        subtitle = QLabel(f"v{APP_VERSION}")
         subtitle.setObjectName("brandSubtitle")
-        brand_layout.addWidget(eyebrow)
         brand_layout.addWidget(title)
         brand_layout.addWidget(subtitle)
         brand_row.addWidget(self._brand_block, 1)
 
         layout.addLayout(brand_row)
-        layout.addSpacing(12)
+        layout.addSpacing(8)
 
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
+
+        self.stack = QStackedWidget()
 
         self._section_main = QLabel("Menu")
         self._section_main.setObjectName("sidebarSection")
         layout.addWidget(self._section_main)
 
-        self.stack = QStackedWidget()
-
-        # Container navigasi global (Beranda & Pengaturan Global)
-        self._global_nav_box = QWidget()
-        global_nav_layout = QVBoxLayout(self._global_nav_box)
-        global_nav_layout.setContentsMargins(0, 0, 0, 0)
-        global_nav_layout.setSpacing(4)
-
         self.home_page = HomePage(parent=self.stack)
         self.stack.addWidget(self.home_page)
-        home_button = self._make_nav_button("Modul", "Daftar modul")
-        self._nav_meta["home"] = ("Modul", "home")
+        home_button = self._make_nav_button("Beranda", "Halaman beranda: ringkasan modul dan riwayat tugas")
+        self._nav_meta["home"] = ("Beranda", "home")
         self._register_nav(
             key="home",
             button=home_button,
             page_index=self.stack.indexOf(self.home_page),
-            title="Modul",
-            subtitle="",
-            layout=global_nav_layout,
+            title="Beranda",
+            subtitle="Ringkasan modul dan riwayat tugas terbaru",
+            layout=layout,
         )
         self.home_page.open_module_requested.connect(self.open_module)
         self.home_page.open_job_requested.connect(self._open_job_from_home)
         self.home_page.open_bundle_requested.connect(self._open_bundle_from_home)
 
+        # Modul: navigasi global tetap (subhalaman modul adalah tab di konten).
+        pal = active_palette()
+        for module in list_modules():
+            icon_name = _MODULE_ICONS.get(module.id, "tasks")
+            label = _MODULE_SIDEBAR_LABELS.get(module.id, module.name)
+            btn = self._make_nav_button(label, f"Buka modul {module.name}")
+            btn.setIcon(make_icon(icon_name, pal["sidebar_text"], 16))
+            btn.clicked.connect(lambda _checked=False, mid=module.id: self.open_module(mid))
+            layout.addWidget(btn)
+            self._module_nav_buttons[module.id] = btn
+            self._module_nav_meta[module.id] = (label, icon_name)
+            self.nav_group.addButton(btn, 100 + len(self._module_nav_buttons) - 1)
+
         self.settings_page = SettingsGlobalPage(parent=self.stack)
         self.stack.addWidget(self.settings_page)
         settings_button = self._make_nav_button(
-            "Pengaturan Global",
+            "Pengaturan",
             "Akun AI, katalog model, routing, dan penyimpanan kunci API",
         )
-        self._nav_meta["settings"] = ("Pengaturan Global", "settings")
+        self._nav_meta["settings"] = ("Pengaturan", "settings")
         self._register_nav(
             key="settings",
             button=settings_button,
             page_index=self.stack.indexOf(self.settings_page),
-            title="Pengaturan Global",
+            title="Pengaturan",
             subtitle="Kelola akun AI, katalog model, kebijakan routing, dan penyimpanan kunci API",
-            layout=global_nav_layout,
+            layout=layout,
         )
-        layout.addWidget(self._global_nav_box)
-
-        # Container navigasi modul (aktif saat masuk TU / Sekre / Humas)
-        self._module_nav_box = QWidget()
-        self._module_nav_layout = QVBoxLayout(self._module_nav_box)
-        self._module_nav_layout.setContentsMargins(0, 0, 0, 0)
-        self._module_nav_layout.setSpacing(4)
-
-        self.sidebar_back_btn = QPushButton("Modul")
-        self.sidebar_back_btn.setProperty("role", "sidebar")
-        self.sidebar_back_btn.setMinimumHeight(36)
-        self.sidebar_back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.sidebar_back_btn.setToolTip("Kembali ke Modul")
-        self.sidebar_back_btn.clicked.connect(self.show_home)
-        self._module_nav_layout.addWidget(self.sidebar_back_btn)
-
-        self._module_nav_title = QLabel("")
-        self._module_nav_title.setObjectName("sidebarSection")
-        self._module_nav_layout.addWidget(self._module_nav_title)
-
-        self._module_items_layout = QVBoxLayout()
-        self._module_items_layout.setContentsMargins(0, 0, 0, 0)
-        self._module_items_layout.setSpacing(4)
-        self._module_nav_layout.addLayout(self._module_items_layout)
-        self._module_nav_group = QButtonGroup(self)
-        self._module_nav_group.setExclusive(True)
-        self._module_nav_box.setVisible(False)
-        layout.addWidget(self._module_nav_box)
 
         layout.addStretch(1)
 
@@ -334,19 +314,12 @@ class MainWindow(QMainWindow):
         return content
 
     # ---------- Navigasi ----------
-    def _clear_nav_selection(self) -> None:
-        self.nav_group.setExclusive(False)
-        for button in self._nav_buttons.values():
-            button.setChecked(False)
-        self.nav_group.setExclusive(True)
-
     def show_page(self, index: int) -> None:
         if index < 0 or index >= len(self._nav_entries):
             return
         entry = self._nav_entries[index]
         self._active_module_id = None
         self._exit_review_density()
-        self._sync_sidebar_mode()
         self._header_bar.setVisible(True)
         self.stack.setCurrentIndex(int(entry["page_index"]))
         self.page_title.setText(str(entry["title"]))
@@ -360,6 +333,7 @@ class MainWindow(QMainWindow):
             self.home_page.refresh_summary()
         if entry["key"] == "settings":
             self.settings_page.refresh_secret_status()
+        self._refresh_master_status()
 
     def current_page_key(self) -> str:
         for entry in self._nav_entries:
@@ -377,7 +351,7 @@ class MainWindow(QMainWindow):
             if entry["key"] == key:
                 self.show_page(index)
                 return
-        if key in self.module_pages:
+        if key in self._module_nav_buttons:
             self.open_module(key)
             return
         raise KeyError(f"Halaman '{key}' tidak ditemukan.")
@@ -390,98 +364,42 @@ class MainWindow(QMainWindow):
                 return
 
     def open_module(self, module_id: str, subtab: Optional[str] = None) -> None:
-        """Buka workspace modul berdasarkan id; sidebar alih fungsi ke navigasi modul."""
+        """Buka workspace modul; tombol modul di sidebar menandai halaman aktif."""
+        try:
+            get_module(module_id)
+        except KeyError:
+            return
         page = self.module_pages.get(module_id)
         if page is None:
             module = get_module(module_id)
             page = module.create_page(parent=self.stack)
             if hasattr(page, "_on_back"):
                 page._on_back = self.show_home
-            if hasattr(page, "set_sidebar_hosted"):
-                page.set_sidebar_hosted(True)
-            if hasattr(page, "nav_changed"):
-                page.nav_changed.connect(
-                    lambda mid=module_id: self._rebuild_module_nav(mid) if self._active_module_id == mid else None
-                )
             if hasattr(page, "tab_changed"):
                 page.tab_changed.connect(
-                    lambda key, mid=module_id: self._sync_module_nav_selection(key) if self._active_module_id == mid else None
+                    lambda key, mid=module_id: self._on_module_tab_changed(mid, key)
                 )
             self.stack.addWidget(page)
             self.module_pages[module_id] = page
 
-        self._clear_nav_selection()
         self._active_module_id = module_id
+        button = self._module_nav_buttons.get(module_id)
+        if button is not None and not button.isChecked():
+            button.setChecked(True)
+        # Halaman ber-shell (TU/Sekre) punya header & tab sendiri.
         has_shell = hasattr(page, "set_sidebar_hosted")
         self._header_bar.setVisible(not has_shell)
         self.stack.setCurrentWidget(page)
-        module_info = get_module(module_id)
-        self.page_title.setText(module_info.name)
+        self.page_title.setText(get_module(module_id).name)
         self.page_subtitle.setText("")
         self.page_subtitle.setVisible(False)
-        self._sync_sidebar_mode()
         if subtab and hasattr(page, "set_current_tab"):
             page.set_current_tab(subtab)
+        self._refresh_master_status()
 
-    def _sync_sidebar_mode(self) -> None:
-        in_module = self._active_module_id is not None
-        c = self._sidebar_collapsed
-        self._section_main.setVisible(not in_module and not c)
-        self._global_nav_box.setVisible(not in_module)
-        self._module_nav_box.setVisible(in_module)
-        if in_module and self._active_module_id is not None:
-            self._rebuild_module_nav(self._active_module_id)
-
-    def _rebuild_module_nav(self, module_id: str) -> None:
-        page = self.module_pages.get(module_id)
-        if page is None:
+    def _on_module_tab_changed(self, module_id: str, key: str) -> None:
+        if self._active_module_id != module_id:
             return
-        pal = active_palette()
-        c = self._sidebar_collapsed
-
-        while self._module_items_layout.count():
-            item = self._module_items_layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                self._module_nav_group.removeButton(widget)
-                widget.deleteLater()
-        self._module_nav_buttons.clear()
-        self._module_nav_meta.clear()
-
-        module_info = get_module(module_id)
-        self._module_nav_title.setText(module_info.name)
-        self._module_nav_title.setVisible(not c)
-
-        self.sidebar_back_btn.setIcon(make_icon("back", pal["sidebar_text"], 16))
-        self.sidebar_back_btn.setText("" if c else "Modul")
-        self.sidebar_back_btn.setProperty("collapsed", c)
-        _repolish(self.sidebar_back_btn)
-
-        if not hasattr(page, "nav_items"):
-            return
-        current_key = page.current_tab_key() if hasattr(page, "current_tab_key") else ""
-        for entry in page.nav_items():
-            if not entry.get("visible", True):
-                continue
-            key = str(entry["key"])
-            label = str(entry["label"])
-            icon_name = str(entry.get("icon") or "tasks")
-            btn = self._make_nav_button(label, label)
-            btn.setText("" if c else label)
-            btn.setIcon(make_icon(icon_name, pal["sidebar_text"], 16))
-            btn.setProperty("collapsed", c)
-            btn.setChecked(key == current_key)
-            btn.clicked.connect(lambda _checked=False, p=page, k=key: p.set_current_tab(k))
-            self._module_nav_group.addButton(btn)
-            self._module_items_layout.addWidget(btn)
-            self._module_nav_buttons[key] = btn
-            self._module_nav_meta[key] = (label, icon_name)
-            _repolish(btn)
-
-    def _sync_module_nav_selection(self, key: str) -> None:
-        btn = self._module_nav_buttons.get(key)
-        if btn is not None and not btn.isChecked():
-            btn.setChecked(True)
         if key == "review":
             self._enter_review_density()
         else:
@@ -541,7 +459,7 @@ class MainWindow(QMainWindow):
         self.sidebar_toggle_btn.setProperty("collapsed", c)
         _repolish(self.sidebar_toggle_btn)
 
-        self._section_main.setVisible(not c and self._active_module_id is None)
+        self._section_main.setVisible(not c)
 
         for key, button in self._nav_buttons.items():
             label, icon_name = self._nav_meta.get(key, ("", "home"))
@@ -550,8 +468,12 @@ class MainWindow(QMainWindow):
             button.setProperty("collapsed", c)
             _repolish(button)
 
-        if self._active_module_id is not None:
-            self._rebuild_module_nav(self._active_module_id)
+        for key, button in self._module_nav_buttons.items():
+            label, icon_name = self._module_nav_meta.get(key, ("", "tasks"))
+            button.setText("" if c else label)
+            button.setIcon(make_icon(icon_name, pal["sidebar_text"], 16))
+            button.setProperty("collapsed", c)
+            _repolish(button)
 
         self._sync_theme_button()
         self.theme_button.setProperty("collapsed", c)
@@ -559,14 +481,19 @@ class MainWindow(QMainWindow):
 
     def _sync_theme_button(self) -> None:
         pal = active_palette()
-        label = "Mode Terang" if self._theme == "dark" else "Mode Gelap"
-        icon_name = "sun" if self._theme == "dark" else "moon"
+        meta = {
+            "light": ("Mode Gelap", "moon"),
+            "dark": ("Mode Sistem", "circle_half"),
+            "system": ("Mode Terang", "sun"),
+        }
+        label, icon_name = meta.get(self._theme, ("Mode Gelap", "moon"))
         self.theme_button.setIcon(make_icon(icon_name, pal["sidebar_text"], 16))
         self.theme_button.setToolTip(label)
         self.theme_button.setText("" if self._sidebar_collapsed else label)
 
     def toggle_theme(self) -> None:
-        new_mode = "dark" if self._theme == "light" else "light"
+        cycle = {"light": "dark", "dark": "system", "system": "light"}
+        new_mode = cycle.get(self._theme, "dark")
         from PySide6.QtWidgets import QApplication
 
         qapp = QApplication.instance()
@@ -579,6 +506,7 @@ class MainWindow(QMainWindow):
         settings = load_public_settings()
         settings["theme"] = new_mode
         save_settings(settings)
+        self._refresh_master_status()
 
     def maybe_show_first_run_wizard(self) -> None:
         """Tampilkan wizard sekali jika belum selesai dan belum ada akun AI."""
@@ -601,9 +529,18 @@ class MainWindow(QMainWindow):
         wizard.exec()
 
     def _open_job_from_home(self, job_id: str) -> None:
-        """Buka modul TU lalu minta halaman terkait menampilkan job tersebut."""
-        self.open_module("tu")
-        page = self.module_pages.get("tu")
+        """Buka modul pemilik job (kolom `module`) lalu tampilkan job-nya."""
+        module_id = "tu"
+        try:
+            from src.jobs import get_job
+
+            job = get_job(job_id)
+            if job:
+                module_id = str(job.get("module") or "tu")
+        except Exception:  # noqa: BLE001
+            pass
+        self.open_module(module_id)
+        page = self.module_pages.get(module_id)
         if page is not None and hasattr(page, "open_job_by_id"):
             page.open_job_by_id(job_id)
 
@@ -633,7 +570,8 @@ class MainWindow(QMainWindow):
             self.warning_banner.setVisible(False)
             self.master_status_label.setText("Master referensi siap")
         else:
-            self.warning_banner.setVisible(True)
+            # Peringatan master hanya di scope modul TU (sumber master TU).
+            self.warning_banner.setVisible(self._active_module_id == "tu")
             self.warning_title.setText(status.message)
             self.warning_guidance.setText(status.guidance)
             self.master_status_label.setText("Master referensi belum ada")

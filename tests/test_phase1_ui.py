@@ -253,13 +253,19 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertEqual(back_calls, [True])
 
     def test_apply_theme_supports_light_and_dark_palettes(self) -> None:
-        from ui.theme import PALETTES, apply_theme
+        from ui.theme import PALETTES, apply_theme, resolve_system_mode
+
         self.assertIn("light", PALETTES)
         self.assertIn("dark", PALETTES)
-        self.assertEqual(PALETTES["light"]["accent"], "#4F46E5")
-        self.assertEqual(PALETTES["dark"]["navy"], "#0F172A")
+        self.assertEqual(PALETTES["light"]["accent"], "#2F55A4")
+        self.assertEqual(PALETTES["dark"]["navy"], "#17213C")
+        self.assertEqual(PALETTES["light"]["sidebar"], "#1F3566")
+        self.assertEqual(PALETTES["dark"]["sidebar"], "#17213C")
         self.assertEqual(apply_theme(self.app, mode="dark"), "dark")
         self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
+        # Mode "Ikut sistem" diterima dan diresolusi ke terang/gelap.
+        self.assertEqual(apply_theme(self.app, mode="system"), "system")
+        self.assertIn(resolve_system_mode(), ("light", "dark"))
         self.assertEqual(apply_theme(self.app, mode="light"), "light")
 
     def test_settings_page_shows_accounts_models_routing_and_toggles_model(self) -> None:
@@ -477,26 +483,29 @@ class UiHeadlessTests(unittest.TestCase):
         )
         self.assertEqual(window.current_page_key(), "home")
         self.assertEqual(set(window.home_page.module_cards), {"tu", "sekre", "humas"})
-        self.assertFalse(window.warning_banner.isHidden())
+        # PR 3: peringatan master berscope modul TU; Beranda tidak memaksanya.
+        self.assertTrue(window.warning_banner.isHidden())
         self.assertIn("config/master_reference.xlsx", window.warning_guidance.text())
         self.assertEqual(window.master_status_label.text(), "Master referensi belum ada")
         self.assertEqual(window.worker_status_label.text(), "Worker belum dijalankan")
 
         window.show()
         self.app.processEvents()
-        self.assertTrue(window.warning_banner.isVisible())
+        self.assertTrue(window.warning_banner.isHidden())
 
-        # Klik kartu Tata Usaha -> workspace modul TU; lalu kembali ke Beranda.
+        # Klik pill Tata Usaha -> workspace modul TU; banner master muncul di sini.
         window.home_page.module_cards["tu"].click()
         self.app.processEvents()
         self.assertIsNot(window.stack.currentWidget(), window.home_page)
         tu_page = window.module_pages.get("tu")
         self.assertIsNotNone(tu_page)
+        self.assertTrue(window.warning_banner.isVisible())
         window.show_home()
         self.app.processEvents()
         self.assertIs(window.stack.currentWidget(), window.home_page)
+        self.assertTrue(window.warning_banner.isHidden())
 
-        # Toggle tema harus mengganti mode dan menyimpan ke settings.
+        # Toggle tema: siklus Terang -> Gelap -> Sistem -> Terang (disimpan ke settings).
         with (
             patch("core.settings.load_public_settings", return_value={"theme": "light"}),
             patch("ui.main_window.load_public_settings", return_value={"theme": "light"}),
@@ -508,20 +517,23 @@ class UiHeadlessTests(unittest.TestCase):
                 self.assertEqual(window.current_theme(), "dark")
                 self.assertEqual(saved.get("theme"), "dark")
                 window.toggle_theme()
+                self.assertEqual(window.current_theme(), "system")
+                self.assertEqual(saved.get("theme"), "system")
+                window.toggle_theme()
                 self.assertEqual(window.current_theme(), "light")
                 self.assertEqual(saved.get("theme"), "light")
 
-        # Toggle sidebar collapse/expand
+        # Toggle sidebar collapse/expand (lebar 232 / 72 sesuai PR 3)
         self.assertFalse(window.is_sidebar_collapsed())
         window.sidebar_toggle_btn.click()
         self.app.processEvents()
         self.assertTrue(window.is_sidebar_collapsed())
-        self.assertEqual(window._sidebar.width(), 64)
+        self.assertEqual(window._sidebar.width(), 72)
         self.assertTrue(window._brand_block.isHidden())
         window.sidebar_toggle_btn.click()
         self.app.processEvents()
         self.assertFalse(window.is_sidebar_collapsed())
-        self.assertEqual(window._sidebar.width(), 240)
+        self.assertEqual(window._sidebar.width(), 232)
         self.assertFalse(window._brand_block.isHidden())
 
         window.open_settings()
@@ -673,8 +685,8 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertIn("light", PALETTES)
         self.assertIn("dark", PALETTES)
         self.assertIs(PALETTE, PALETTES["light"])
-        self.assertEqual(PALETTES["light"]["accent"], "#4F46E5")
-        self.assertEqual(PALETTES["dark"]["navy"], "#0F172A")
+        self.assertEqual(PALETTES["light"]["accent"], "#2F55A4")
+        self.assertEqual(PALETTES["dark"]["navy"], "#17213C")
         self.assertEqual(apply_theme(self.app, mode="dark"), "dark")
         self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
         self.assertEqual(apply_theme(self.app, mode="light"), "light")
@@ -683,6 +695,148 @@ class UiHeadlessTests(unittest.TestCase):
             self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
         # Kembalikan ke light agar state QApplication bersih untuk test lain.
         apply_theme(self.app, mode="light")
+
+
+class BerandaRedesignTests(unittest.TestCase):
+    """Beranda PR 3: pill modul, riwayat QTableView + model, dan keadaan kosong/gagal."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _make_page(self):
+        from ui.pages.home_page import HomePage
+
+        page = HomePage()
+        self.addCleanup(page.deleteLater)
+        return page
+
+    @staticmethod
+    def _fake_jobs():
+        import time
+
+        now = time.time()
+        return [
+            {
+                "id": "j1", "module": "tu", "label": "Permohonan Produksi Iklan",
+                "name": "", "drive_url": "", "no_berkas_override": "1900",
+                "status": "review", "stage_detail": "", "created_at": now - 3600,
+            },
+            {
+                "id": "j2", "module": "sekre", "label": "Agenda 1901",
+                "name": "", "drive_url": "https://drive.google.com/file/d/abc123/x",
+                "no_berkas_override": "1901", "status": "failed",
+                "stage_detail": "Halaman 2 tidak terbaca", "created_at": now - 90000,
+            },
+            {
+                "id": "j3", "module": "tu", "label": "", "name": "surat_pemasukan.pdf",
+                "drive_url": "", "no_berkas_override": "", "status": "completed",
+                "stage_detail": "", "created_at": now - 100000,
+            },
+            {
+                "id": "j4", "module": "humas", "label": "", "name": "",
+                "drive_url": "https://drive.google.com/file/d/xyz789/view",
+                "no_berkas_override": "", "status": "queued",
+                "stage_detail": "", "created_at": now - 500000,
+            },
+        ]
+
+    def test_history_model_groups_by_day(self) -> None:
+        from ui.pages.home_page import HistoryModel
+
+        model = HistoryModel()
+        entries = [
+            {
+                "module": "tu", "job_id": "j1", "title": "Surat A", "subtitle": "Agenda 1900",
+                "status": "review", "module_label": "Tata Usaha",
+                "created_at": 1.0, "day": "Hari ini",
+            },
+            {
+                "module": "sekre", "job_id": "j2", "title": "Surat B", "subtitle": "",
+                "status": "failed", "module_label": "Sekretariat",
+                "created_at": 0.5, "day": "Hari ini",
+            },
+            {
+                "module": "sekre", "job_id": "j3", "title": "Surat C", "subtitle": "Agenda 1901",
+                "status": "completed", "module_label": "Sekretariat",
+                "created_at": 100.0, "day": "Kemarin",
+            },
+        ]
+        model.set_entries(entries)
+        self.assertEqual(model.columnCount(), 5)
+        # 2 grup hari + 3 baris tugas.
+        self.assertEqual(model.rowCount(), 5)
+        self.assertEqual(
+            [e["job_id"] for e in model.entries_in_view()],
+            ["j1", "j2", "j3"],
+        )
+
+    def test_refresh_summary_pills_and_filtering(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        self.assertEqual(len(page._entries), 4)
+        # Pill ringkasan modul.
+        self.assertIn("1 perlu review", page.module_cards["tu"].text())
+        self.assertIn("segera", page.module_cards["humas"].text())
+        # Baris: 3 grup hari + 4 tugas.
+        self.assertEqual(page._history_model.rowCount(), 7)
+        # Filter "Perlu review".
+        page._set_filter("review")
+        self.assertEqual(len(page._history_model.entries_in_view()), 1)
+        # Filter "Gagal".
+        page._set_filter("failed")
+        self.assertEqual(len(page._history_model.entries_in_view()), 1)
+        # Kembali "Semua" + tombol lihat semua.
+        page._set_filter("all")
+        self.assertEqual(len(page._history_model.entries_in_view()), 4)
+        page._toggle_show_all()
+        self.assertEqual(page._show_all_btn.text(), "Tampilkan 10 terbaru")
+        page._toggle_show_all()
+        self.assertEqual(page._show_all_btn.text(), "Lihat semua")
+
+    def test_home_empty_and_error_states(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("src.jobs.list_jobs", return_value=[]):
+            page.refresh_summary()
+        # isVisible() bergantung parent ter-shown; periksa flag sendiri lewat isHidden().
+        self.assertFalse(page._empty_state.isHidden())
+        self.assertTrue(page.history_view.isHidden())
+        self.assertTrue(page._error_state.isHidden())
+
+        with patch("src.jobs.list_jobs", side_effect=RuntimeError("DB offline")):
+            page.refresh_summary()
+        self.assertFalse(page._error_state.isHidden())
+        self.assertIn("DB offline", page._error_label.text())
+        self.assertTrue(page._empty_state.isHidden())
+
+        # Jalur "Coba lagi": refresh sukses menghilangkan state error.
+        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        self.assertTrue(page._error_state.isHidden())
+        self.assertFalse(page.history_view.isHidden())
+
+    def test_job_title_fallback_to_file_name(self) -> None:
+        from ui.pages.home_page import _job_title
+
+        self.assertEqual(_job_title({"label": "", "name": "folder/surat_masuk.pdf"}), "surat_masuk.pdf")
+        self.assertEqual(
+            _job_title({"label": "", "name": "https://drive.google.com/file/d/abc123/x", "drive_url": ""}),
+            "Tanpa judul",
+        )
+        self.assertEqual(_job_title({"label": "Perihal A"}), "Perihal A")
+
+    def test_time_label_format(self) -> None:
+        import time
+
+        from ui.pages.home_page import _time_label
+
+        self.assertRegex(_time_label(time.time()), r"^\d{2}\.\d{2}$")
+        self.assertEqual(_time_label(0), "-")
 
 
 if __name__ == "__main__":

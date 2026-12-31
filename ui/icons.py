@@ -68,6 +68,13 @@ _ICON_PATHS: Dict[str, str] = {
     "chevron_left": (
         '<path d="M15 6l-6 6 6 6" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
     ),
+    "circle_half": (
+        '<circle cx="12" cy="12" r="8.5" stroke="{c}" stroke-width="1.75"/>'
+        '<path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="{c}" stroke="{c}" stroke-width="1.75"/>'
+    ),
+    "play": (
+        '<path d="M8 5.5v13l10.5-6.5z" stroke="{c}" stroke-width="1.75" stroke-linejoin="round" fill="{c}"/>'
+    ),
     "chevron_right": (
         '<path d="M9 6l6 6-6 6" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
     ),
