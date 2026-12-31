@@ -16,8 +16,8 @@ Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
 | Fase | Status | Commit |
 |---|---|---|
 | Pra (updater) | ✅ cherry-pick `43a9222` → `a0eb0d4` | `a0eb0d4` |
-| 1 Dokumen permanen & preview | 🔄 berjalan | — |
-| 2 Form bersama + antrean Sekre | ⬜ | — |
+| 1 Dokumen permanen & preview | ✅ 149 test lulus | `ca04b0e`, `797f64c` |
+| 2 Form bersama + antrean Sekre | 🔄 berjalan | — |
 | 3 Setup per modul | ⬜ | — |
 | 4 Redesain UI | ⬜ | — |
 | 5 Google + Sheets | ⬜ | — |
@@ -100,3 +100,12 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
 
 - 2027-01-01: branch `feat/fase-1-sampai-9` dibuat dari `main` (`6bbf142`);
   cherry-pick `43a9222` → `a0eb0d4` (fix updater). Suite: 134 lulus.
+- 2027-01-01 Fase 1: cherry-pick `8198a95` → `ca04b0e`; lalu `797f64c`:
+  migrasi dokumen wajib lulus (tidak ditelan) sehingga backup otomatis
+  dipulihkan dan startup gagal dengan pesan; kegagalan simpan dokumen di
+  pipeline TU/Sekre dicatat `logger.exception`; `migrate_schema` melempar
+  error jelas bila restore juga gagal; test DB legacy v0.2.0 (skema 3),
+  restart berulang, restart saat versi sudah tujuan, dedup nama asli, dan
+  log kegagalan TU/Sekre. Suite: 149 lulus, 1 warning.
+  BELUM TERVERIFIKASI: migrasi memakai salinan DB v0.2.0 nyata milik
+  pengguna (test memakai DB sintetis dengan subset skema v0.2.0).
