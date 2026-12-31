@@ -19,6 +19,7 @@ Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
 | 1 Dokumen permanen & preview | ✅ 149 test lulus | `ca04b0e`, `797f64c` |
 | 2 Form bersama + antrean Sekre | ✅ 166 test lulus | `7e431ce`, `88dfba7` |
 | 3 Setup per modul | ✅ 171 test lulus | `94524a9` |
+| 4 Redesain UI | ✅ 203 test lulus | `39d0e9b`, `13dbbd9`, `249a260`, `ce9849a`, `7c29af2`, `0c55523`, `00147b1`, `b8af7d6`, `d36f635` |
 | 4 Redesain UI | ⬜ | — |
 | 5 Google + Sheets | ⬜ | — |
 | 6 Pisahkan inti/UI | ⬜ | — |
@@ -127,3 +128,20 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   jalur lewati menandai selesai; banner setup di halaman TU & Sekre hilang
   setelah selesai; peringatan master tetap berscope TU. Test baru
   `tests/test_fase3_setup_permodul.py` (5 test). Suite: 171 lulus, 1 warning.
+- 2027-01-01 Fase 4: cherry-pick `13a6adc`→`39d0e9b`, `080ef54`→`13dbbd9`,
+  `8504570`→`249a260`, `2f8eb45`→`ce9849a` (redesain: token biru TVRI, sidebar
+  232px, font Plus Jakarta Sans + OFL, Beranda riwayat gabungan QTableView +
+  delegate, Review PDF+form, hover baris, label Indonesia). Lanjutan atas gap
+  audit: token dipindah ke `design/tokens.json` (`7c29af2`) dan `ui/theme.py`
+  membacanya (gagal keras dengan pesan jelas bila hilang; ikut dipaket di
+  `packaging/ocr-arsip.spec`); skala huruf dipaksa 22/15/13/12 (+ display
+  statistik 28/skor 24); jarak semua `setSpacing`/`setContentsMargins` di `ui/`
+  dibulatkan ke kelipatan 4 (`0c55523`); tinggi baris tabel 52px lewat token
+  `ROW_HEIGHT` dan tabel Tugas TU/Sekre kembali bisa difokus keyboard
+  (`00147b1`); paginasi bersama `ui/widgets/pagination.py` dipakai Baris
+  Tersimpan DIB; chip/pil memakai radius 999 dari token (`d36f635`). Test baru
+  `tests/test_fase4_design_tokens.py` (9 test) termasuk render offscreen
+  Beranda Terang/Gelap. Suite: 203 lulus, 1 warning.
+  BELUM TERVERIFIKASI: tampilan pada perangkat asli 1366×768 skala 125%/150%
+  (hanya render offscreen) dan persetujuan pengguna atas screenshot Terang &
+  Gelap. Screenshot sementara: `/tmp/opencode/screenshots-fase4/beranda-{light,dark}.png`.
