@@ -18,7 +18,7 @@ Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
 | Pra (updater) | ✅ cherry-pick `43a9222` → `a0eb0d4` | `a0eb0d4` |
 | 1 Dokumen permanen & preview | ✅ 149 test lulus | `ca04b0e`, `797f64c` |
 | 2 Form bersama + antrean Sekre | ✅ 166 test lulus | `7e431ce`, `88dfba7` |
-| 3 Setup per modul | ⬜ | — |
+| 3 Setup per modul | ✅ 171 test lulus | `94524a9` |
 | 4 Redesain UI | ⬜ | — |
 | 5 Google + Sheets | ⬜ | — |
 | 6 Pisahkan inti/UI | ⬜ | — |
@@ -119,3 +119,11 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   Suite: 166 lulus, 1 warning.
   BELUM TERVERIFIKASI: pilihan duplikat-memblokir menunggu konfirmasi
   pengguna (laporan Fase 0 3.3.4).
+- 2027-01-01 Fase 3: `94524a9` — wizard setup per modul
+  (`ui/pages/module_setup.py`) dengan langkah akun AI **global** (ringkasan +
+  tautan ke Pengaturan Global; wizard tidak menerima API key), master TU,
+  skill TU, atau pengaturan dasar Sekre; status setup per modul
+  (`tu_setup_completed`/`sekre_setup_completed`) tersimpan di settings.json;
+  jalur lewati menandai selesai; banner setup di halaman TU & Sekre hilang
+  setelah selesai; peringatan master tetap berscope TU. Test baru
+  `tests/test_fase3_setup_permodul.py` (5 test). Suite: 171 lulus, 1 warning.
