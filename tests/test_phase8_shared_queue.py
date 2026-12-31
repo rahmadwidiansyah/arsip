@@ -237,7 +237,7 @@ class SharedWorkerDispatchTests(unittest.TestCase):
         }
         progress_stages: list[str] = []
 
-        def fake_process(pdf_path, source_name="", drive_url="", progress=None):
+        def fake_process(pdf_path, source_name="", drive_url="", progress=None, no_berkas_override=""):
             if progress:
                 progress("ocr", 30, "OCR")
                 progress_stages.append("ocr")

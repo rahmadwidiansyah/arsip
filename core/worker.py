@@ -82,7 +82,10 @@ def _run_sekre_pipeline(
         drive_url = canonical_url if str(canonical_url).startswith("http") else source
 
     display_name = resolve_pdf_name(file_id, drive_url or source)
-    update_job(job_id, file_id=file_id, name=display_name)
+    keep_name = str(job.get("name") or "").strip()
+    if not keep_name or keep_name.startswith("Menyiapkan "):
+        keep_name = display_name
+    update_job(job_id, file_id=file_id, name=keep_name, task_label=display_name)
 
     def on_progress(stage: str, pct: int, detail: str) -> None:
         progress(stage, pct, detail)
@@ -91,23 +94,34 @@ def _run_sekre_pipeline(
 
     try:
         params = inspect.signature(sekre_service.process_pdf).parameters
-        accepts_progress = "progress" in params or any(
+        accepts_kwargs = any(
             param.kind is inspect.Parameter.VAR_KEYWORD for param in params.values()
         )
+        accepts_progress = "progress" in params or accepts_kwargs
     except (TypeError, ValueError):
+        params = {}
+        accepts_kwargs = True
         accepts_progress = True
+    accepts_override = "no_berkas_override" in params if not accepts_kwargs else True
+    override_kwargs = (
+        {"no_berkas_override": str(job.get("no_berkas_override") or "").strip()}
+        if accepts_override
+        else {}
+    )
     if accepts_progress:
         raw_result = sekre_service.process_pdf(
             str(pdf_path),
             source_name=display_name,
             drive_url=drive_url,
             progress=on_progress,
+            **override_kwargs,
         )
     else:
         raw_result = sekre_service.process_pdf(
             str(pdf_path),
             source_name=display_name,
             drive_url=drive_url,
+            **override_kwargs,
         )
     result_payload = dict(raw_result or {})
     bundle = dict(result_payload.get("bundle") or {})
@@ -136,7 +150,7 @@ def _run_sekre_pipeline(
             "document_id": doc_id,
         }
     )
-    update_job(job_id, file_id=file_id, name=display_name, document_id=doc_id)
+    update_job(job_id, file_id=file_id, name=keep_name, document_id=doc_id)
     _ensure_not_cancelled(job_id)
     set_review(job_id, result, ocr_meta)
     update_job(job_id, review_payload=bundle)

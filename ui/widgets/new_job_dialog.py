@@ -109,6 +109,60 @@ class _DriveRow(QFrame):
             style.polish(self.url_edit)
 
 
+class _LocalFileRow(QFrame):
+    """Satu baris file PDF lokal dengan input nama & nomor berkas opsional."""
+
+    def __init__(self, path: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setProperty("card", True)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(10, 8, 10, 8)
+        outer.setSpacing(4)
+        layout = QHBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        self.path = str(path)
+        path_label = QLabel(Path(self.path).name)
+        path_label.setToolTip(self.path)
+        self.name_edit = QLineEdit()
+        self.name_edit.setPlaceholderText("Nama (opsional)")
+        self.name_edit.setMaximumWidth(180)
+        self.berkas_edit = QLineEdit()
+        self.berkas_edit.setPlaceholderText("No. berkas (opsional)")
+        self.berkas_edit.setMaximumWidth(120)
+        remove = QPushButton("Hapus")
+        remove.setProperty("role", "danger")
+        layout.addWidget(path_label, 1)
+        layout.addWidget(self.name_edit)
+        layout.addWidget(self.berkas_edit)
+        layout.addWidget(remove)
+        outer.addLayout(layout)
+
+        self.error_label = QLabel("")
+        self.error_label.setProperty("tone", "danger")
+        self.error_label.setWordWrap(True)
+        self.error_label.hide()
+        outer.addWidget(self.error_label)
+
+        self.remove_button = remove
+        self.remove_requested = None  # diset oleh dialog pemilik
+
+    def values(self) -> Dict[str, str]:
+        return {
+            "source": self.path,
+            "name": self.name_edit.text().strip(),
+            "no_berkas_override": self.berkas_edit.text().strip(),
+        }
+
+    def set_error(self, message: str) -> None:
+        if message:
+            self.error_label.setText(message)
+            self.error_label.show()
+        else:
+            self.error_label.clear()
+            self.error_label.hide()
+
+
 class NewJobDialog(QDialog):
     """Shared dialog tugas baru; konfigurasi modul lewat ``module`` (tu/sekre)."""
 
@@ -124,7 +178,7 @@ class NewJobDialog(QDialog):
         self.setMinimumSize(720, 540)
         self._created_jobs: List[Dict[str, Any]] = []
         self._last_batch_result: Dict[str, Any] = {}
-        self._local_files: List[str] = []
+        self._local_rows: List[_LocalFileRow] = []
         self._local_errors: List[str] = []
         self._rows: List[_DriveRow] = []
         self._distributing_links = False
@@ -184,9 +238,17 @@ class NewJobDialog(QDialog):
         local_header.addWidget(pick_btn)
         layout.addLayout(local_header)
 
-        self._local_list = QListWidget()
-        self._local_list.setMaximumHeight(110)
-        layout.addWidget(self._local_list)
+        self._local_scroll = QScrollArea()
+        self._local_scroll.setWidgetResizable(True)
+        self._local_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._local_scroll.setMaximumHeight(140)
+        self._local_host = QWidget()
+        self._local_layout = QVBoxLayout(self._local_host)
+        self._local_layout.setContentsMargins(0, 0, 0, 0)
+        self._local_layout.setSpacing(6)
+        self._local_layout.addStretch(1)
+        self._local_scroll.setWidget(self._local_host)
+        layout.addWidget(self._local_scroll)
 
         self.force_check = QPushButton("Unduh ulang paksa")
         self.force_check.setCheckable(True)
@@ -224,10 +286,15 @@ class NewJobDialog(QDialog):
         return len(self._rows)
 
     def local_files_count(self) -> int:
-        return len(self._local_files)
+        return len(self._local_rows)
 
     def local_files_summary(self) -> str:
-        return "\n".join(self._local_files)
+        return "\n".join(row.path for row in self._local_rows)
+
+    def local_file_row(self, index: int) -> Optional[_LocalFileRow]:
+        if 0 <= index < len(self._local_rows):
+            return self._local_rows[index]
+        return None
 
     def created_jobs(self) -> List[Dict[str, Any]]:
         return list(self._created_jobs)
@@ -267,9 +334,22 @@ class NewJobDialog(QDialog):
                 self._local_errors.append(message)
                 continue
             text = str(path)
-            if text not in self._local_files:
-                self._local_files.append(text)
-                self._local_list.addItem(path.name)
+            if any(row.path == text for row in self._local_rows):
+                continue
+            row = _LocalFileRow(text)
+            row.remove_requested = lambda r=row: self.remove_local_file(r)
+            row.remove_button.clicked.connect(
+                lambda _checked=False, r=row: self.remove_local_file(r)
+            )
+            self._local_rows.append(row)
+            self._local_layout.insertWidget(self._local_layout.count() - 1, row)
+        self._validate_entries()
+
+    def remove_local_file(self, row: _LocalFileRow) -> None:
+        if row in self._local_rows:
+            self._local_rows.remove(row)
+            row.setParent(None)
+            row.deleteLater()
         self._validate_entries()
 
     def pick_local_files(self) -> None:
@@ -382,8 +462,15 @@ class NewJobDialog(QDialog):
                         "force_redownload": self.force_check.isChecked(),
                     }
                 )
-        for path in self._local_files:
-            entries.append({"source": path, "name": Path(path).name})
+        for row in self._local_rows:
+            values = row.values()
+            entries.append(
+                {
+                    "source": values["source"],
+                    "name": values["name"] or Path(values["source"]).name,
+                    "no_berkas_override": values["no_berkas_override"],
+                }
+            )
         return entries
 
     def _validation_error_summary(self, validations: List[Dict[str, Any]]) -> str:
@@ -420,11 +507,14 @@ class NewJobDialog(QDialog):
             item = next(validation_iter, None)
             if item is not None and not item.get("valid"):
                 row.set_error(str(item.get("error") or "Tautan tidak valid."))
-        for path in self._local_files:
+        for row in self._local_rows:
             item = next(validation_iter, None)
             if item is None:
                 break
-            # error file lokal ditampilkan di ringkasan error_label
+            if not item.get("valid"):
+                row.set_error(str(item.get("error") or "File PDF lokal tidak valid."))
+            else:
+                row.set_error("")
 
         duplicates = [
             item
@@ -492,6 +582,14 @@ class NewJobDialog(QDialog):
         if len(entries) > MAX_BATCH_ITEMS:
             self._show_error(f"Maksimal {MAX_BATCH_ITEMS} file per batch.")
             return False
+        # Duplikat memblokir batch: tombol nonaktif saat validasi, dan di sini
+        # dijaga lagi agar create tidak pernah dipanggil dengan baris duplikat.
+        duplicates = [item for item in job_service.validate_entries(entries) if item.get("duplicate")]
+        if duplicates:
+            self._validate_entries()
+            if self.duplicate_warning.isVisibleTo(self):
+                self._show_error("Hapus baris duplikat sebelum membuat tugas.")
+                return False
         service = _service_for_module(self.module)
         last_batch_result: Dict[str, Any] = {}
         service_state = getattr(service, "__dict__", {})

@@ -89,6 +89,7 @@ def _ensure_column(engine_: Engine, table: str, column: str, ddl: str) -> None:
 
 def _migrate_jobs_columns(engine_: Optional[Engine] = None) -> None:
     target = engine_ or engine
+    _ensure_column(target, "jobs", "task_label", "VARCHAR(512) DEFAULT '' NOT NULL")
     _ensure_column(target, "jobs", "routing", "TEXT")
     _ensure_column(target, "jobs", "module", "TEXT NOT NULL DEFAULT 'tu'")
     for table in ("jobs", "dib_rows", "review_corrections"):

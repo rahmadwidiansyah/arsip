@@ -889,6 +889,7 @@ class SekreService:
         source_name: str = "",
         drive_url: str = "",
         progress: Optional[Callable[[str, int, str], None]] = None,
+        no_berkas_override: str = "",
     ) -> Dict[str, Any]:
         """Proses PDF lokal atau hasil unduh Google Drive dengan pipeline OCR/AI."""
         from pathlib import Path
@@ -924,7 +925,7 @@ class SekreService:
             ocr_result=ocr_result,
             drive_url=clean_drive_url,
             settings=settings,
-            no_berkas_override="",
+            no_berkas_override=_clean(no_berkas_override),
         )
         emit("validate", 85, "Memvalidasi hasil ekstraksi")
         validated = validate_extraction(extraction, ocr_result, settings)

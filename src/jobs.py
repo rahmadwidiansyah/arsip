@@ -65,6 +65,7 @@ class Job(Base):
     ocr_meta: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     review_payload: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     routing: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    task_label: Mapped[str] = mapped_column(String(512), default="", nullable=False)
     no_berkas_override: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     force_redownload: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[float] = mapped_column(Float, nullable=False)
@@ -81,6 +82,7 @@ class Job(Base):
             "id": self.id,
             "name": self.name,
             "module": self.module or MODULE_TU,
+            "task_label": self.task_label or "",
             "label": self.label or "",
             "drive_url": self.drive_url,
             "file_id": self.file_id,
@@ -241,6 +243,7 @@ def create_job(
     force_redownload: bool = False,
     document_id: Optional[int] = None,
     module: str = MODULE_TU,
+    task_label: str = "",
 ) -> Dict[str, Any]:
     now = time.time()
     job = Job(
@@ -249,6 +252,7 @@ def create_job(
         module=normalize_module(module),
         drive_url=drive_url,
         document_id=document_id,
+        task_label=task_label or "",
         status=STATUS_QUEUED,
         stage=STAGE_QUEUED,
         progress=0,
@@ -391,7 +395,7 @@ def _sync_review_correction(session: Any, job: Job) -> None:
 
 def update_job(job_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
     allowed = {
-        "name", "module", "label", "file_id", "document_id", "status", "stage", "progress",
+        "name", "task_label", "module", "label", "file_id", "document_id", "status", "stage", "progress",
         "stage_detail", "error", "result", "ocr_meta", "review_payload", "routing",
         "started_at", "finished_at",
     }

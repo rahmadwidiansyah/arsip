@@ -577,6 +577,10 @@ class TuReviewTab(QWidget):
             )
 
         name = self._job.get("label") or self._job.get("name") or self._job_id
+        task_label = str(self._job.get("task_label") or "")
+        if task_label and task_label != name:
+            # Nama tugas tetap; nama berkas asli ditampilkan terpisah.
+            name = f"{name} • berkas: {task_label}"
         flags = (result.get("review_flags") or []) if isinstance(result, dict) else []
         confidence = result.get("confidence_score") if isinstance(result, dict) else None
         ocr_quality = ocr_meta.get("ocr_quality_score") if isinstance(ocr_meta, dict) else None

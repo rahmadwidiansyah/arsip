@@ -48,7 +48,18 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
         # Jangan silent: pratinjau permanen bergantung pada salinan ini.
         logger.exception("Gagal menyimpan dokumen permanen untuk job %s", job_id)
         document_id = int(document_id) if document_id else None
-    update_job(job_id, file_id=file_id, name=pdf_name, document_id=document_id)
+    # Nama tugas yang diisi pengguna tidak boleh tertimpa nama berkas; nama
+    # berkas asli disimpan di ocr_meta untuk kolom "berkas" pada review.
+    keep_name = str(job.get("name") or "").strip()
+    if not keep_name or keep_name.startswith("Menyiapkan "):
+        keep_name = pdf_name
+    update_job(
+        job_id,
+        file_id=file_id,
+        name=keep_name,
+        document_id=document_id,
+        task_label=pdf_name,
+    )
 
     progress(STAGE_EXTRACTING, 15, "Memulai ekstraksi teks per halaman")
 
