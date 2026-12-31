@@ -1,12 +1,13 @@
-"""Smoke test minimal untuk CI: worker hidup dan mesin OCR bisa dimuat.
+"""Smoke test minimal untuk CI: worker hidup, mesin OCR, dan jendela utama.
 
 Dipakai ``main.py --smoke``: jalankan di lingkungan headless untuk membuktikan
-build berfungsi, tanpa membuka jendela UI.
+build berfungsi, termasuk membuat lalu menutup jendela utama.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 from typing import Tuple
 
 logger = logging.getLogger("ocr-arsip.smoke")
@@ -43,4 +44,38 @@ def worker_smoke() -> Tuple[bool, str]:
         return False, str(exc)
 
 
-__all__ = ["ocr_engine_smoke", "worker_smoke"]
+def ui_smoke() -> Tuple[bool, str]:
+    """Buat jendela utama, tampilkan sebentar, lalu tutup dengan rapi."""
+    os.environ.setdefault("OCR_ARSIP_SMOKE", "1")
+    try:
+        from PySide6.QtWidgets import QApplication
+
+        from core.bootstrap import bootstrap_application
+        from ui.main_window import MainWindow
+        from ui.theme import apply_theme
+
+        app = QApplication.instance() or QApplication([])
+        app.setApplicationName("OCR Arsip")
+        app.setOrganizationName("TVRI Jawa Tengah")
+        apply_theme(app)
+        bootstrap = bootstrap_application()
+        window = MainWindow(worker_controller=None, master_status=bootstrap.master)
+        try:
+            window.show()
+            app.processEvents()
+            visible = window.isVisible()
+            title = window.windowTitle()
+            window.close()
+            app.processEvents()
+            if not visible:
+                return False, "jendela utama tidak tampil"
+            return True, f"jendela utama dibuat dan ditutup ({title})"
+        finally:
+            window.deleteLater()
+            app.processEvents()
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Smoke test UI gagal")
+        return False, str(exc)
+
+
+__all__ = ["ocr_engine_smoke", "ui_smoke", "worker_smoke"]

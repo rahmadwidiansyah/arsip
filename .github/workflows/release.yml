@@ -17,10 +17,11 @@ on:
         default: false
         type: boolean
 
-# Cegah dua rilis berjalan bersamaan / tumpang tindih.
+# Concurrency group PR dipisah dari rilis main agar run PR tidak membatalkan
+# rilis yang sedang berjalan/antre. Rilis main tidak pernah auto-cancel.
 concurrency:
-  group: release-pipeline
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('release-pr-{0}', github.event.pull_request.number) || 'release-main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: write
@@ -29,6 +30,7 @@ permissions:
 env:
   PY_VERSION: "3.12"
   VPEL: "1.2.161"
+  NFPM_VERSION: "2.49.2"
   DOTNET_VERSION: "8.0.x"
   REPO_URL: "https://github.com/rahmadwidiansyah/arsip"
   PACK_ID: "TVRI.JawaTengah.OCR-Arsip"
@@ -52,7 +54,7 @@ jobs:
             libegl1 libgles2 libgl1 \
             libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-randr0 libxcb-render-util0 libxcb-xinerama0 libxcb-xfixes0 \
-            libdbus-1-3 libxcb-cursor0 xvfb
+            libxcb-shape0 libdbus-1-3 libxcb-cursor0 xvfb
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -128,23 +130,44 @@ jobs:
           vcs_release: false
 
   # ------------------------------------------------------------------
-  # 3. build: matrix Windows + Linux. Hanya jalan bila ada versi baru.
-  #    PyInstaller --onedir -> (ambil rilis sebelumnya) -> vpk pack -> smoke.
+  # 3. build: matrix x64 (wajib) + ARM64 (eksperimental/opsional).
+  #    PyInstaller --onedir -> vpk pack (rilis) -> smoke -> .deb + uji pasang.
+  #    Kegagalan x64 menggagalkan rilis; kegagalan ARM hanya dicatat di
+  #    ringkasan workflow dan artefaknya tidak diunggah.
   # ------------------------------------------------------------------
   build:
     needs: version
     if: needs.version.outputs.released == 'true'
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             channel: win-x64
-            artifact_suffix: "win-x64"
+            artifact_suffix: win-x64
+            deb_arch: ""
+            experimental: false
+            pyclipper_from_source: false
+          - os: windows-11-arm
+            channel: win-arm64
+            artifact_suffix: win-arm64
+            deb_arch: ""
+            experimental: true
+            pyclipper_from_source: true
           - os: ubuntu-22.04
             channel: linux-x64
-            artifact_suffix: "linux"
+            artifact_suffix: linux-x64
+            deb_arch: amd64
+            experimental: false
+            pyclipper_from_source: false
+          - os: ubuntu-22.04-arm
+            channel: linux-arm64
+            artifact_suffix: linux-arm64
+            deb_arch: arm64
+            experimental: true
+            pyclipper_from_source: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -164,22 +187,34 @@ jobs:
             libegl1 libgles2 libgl1 \
             libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-randr0 libxcb-render-util0 libxcb-xinerama0 libxcb-xfixes0 \
-            libdbus-1-3 libxcb-cursor0 xvfb
+            libxcb-shape0 libdbus-1-3 libxcb-cursor0 xvfb
 
-      - name: Install build dependencies
+      - name: Install build dependencies (standar)
+        if: ${{ !matrix.pyclipper_from_source }}
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install "pyinstaller==6.22.3"
         shell: bash
 
+      - name: Install build dependencies (Windows ARM, pyclipper dari source)
+        if: matrix.pyclipper_from_source
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-binary=pyclipper pyclipper
+          python -m pip install -r requirements.txt
+          python -m pip install "pyinstaller==6.22.3"
+        shell: bash
+
       # .NET SDK wajib untuk menjalankan alat vpk (distribusi .NET global tool).
       - name: Set up .NET SDK
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Verify vpk version matches requirements.txt
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         run: |
           pinned="$(grep -E '^velopack==' requirements.txt | cut -d= -f3)"
           if [ "$pinned" != "${{ env.VPEL }}" ]; then
@@ -190,6 +225,7 @@ jobs:
         shell: bash
 
       - name: Install vpk (versi sama dengan paket velopack)
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         run: |
           dotnet tool install -g vpk --version ${{ env.VPEL }}
           dotnet tool list -g | grep -i vpk
@@ -257,9 +293,56 @@ jobs:
           test -f "$manifest" || { echo "GAGAL: $manifest tidak ada"; exit 1; }
         shell: bash
 
+      - name: Install nfpm (Linux only)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          case "$arch" in
+            x86_64|amd64) nfpm_arch="x86_64" ;;
+            aarch64|arm64) nfpm_arch="arm64" ;;
+            *) echo "GAGAL: arsitektur $arch tidak didukung nfpm"; exit 1 ;;
+          esac
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_${nfpm_arch}.tar.gz" \
+            | tar -xz -C "$HOME/.local/bin" nfpm
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/nfpm" --version
+
+      - name: Build .deb package (Linux only)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p releases
+          bash packaging/build_deb.sh "${{ needs.version.outputs.version }}" "${{ matrix.deb_arch }}" "$PWD/releases"
+          ls -la releases/*.deb
+
+      - name: Test .deb install and smoke on this architecture (Linux only)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="$(ls releases/ocr-arsip_*_${{ matrix.deb_arch }}.deb)"
+          test -f "$deb"
+          sudo dpkg -i "$deb"
+          installed_version="$(dpkg-query -W -f='${Version}' ocr-arsip)"
+          case "$installed_version" in
+            "${{ needs.version.outputs.version }}"*) ;;
+            *) echo "GAGAL: versi terpasang $installed_version tidak cocok"; exit 1 ;;
+          esac
+          test -f /usr/share/ocr-arsip/install-method
+          export QT_QPA_PLATFORM=offscreen
+          export XDG_DATA_HOME="$(mktemp -d)"
+          export OCR_ARSIP_DISABLE_KEYRING=1
+          /opt/ocr-arsip/OCRArsip --smoke
+          sudo dpkg -r ocr-arsip
+
       - name: Smoke test the built app
         run: |
-          # Bukti minimum: aplikasi hasil build terbuka, worker hidup, OCR bisa dimuat.
+          # Bukti minimum: aplikasi hasil build terbuka, worker hidup, OCR bisa
+          # dimuat, dan jendela utama dibuat lalu ditutup.
           export QT_QPA_PLATFORM=offscreen
           exe="dist/OCRArsip/OCRArsip${{ runner.os == 'Windows' && '.exe' || '' }}"
           test -f "$exe"
@@ -274,8 +357,26 @@ jobs:
           path: releases/**
           if-no-files-found: error
 
+      - name: Ringkasan build ARM gagal
+        if: failure() && matrix.experimental
+        shell: bash
+        run: |
+          {
+            echo "### Build ARM \`${{ matrix.channel }}\` gagal (eksperimental)"
+            echo ""
+            echo "Target ARM bersifat eksperimental/opsional dan belum diuji di perangkat asli."
+            echo "Rilis x64 tetap dilanjutkan; artefak ARM yang gagal tidak diunggah."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ringkasan build ARM sukses
+        if: success() && matrix.experimental
+        shell: bash
+        run: |
+          echo "### Build ARM \`${{ matrix.channel }}\` sukses (eksperimental, belum diuji di perangkat asli)" >> "$GITHUB_STEP_SUMMARY"
+
   # ------------------------------------------------------------------
-  # 4. publish: satu job, hasil kedua OS -> satu GitHub Release, terbit.
+  # 4. publish: kumpulkan semua target -> satu GitHub Release draft ->
+  #    terbitkan paling akhir setelah semua unggahan selesai.
   # ------------------------------------------------------------------
   publish:
     needs: [version, build]
@@ -299,20 +400,53 @@ jobs:
           dotnet tool list -g | grep -i vpk
           $HOME/.dotnet/tools/vpk --help > /dev/null
 
-      - name: Download Windows build
+      - name: Download Windows build (x64)
         uses: actions/download-artifact@v4
         with:
           name: ocr-arsip-win-x64-${{ needs.version.outputs.tag }}
-          path: releases/win
+          path: releases/win-x64
 
-      - name: Download Linux build
+      - name: Download Linux build (x64)
         uses: actions/download-artifact@v4
         with:
-          name: ocr-arsip-linux-${{ needs.version.outputs.tag }}
+          name: ocr-arsip-linux-x64-${{ needs.version.outputs.tag }}
           path: releases/linux-x64
 
-      # Windows diunggah dulu tanpa --publish agar rilis tetap draft.
-      - name: Upload Windows assets (draft)
+      - name: Download Windows build (ARM, opsional)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ocr-arsip-win-arm64-${{ needs.version.outputs.tag }}
+          path: releases/win-arm64
+
+      - name: Download Linux build (ARM, opsional)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ocr-arsip-linux-arm64-${{ needs.version.outputs.tag }}
+          path: releases/linux-arm64
+
+      - name: Ringkasan status target ARM
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Status target ARM (eksperimental, belum diuji di perangkat asli)"
+            if [ -f releases/win-arm64/releases.win-arm64.json ]; then
+              echo "- win-arm64: tersedia"
+            else
+              echo "- win-arm64: gagal/tidak tersedia (tidak diunggah)"
+            fi
+            if compgen -G "releases/linux-arm64/*.deb" > /dev/null; then
+              echo "- linux-arm64: tersedia"
+            else
+              echo "- linux-arm64: gagal/tidak tersedia (tidak diunggah)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Semua unggahan memakai --merge tanpa --publish: rilis tetap draft
+      # sampai langkah publish paling akhir berhasil.
+      - name: Upload Windows x64 assets (draft)
         run: |
           export PATH="$HOME/.dotnet/tools:$PATH"
           tag="${{ needs.version.outputs.tag }}"
@@ -320,7 +454,7 @@ jobs:
           vpk upload github \
             --repoUrl "${{ env.REPO_URL }}" \
             --token "$GITHUB_TOKEN" \
-            --outputDir releases/win \
+            --outputDir releases/win-x64 \
             --channel win-x64 \
             --tag "$tag" \
             --releaseName "$release_name" \
@@ -328,9 +462,28 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # --publish hanya di langkah terakhir; bila langkah mana pun gagal rilis
-      # tetap draft.
-      - name: Upload Linux assets & publish release
+      - name: Upload Windows ARM assets (draft, bila tersedia)
+        shell: bash
+        run: |
+          if [ ! -f releases/win-arm64/releases.win-arm64.json ]; then
+            echo "Lewati unggah win-arm64: artefak tidak tersedia."
+            exit 0
+          fi
+          export PATH="$HOME/.dotnet/tools:$PATH"
+          tag="${{ needs.version.outputs.tag }}"
+          release_name="OCR Arsip ${tag#v}"
+          vpk upload github \
+            --repoUrl "${{ env.REPO_URL }}" \
+            --token "$GITHUB_TOKEN" \
+            --outputDir releases/win-arm64 \
+            --channel win-arm64 \
+            --tag "$tag" \
+            --releaseName "$release_name" \
+            --merge
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Linux x64 assets (draft)
         run: |
           export PATH="$HOME/.dotnet/tools:$PATH"
           tag="${{ needs.version.outputs.tag }}"
@@ -342,7 +495,81 @@ jobs:
             --channel linux-x64 \
             --tag "$tag" \
             --releaseName "$release_name" \
-            --merge \
-            --publish
+            --merge
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Linux ARM assets (draft, bila tersedia)
+        shell: bash
+        run: |
+          if [ ! -f releases/linux-arm64/releases.linux-arm64.json ]; then
+            echo "Lewati unggah linux-arm64: artefak tidak tersedia."
+            exit 0
+          fi
+          export PATH="$HOME/.dotnet/tools:$PATH"
+          tag="${{ needs.version.outputs.tag }}"
+          release_name="OCR Arsip ${tag#v}"
+          vpk upload github \
+            --repoUrl "${{ env.REPO_URL }}" \
+            --token "$GITHUB_TOKEN" \
+            --outputDir releases/linux-arm64 \
+            --channel linux-arm64 \
+            --tag "$tag" \
+            --releaseName "$release_name" \
+            --merge
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Kumpulkan paket .deb dan buat SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-debs
+          shopt -s nullglob
+          for f in releases/linux-x64/*.deb releases/linux-arm64/*.deb; do
+            cp "$f" release-debs/
+          done
+          shopt -u nullglob
+          ls release-debs/*_amd64.deb > /dev/null
+          (cd release-debs && sha256sum *.deb > SHA256SUMS)
+          cat release-debs/SHA256SUMS
+
+      - name: Upload paket .deb dan SHA256SUMS ke draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ needs.version.outputs.tag }}"
+          gh release upload "$tag" release-debs/*.deb release-debs/SHA256SUMS --clobber
+
+      - name: Tambahkan catatan ARM ke release draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ needs.version.outputs.tag }}"
+          existing="$(gh release view "$tag" --json body --jq .body 2>/dev/null || true)"
+          {
+            if [ -n "$existing" ]; then
+              printf '%s\n\n' "$existing"
+            fi
+            if ! printf '%s' "$existing" | grep -q "Catatan ARM (eksperimental)"; then
+              printf '%s\n' "## Catatan ARM (eksperimental)"
+              printf '%s\n' ""
+              printf '%s\n' "- Paket **Windows ARM64** dan **Linux ARM64** (\`.deb\` arm64) bersifat eksperimental dan **belum diuji di perangkat asli**."
+              printf '%s\n' "- Paket **x64** tetap jalur utama dan wajib untuk rilis."
+              printf '%s\n' "- Pembaruan \`.deb\` memeriksa GitHub Releases, mengunduh sesuai arsitektur, memverifikasi checksum SHA-256, lalu memasang via \`pkexec\` (tanpa Velopack)."
+            fi
+          } > release-notes.md
+          gh release edit "$tag" --notes-file release-notes.md
+
+      - name: Terbitkan release (langkah paling akhir)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ needs.version.outputs.tag }}"
+          gh release edit "$tag" --draft=false --latest

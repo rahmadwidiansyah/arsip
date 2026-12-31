@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OCR Arsip
+Comment=Pengelolaan arsip digital TVRI Jawa Tengah
+Exec=/opt/ocr-arsip/OCRArsip
+Icon=ocr-arsip
+Terminal=false
+Categories=Office;Utility;
+StartupWMClass=OCRArsip

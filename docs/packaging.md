@@ -16,8 +16,29 @@ Output: `dist/OCRArsip/`
 ```
 Output: `dist/OCRArsip/`
 
+### Linux `.deb` (nfpm)
+
+Setelah PyInstaller menghasilkan `dist/OCRArsip/`, bangun paket di host Linux dengan arsitektur yang sama:
+
+```bash
+./packaging/build_deb.sh <versi> amd64 releases   # x86_64
+./packaging/build_deb.sh <versi> arm64 releases   # ARM64 (eksperimental)
+```
+
+- Paket memasang aplikasi ke `/opt/ocr-arsip`, symlink `/usr/bin/ocr-arsip`, desktop entry, ikon, dan penanda `/usr/share/ocr-arsip/install-method`.
+- Hanya arsitektur `amd64` dan `arm64`; tidak ada build 32-bit.
+- CI menguji `.deb` dengan memasang paket di runner arsitektur masing-masing lalu menjalankan `--smoke`.
+- Pembaruan `.deb` tidak memakai Velopack: cek GitHub Releases, unduh sesuai arsitektur, verifikasi `SHA256SUMS` (SHA-256), lalu pasang via `pkexec dpkg -i`.
+
+### ARM64 eksperimental
+
+- Target Windows ARM64 (`windows-11-arm`, channel `win-arm64`) dan Linux ARM64 (`ubuntu-22.04-arm`, channel `linux-arm64`) bersifat eksperimental/opsional dan **belum diuji di perangkat asli**.
+- Kegagalan build ARM dicatat di ringkasan workflow; artefak ARM yang gagal tidak diunggah. Kegagalan x64 menggagalkan rilis.
+- Di Windows ARM64, `pyclipper` dikompilasi dari source (`pip install --no-binary=pyclipper pyclipper`).
+
 Catatan:
 - Build Windows **belum diverifikasi di lingkungan Linux ini**; jalankan smoke test di Windows target.
+- Smoke test `--smoke` memeriksa OCR, worker proses terpisah, lalu membuat dan menutup jendela utama.
 - Folder runtime (`data/`, `cache/`, `output/`, `config/`) harus dapat ditulis oleh user.
 - Kunci API di keyring OS tidak ikut dalam bundle; vault lokal (`data/secrets.vault` + `data/secret.key`) ikut jika dibackup.
 
