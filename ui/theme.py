@@ -439,7 +439,7 @@ QPushButton[chip="true"] {
     background: @card;
     color: @muted;
     border: 1px solid @border;
-    border-radius: 14px;
+    border-radius: {radius_chip}px;
     padding: 4px 12px;
     font-size: {caption}px;
     font-weight: 500;
@@ -1166,6 +1166,7 @@ def build_stylesheet(mode: str = "light") -> str:
         "radius_control": int(RADIUS.get("control") or 10),
         "radius_nav": int(RADIUS.get("nav") or 17),
         "radius_sidebar": int(RADIUS.get("sidebar") or 20),
+        "radius_chip": int(RADIUS.get("chip") or 999),
     }
     for name in sorted(sizes, key=len, reverse=True):
         css = css.replace("{" + name + "}px", f"{sizes[name]}px")

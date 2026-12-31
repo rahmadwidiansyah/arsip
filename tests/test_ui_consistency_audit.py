@@ -113,7 +113,11 @@ class UiConsistencyAuditTests(unittest.TestCase):
 
         for mode in ("light", "dark"):
             css = build_stylesheet(mode)
-            self.assertNotIn("999px", css)
+            # Chip/pil memakai radius penuh dari token; kontrol lain tetap 10px.
+            self.assertRegex(
+                css,
+                r'QPushButton\[chip="true"\]\s*\{[^}]*border-radius:\s*999px;',
+            )
             self.assertIn('QLineEdit[invalid="true"]', css)
             self.assertIn('QPushButton[tableAction="true"]', css)
             self.assertIn('QFrame[card="true"] QTableWidget', css)
