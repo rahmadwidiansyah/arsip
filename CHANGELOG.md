@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.2.0 (2026-12-31)
+
+### Features
+
+- Dukung ARM64 eksperimental, paket .deb, dan updater .deb
+  ([#3](https://github.com/rahmadwidiansyah/arsip/pull/3),
+  [`abb39f7`](https://github.com/rahmadwidiansyah/arsip/commit/abb39f7492b128d940fa5484acb48c2810bf0a75))
+
+
 ## v0.1.1 (2026-12-30)
 
 ### Bug Fixes
