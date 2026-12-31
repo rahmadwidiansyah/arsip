@@ -25,6 +25,7 @@ from core.settings import load_public_settings, save_settings
 from modules.sekre.service import service as sekre_service
 from ui.async_utils import submit_task
 from ui.widgets.flow_layout import FlowLayout
+from ui.widgets.row_hover import install_table_row_hover
 
 LOCAL_STATUS = "Belum terkirim (lokal)"
 
@@ -103,6 +104,7 @@ class _KkSubView(QWidget):
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)
+        install_table_row_hover(self._table)
         self._table.setShowGrid(False)
         self._table.setWordWrap(False)
         self._table.setTextElideMode(Qt.TextElideMode.ElideRight)
@@ -265,6 +267,7 @@ class _DibSubView(QWidget):
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)
+        install_table_row_hover(self._table)
         self._table.setShowGrid(False)
         self._table.setWordWrap(True)
         hh = self._table.horizontalHeader()
@@ -411,7 +414,7 @@ class SekreDataTab(QWidget):
         self.sep_label.setProperty("fieldLabel", True)
         self.sep_combo = QComboBox()
         self.sep_combo.addItems([";", ","])
-        self.sep_combo.setMaximumWidth(64)
+        self.sep_combo.setFixedWidth(76)
         self._load_separator_preference()
         self.sep_combo.currentTextChanged.connect(self._save_separator_preference)
 

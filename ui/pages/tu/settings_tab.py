@@ -185,7 +185,7 @@ class TuSettingsTab(QWidget):
 
         for label_text, widget in (
             ("Ambang kepercayaan OCR", self.confidence_spin),
-            ("Timeout AI", self.llm_timeout_spin),
+            ("Batas waktu AI", self.llm_timeout_spin),
         ):
             box = QVBoxLayout()
             box.setSpacing(4)

@@ -19,7 +19,7 @@ PALETTES: Dict[str, Dict[str, str]] = {
         "navy": "#1F3566",
         "ink": "#1C2436",
         "muted": "#505B75",
-        "subtle": "#6B7690",
+        "subtle": "#5C6880",
         "paper": "#E4E7EE",
         "card": "#F2F4F8",
         "card_alt": "#E9EDF4",
@@ -67,6 +67,20 @@ PALETTES: Dict[str, Dict[str, str]] = {
         "scroll_handle_hover": "rgba(28, 36, 54, 0.38)",
         "focus_ring": "#2F55A4",
         "row_hover": "#E9ECF3",
+        "on_sidebar": "#FFFFFF",
+        "sidebar_warn": "#FCD34D",
+        "danger_solid": "#96293A",
+        "danger_solid_hover": "#7A2030",
+        "on_danger_solid": "#FFFFFF",
+        "success_solid": "#135C41",
+        "success_solid_hover": "#0E4A33",
+        "on_success_solid": "#FFFFFF",
+        "warn_solid": "#9A6400",
+        "warn_solid_hover": "#7F4F00",
+        "on_warn_solid": "#FFFFFF",
+        "sidebar_card_bg": "rgba(255, 255, 255, 0.04)",
+        "filter_hover_overlay": "rgba(255, 255, 255, 0.10)",
+        "action_border_hover": "rgba(255, 255, 255, 0.45)",
     },
     "dark": {
         "navy": "#17213C",
@@ -120,6 +134,20 @@ PALETTES: Dict[str, Dict[str, str]] = {
         "scroll_handle_hover": "rgba(227, 232, 242, 0.32)",
         "focus_ring": "#8AA9EC",
         "row_hover": "#202737",
+        "on_sidebar": "#FFFFFF",
+        "sidebar_warn": "#F0C976",
+        "danger_solid": "#F2A5B0",
+        "danger_solid_hover": "#F8BEC6",
+        "on_danger_solid": "#2A1015",
+        "success_solid": "#8FD9BA",
+        "success_solid_hover": "#ADE6D0",
+        "on_success_solid": "#0D2A20",
+        "warn_solid": "#D9A93F",
+        "warn_solid_hover": "#E7BF66",
+        "on_warn_solid": "#2A1D05",
+        "sidebar_card_bg": "rgba(255, 255, 255, 0.04)",
+        "filter_hover_overlay": "rgba(255, 255, 255, 0.10)",
+        "action_border_hover": "rgba(255, 255, 255, 0.45)",
     },
 }
 
@@ -149,7 +177,7 @@ QLabel#brandEyebrow {
     font-weight: 500;
 }
 QLabel#brandTitle {
-    color: #FFFFFF;
+    color: @on_sidebar;
     font-size: 20px;
     font-weight: 600;
 }
@@ -167,7 +195,7 @@ QPushButton[nav="true"] {
     background: transparent;
     color: @sidebar_text;
     border: 1px solid transparent;
-    border-radius: 10px;
+    border-radius: 17px;
     padding: 8px 12px;
     text-align: left;
     font-size: 13px;
@@ -175,7 +203,7 @@ QPushButton[nav="true"] {
 }
 QPushButton[nav="true"]:hover {
     background: @sidebar_hover;
-    color: #FFFFFF;
+    color: @on_sidebar;
 }
 QPushButton[nav="true"]:checked {
     background: @sidebar_active;
@@ -191,7 +219,7 @@ QPushButton[role="sidebar"] {
     background: transparent;
     color: @sidebar_text;
     border: 1px solid @sidebar_border;
-    border-radius: 10px;
+    border-radius: 17px;
     padding: 8px 12px;
     text-align: left;
     font-size: 13px;
@@ -199,7 +227,7 @@ QPushButton[role="sidebar"] {
 }
 QPushButton[role="sidebar"]:hover {
     background: @sidebar_hover;
-    color: #FFFFFF;
+    color: @on_sidebar;
 }
 QPushButton[role="sidebar"][collapsed="true"] {
     padding: 8px;
@@ -214,10 +242,10 @@ QPushButton[role="sidebarIcon"] {
 }
 QPushButton[role="sidebarIcon"]:hover {
     background: @sidebar_hover;
-    color: #FFFFFF;
+    color: @on_sidebar;
 }
 QFrame#sidebarStatusCard {
-    background: rgba(255, 255, 255, 0.04);
+    background: @sidebar_card_bg;
     border: 1px solid @sidebar_border;
     border-radius: 10px;
 }
@@ -230,7 +258,7 @@ QLabel#sidebarStatusMuted {
     font-size: 12px;
 }
 QLabel#sidebarStatusMuted[tone="warn"] {
-    color: #FCD34D;
+    color: @sidebar_warn;
 }
 QLabel#pageTitle {
     font-size: 22px;
@@ -249,7 +277,7 @@ QPushButton[segment="true"] {
     background: transparent;
     color: @muted;
     border: 1px solid transparent;
-    border-radius: 999px;
+    border-radius: 16px;
     padding: 6px 16px;
     font-size: 13px;
     font-weight: 500;
@@ -269,6 +297,10 @@ QFrame[card="true"] {
     background: @card;
     border: 1px solid @border;
     border-radius: 16px;
+}
+/* Tabel di dalam kartu tidak perlu bingkai kedua (kartu sudah membingkai). */
+QFrame[card="true"] QTableWidget, QFrame[card="true"] QTableView {
+    border: none;
 }
 QFrame[card="true"][clickable="true"]:hover {
     background: @row_hover;
@@ -302,19 +334,19 @@ QLabel[cardValue="true"] {
 /* Beranda: tab filter pil (wadah background tab, tombol aktif = field). */
 QWidget#filterTabs {
     background: @table_header;
-    border-radius: 999px;
+    border-radius: 18px;
 }
 QWidget#filterTabs QPushButton[filterTab="true"] {
     background: transparent;
     color: @table_header_text;
     border: 1px solid transparent;
-    border-radius: 999px;
+    border-radius: 15px;
     padding: 5px 16px;
     font-size: 13px;
     font-weight: 500;
 }
 QWidget#filterTabs QPushButton[filterTab="true"]:hover:!checked {
-    background: rgba(255, 255, 255, 0.10);
+    background: @filter_hover_overlay;
 }
 QWidget#filterTabs QPushButton[filterTab="true"]:checked {
     background: @input_bg;
@@ -326,7 +358,7 @@ QWidget#filterTabs QPushButton[filterTab="true"]:checked {
 QLineEdit[search="true"] {
     background: @input_bg;
     border: 1px solid @border;
-    border-radius: 999px;
+    border-radius: 16px;
     padding: 7px 14px;
 }
 QLineEdit[search="true"]:focus {
@@ -411,7 +443,7 @@ QProgressBar[scoreBar="true"]::chunk {
     border-radius: 4px;
 }
 QLabel#secretBadge, QLabel#statusPill {
-    border-radius: 999px;
+    border-radius: 12px;
     padding: 4px 10px;
     font-size: 12px;
     font-weight: 500;
@@ -463,7 +495,7 @@ QLabel[stageStep="true"] {
     background: @card_alt;
     color: @subtle;
     border: 1px solid @border;
-    border-radius: 999px;
+    border-radius: 12px;
     padding: 4px 10px;
     font-size: 12px;
     font-weight: 500;
@@ -487,7 +519,7 @@ QPushButton[chip="true"] {
     background: @card;
     color: @muted;
     border: 1px solid @border;
-    border-radius: 999px;
+    border-radius: 14px;
     padding: 4px 12px;
     font-size: 12px;
     font-weight: 500;
@@ -533,7 +565,7 @@ QFrame#warningBanner QLabel {
 }
 QLabel#warningIcon {
     background: @warn_border;
-    color: #FFFFFF;
+    color: @warn_text;
     border-radius: 12px;
     font-weight: 600;
     font-size: 13px;
@@ -639,13 +671,13 @@ QPushButton[role="warnSoft"]:hover {
     border-color: @warn_border;
 }
 QPushButton[role="warnSolid"] {
-    background: @amber;
-    color: #FFFFFF;
-    border: 1px solid @amber;
+    background: @warn_solid;
+    color: @on_warn_solid;
+    border: 1px solid @warn_solid;
 }
 QPushButton[role="warnSolid"]:hover {
-    background: @warn_border;
-    border-color: @warn_border;
+    background: @warn_solid_hover;
+    border-color: @warn_solid_hover;
 }
 QPushButton[role="successSoft"] {
     background: @success_soft;
@@ -656,13 +688,13 @@ QPushButton[role="successSoft"]:hover {
     border-color: @success;
 }
 QPushButton[role="successSolid"] {
-    background: @success;
-    color: #FFFFFF;
-    border: 1px solid @success;
+    background: @success_solid;
+    color: @on_success_solid;
+    border: 1px solid @success_solid;
 }
 QPushButton[role="successSolid"]:hover {
-    background: @success_text;
-    border-color: @success_text;
+    background: @success_solid_hover;
+    border-color: @success_solid_hover;
 }
 QPushButton[role="dangerSoft"] {
     background: @danger_soft;
@@ -673,37 +705,46 @@ QPushButton[role="dangerSoft"]:hover {
     border-color: @danger;
 }
 QPushButton[role="dangerSolid"] {
-    background: @danger;
-    color: #FFFFFF;
-    border: 1px solid @danger;
+    background: @danger_solid;
+    color: @on_danger_solid;
+    border: 1px solid @danger_solid;
 }
 QPushButton[role="dangerSolid"]:hover {
-    background: #B91C1C;
-    border-color: #B91C1C;
+    background: @danger_solid_hover;
+    border-color: @danger_solid_hover;
 }
 QPushButton[role="actionGreen"] {
     background: @action_green;
-    color: #FFFFFF;
+    color: @action_icon;
     border: 1px solid @action_green;
 }
 QPushButton[role="actionGreen"]:hover {
-    border-color: rgba(255, 255, 255, 0.45);
+    border-color: @action_border_hover;
 }
 QPushButton[role="actionTeal"] {
     background: @action_teal;
-    color: #FFFFFF;
+    color: @action_icon;
     border: 1px solid @action_teal;
 }
 QPushButton[role="actionTeal"]:hover {
-    border-color: rgba(255, 255, 255, 0.45);
+    border-color: @action_border_hover;
 }
 QPushButton[role="actionRed"] {
     background: @action_red;
-    color: #FFFFFF;
+    color: @action_icon;
     border: 1px solid @action_red;
 }
 QPushButton[role="actionRed"]:hover {
-    border-color: rgba(255, 255, 255, 0.45);
+    border-color: @action_border_hover;
+}
+QPushButton[tableAction="true"] {
+    border-radius: 8px;
+    padding: 2px 12px;
+    font-size: 12px;
+}
+QLabel[errorText="true"] {
+    font-size: 12px;
+    color: @danger;
 }
 QPushButton[cardRow="true"] {
     background: transparent;
@@ -734,6 +775,13 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit {
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus {
     border: 1px solid @focus_ring;
+}
+QLineEdit[invalid="true"] {
+    border: 1px solid @danger;
+    background: @danger_soft;
+}
+QLineEdit[invalid="true"]:focus {
+    border-color: @danger;
 }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QPlainTextEdit:disabled {
     background: @disabled_bg;
@@ -800,9 +848,16 @@ QComboBox QAbstractItemView {
     background: @card;
     color: @ink;
     border: 1px solid @border;
+    border-radius: 10px;
+    padding: 4px;
     selection-background-color: @accent_soft;
-    selection-color: @ink;
+    selection-color: @accent_soft_text;
     outline: none;
+}
+QComboBox QAbstractItemView::item {
+    min-height: 26px;
+    padding: 4px 8px;
+    border-radius: 6px;
 }
 QCheckBox {
     spacing: 8px;
@@ -923,7 +978,7 @@ QTabBar::tab {
     background: transparent;
     color: @muted;
     border: 1px solid transparent;
-    border-radius: 999px;
+    border-radius: 15px;
     padding: 6px 16px;
     margin-right: 4px;
     font-size: 13px;

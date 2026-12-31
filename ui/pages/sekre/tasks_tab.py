@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from modules.sekre.service import service as sekre_service
 from src import drive_fetcher
 from ui.async_utils import submit_task
+from ui.widgets.row_hover import install_table_row_hover
 
 
 class SekreTasksTab(QWidget):
@@ -66,16 +67,9 @@ class SekreTasksTab(QWidget):
         source_layout.setContentsMargins(20, 16, 20, 16)
         source_layout.setSpacing(12)
 
-        source_head = QHBoxLayout()
         source_title = QLabel("Sumber dokumen PDF (Lokal / Google Drive)")
         source_title.setProperty("sectionTitle", True)
-        self.new_job_btn = QPushButton("Tugas Baru")
-        self.new_job_btn.setProperty("role", "primary")
-        self.new_job_btn.clicked.connect(self.open_new_job_dialog)
-        source_head.addWidget(source_title)
-        source_head.addStretch(1)
-        source_head.addWidget(self.new_job_btn)
-        source_layout.addLayout(source_head)
+        source_layout.addWidget(source_title)
 
         source_card = QHBoxLayout()
         source_card.setSpacing(8)
@@ -141,9 +135,10 @@ class SekreTasksTab(QWidget):
         hh.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         hh.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        for col, width in ((1, 88), (3, 136), (4, 108)):
+        for col, width in ((1, 88), (3, 136), (4, 200)):
             hh.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
             self.tasks_table.setColumnWidth(col, width)
+        install_table_row_hover(self.tasks_table)
         tasks_layout.addWidget(self.tasks_table, 1)
 
         self.empty_label = QLabel(
@@ -339,7 +334,7 @@ class SekreTasksTab(QWidget):
                 "cancelled": "muted",
             }.get(status, "neutral")
             if status == "review":
-                action, role = "Review", "warnSoft"
+                action, role = "Tinjau", "warnSoft"
             elif status == "completed":
                 action, role = "Buka", "successSoft"
             elif status in {"failed", "cancelled"}:
@@ -390,7 +385,7 @@ class SekreTasksTab(QWidget):
             elif sync_status == "failed":
                 status, tone, action, role = "Gagal kirim", "danger", "Kirim", "dangerSoft"
             elif state == "review":
-                status, tone, action, role = "Perlu review", "warn", "Review", "warnSoft"
+                status, tone, action, role = "Perlu review", "warn", "Tinjau", "warnSoft"
             else:
                 status, tone, action, role = "Selesai", "success", "Buka", "successSoft"
             entries.append(
@@ -433,7 +428,7 @@ class SekreTasksTab(QWidget):
             btn = QPushButton(entry["action"])
             btn.setProperty("role", entry["btn_role"])
             btn.setFixedHeight(28)
-            btn.setStyleSheet("padding: 2px 12px; font-size: 12px;")
+            btn.setProperty("tableAction", True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             if entry["kind"] == "processing":
                 btn.setEnabled(False)
@@ -447,12 +442,13 @@ class SekreTasksTab(QWidget):
                 del_btn = QPushButton("Hapus")
                 del_btn.setProperty("role", "dangerSoft")
                 del_btn.setFixedHeight(28)
-                del_btn.setStyleSheet("padding: 2px 10px; font-size: 12px;")
+                del_btn.setProperty("tableAction", True)
                 del_btn.setCursor(Qt.CursorShape.PointingHandCursor)
                 del_btn.clicked.connect(
                     lambda _checked=False, bid=entry.get("bundle_id"): self._delete_bundle(bid)
                 )
                 action_lay.addWidget(del_btn)
+            action_lay.addStretch(1)
             self.tasks_table.setItem(r, 4, QTableWidgetItem(""))
             self.tasks_table.setCellWidget(r, 4, action_host)
 
@@ -666,7 +662,7 @@ class SekreTasksTab(QWidget):
                     "hal": str(bundle.get("hal") or "-"),
                     "status": "Perlu review",
                     "tone": "warn",
-                    "action": "Review",
+                    "action": "Tinjau",
                     "btn_role": "warnSoft",
                     "bundle": bundle,
                     "pdf_path": self._last_pdf,

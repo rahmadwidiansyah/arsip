@@ -113,7 +113,7 @@ class TuPage(ModuleWorkspaceShell):
         if not preview:
             self._review_dirty = True
         self.review_tab.load_job(job_id, preview=preview)
-        self.set_tab_label("review", "Preview" if preview else "Review")
+        self.set_tab_label("review", "Pratinjau" if preview else "Review")
         self.set_tab_visible("review", True)
         self.set_current_tab("review")
 

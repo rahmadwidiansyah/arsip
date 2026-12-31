@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 
 from modules import get_module, list_modules
 from ui.icons import make_icon
+from ui.widgets.row_hover import RowHoverController
 from ui.theme import active_palette
 
 _ROLE_SUBTITLE = Qt.ItemDataRole.UserRole + 1
@@ -229,6 +230,13 @@ class HistoryDelegate(QStyledItemDelegate):
         super().__init__(parent)
         self._on_action = on_action
         self._view = view
+        self._hover_row = -1
+
+    def set_hover_row(self, row: int) -> None:
+        if row == self._hover_row:
+            return
+        self._hover_row = row
+        self._view.viewport().update()
 
     # ------------------------------------------------------------------
     # Ukur
@@ -266,6 +274,8 @@ class HistoryDelegate(QStyledItemDelegate):
         rect = option.rect
         if option.state & QStyle.StateFlag.State_Selected:
             painter.fillRect(rect, QColor(pal["accent_soft"]))
+        elif index.row() == self._hover_row:
+            painter.fillRect(rect, QColor(pal["row_hover"]))
         title = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
         subtitle = str(model.data(index, _ROLE_SUBTITLE) or "")
         ink, muted = QColor(pal["ink"]), QColor(pal["muted"])
@@ -344,7 +354,7 @@ class HistoryDelegate(QStyledItemDelegate):
         painter.drawText(chip, Qt.AlignmentFlag.AlignCenter, elided)
 
     def _paint_action(self, painter: Any, rect, pal: Dict[str, str]) -> None:
-        icon_color = pal.get("action_icon", "#FFFFFF")
+        icon_color = pal["action_icon"]
         for i, (_action, icon_name, color_key) in enumerate(_ACTION_SPECS):
             box = _action_button_rects(rect)[i][1]
             painter.setPen(Qt.PenStyle.NoPen)
@@ -565,6 +575,11 @@ class HomePage(QWidget):
         self.history_view.setFrameShape(QFrame.Shape.NoFrame)
         self._history_delegate = HistoryDelegate(self._on_action_clicked, self.history_view, parent=self)
         self.history_view.setItemDelegate(self._history_delegate)
+        self._history_hover = RowHoverController(
+            self.history_view,
+            self._history_delegate.set_hover_row,
+            parent=self,
+        )
         self._action_filter = _ActionEventFilter(self.history_view, self._on_action_clicked, parent=self)
         self.history_view.viewport().installEventFilter(self._action_filter)
         self.history_view.clicked.connect(self._on_row_clicked)

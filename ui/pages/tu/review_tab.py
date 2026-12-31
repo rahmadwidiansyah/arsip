@@ -219,7 +219,7 @@ class TuReviewTab(QWidget):
         self.no_folder_edit = QLineEdit()
         self.drive_url_edit = QLineEdit()
         self.drive_url_edit.setReadOnly(True)
-        self.drive_url_edit.setPlaceholderText("Link PDF sumber")
+        self.drive_url_edit.setPlaceholderText("Tautan PDF sumber")
         self.save_index2_check = QCheckBox("Simpan indeks 2 baru ke master")
 
         def add_field(row: int, col: int, label_text: str, widget: QWidget, span: int = 1) -> None:
@@ -244,7 +244,7 @@ class TuReviewTab(QWidget):
         add_field(3, 1, "No. rak", self.rack_edit)
         add_field(4, 0, "No. box", self.no_box_edit)
         add_field(4, 1, "No. folder", self.no_folder_edit)
-        add_field(5, 0, "Link Drive PDF", self.drive_url_edit, 2)
+        add_field(5, 0, "Tautan Drive PDF", self.drive_url_edit, 2)
         berkas_layout.addLayout(berkas)
         layout.addWidget(berkas_card)
 

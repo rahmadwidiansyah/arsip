@@ -26,12 +26,6 @@ _ICON_PATHS: Dict[str, str] = {
     "back": (
         '<path d="M19 12H5M11 6l-6 6 6 6" stroke="{c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'
     ),
-    "dashboard": (
-        '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5" stroke="{c}" stroke-width="1.75"/>'
-        '<rect x="13.5" y="3.5" width="7" height="7" rx="1.5" stroke="{c}" stroke-width="1.75"/>'
-        '<rect x="3.5" y="13.5" width="7" height="7" rx="1.5" stroke="{c}" stroke-width="1.75"/>'
-        '<rect x="13.5" y="13.5" width="7" height="7" rx="1.5" stroke="{c}" stroke-width="1.75"/>'
-    ),
     "tasks": (
         '<path d="M9 6h11M9 12h11M9 18h11" stroke="{c}" stroke-width="1.75" stroke-linecap="round"/>'
         '<circle cx="4.5" cy="6" r="1.2" fill="{c}"/>'
@@ -111,7 +105,7 @@ _ICON_PATHS: Dict[str, str] = {
 }
 
 
-def make_icon(name: str, color: str = "#E5E7EB", size: int = 16) -> QIcon:
+def make_icon(name: str, color: str, size: int = 16) -> QIcon:
     body = _ICON_PATHS.get(name, "").format(c=color)
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">{body}</svg>'

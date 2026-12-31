@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -224,6 +225,14 @@ class NewJobDialog(QDialog):
         self._rows_layout.setContentsMargins(0, 0, 0, 0)
         self._rows_layout.setSpacing(6)
         self._rows_layout.addStretch(1)
+        self._empty_rows_label = QLabel(
+            "Belum ada tautan Google Drive.\nTempel tautan atau klik \"Tambah baris\"."
+        )
+        self._empty_rows_label.setProperty("helper", True)
+        self._empty_rows_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._empty_rows_label.setWordWrap(True)
+        self._rows_layout.addWidget(self._empty_rows_label)
+        self._rows_layout.addStretch(1)
         self._rows_scroll.setWidget(self._rows_host)
         layout.addWidget(self._rows_scroll, 2)
 
@@ -315,14 +324,21 @@ class NewJobDialog(QDialog):
             lambda text, r=row: self._on_row_url_changed(r, text)
         )
         self._rows.append(row)
-        self._rows_layout.insertWidget(self._rows_layout.count() - 1, row)
+        self._rows_layout.insertWidget(len(self._rows) - 1, row)
+        self._sync_empty_rows_state()
         self._validate_entries()
+
+    def _sync_empty_rows_state(self) -> None:
+        label = getattr(self, "_empty_rows_label", None)
+        if label is not None:
+            label.setVisible(not self._rows)
 
     def remove_drive_row(self, row: _DriveRow) -> None:
         if row in self._rows:
             self._rows.remove(row)
             row.setParent(None)
             row.deleteLater()
+        self._sync_empty_rows_state()
         self._validate_entries()
 
     def add_local_files(self, paths: List[str]) -> None:

@@ -78,14 +78,14 @@ class TuSavedRowsTab(QWidget):
         self.export_btn = QPushButton("Ekspor XLSX")
         self.export_btn.setProperty("role", "secondary")
         self.export_btn.clicked.connect(self.export_xlsx)
-        self.reset_btn = QPushButton("Reset output")
+        self.reset_btn = QPushButton("Reset keluaran")
         self.reset_btn.setProperty("role", "danger")
         self.reset_btn.clicked.connect(self.reset_output)
         sep_lbl = QLabel("Pemisah TSV")
         sep_lbl.setProperty("fieldLabel", True)
         self.sep_combo = QComboBox()
         self.sep_combo.addItems([";", ","])
-        self.sep_combo.setMaximumWidth(56)
+        self.sep_combo.setFixedWidth(76)
         self.sep_combo.setToolTip(
             "Pemisah argumen rumus TSV (; untuk lokal Indonesia, , untuk US)"
         )
@@ -302,8 +302,8 @@ class TuSavedRowsTab(QWidget):
         if (
             QMessageBox.question(
                 self,
-                "Reset output",
-                "Reset file output XLSX? Data DIB di database tetap aman.",
+                "Reset keluaran",
+                "Atur ulang berkas keluaran XLSX? Data DIB di database tetap aman.",
             )
             != _MSG_YES
         ):
@@ -311,7 +311,7 @@ class TuSavedRowsTab(QWidget):
         try:
             tu_service.reset_output()
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "Gagal reset output", str(exc))
+            QMessageBox.warning(self, "Gagal mengatur ulang keluaran", str(exc))
         self.refresh()
 
     # ------------------------------------------------------------------

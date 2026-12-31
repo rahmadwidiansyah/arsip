@@ -119,7 +119,7 @@ class SekreReviewTab(QWidget):
         bar.addWidget(sep_lbl)
         self.sep_combo = QComboBox()
         self.sep_combo.addItems([";", ","])
-        self.sep_combo.setMaximumWidth(56)
+        self.sep_combo.setFixedWidth(76)
         self.sep_combo.setToolTip("Pemisah argumen rumus TSV (; untuk lokal Indonesia, , untuk US)")
         self._load_separator_preference()
         self.sep_combo.currentTextChanged.connect(self._save_separator_preference)
@@ -268,7 +268,7 @@ class SekreReviewTab(QWidget):
         add_field(archive, 3, 1, "No. box", self.box_edit)
         add_field(archive, 4, 0, "No. folder", self.folder_edit)
         add_field(archive, 4, 1, "Nomor surat tugas", self.nomor_surat_tugas_edit)
-        add_field(archive, 5, 0, "Link digitalisasi", self.link_edit, 2)
+        add_field(archive, 5, 0, "Tautan digitalisasi", self.link_edit, 2)
         archive_layout.addWidget(self.digitalisasi_check)
         add_field(archive, 6, 0, "Keterangan", self.keterangan_edit, 2)
 

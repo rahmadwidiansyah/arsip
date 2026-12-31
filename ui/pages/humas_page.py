@@ -7,9 +7,9 @@ from typing import Optional
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame,
-    QHBoxLayout,
     QLabel,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -35,18 +35,20 @@ class HumasPage(QWidget):
         card.setProperty("card", True)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(24, 40, 24, 40)
-        card_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         card_layout.setSpacing(8)
 
         title = QLabel("Segera hadir. Format arsip belum ditentukan.")
         title.setProperty("sectionTitle", True)
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setWordWrap(True)
+        title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         card_layout.addWidget(title)
 
         helper = QLabel("Modul Humas disiapkan untuk menerima data arsip pada fase berikutnya.")
         helper.setProperty("helper", True)
         helper.setAlignment(Qt.AlignmentFlag.AlignCenter)
         helper.setWordWrap(True)
+        helper.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         card_layout.addWidget(helper)
 
         outer.addWidget(card)

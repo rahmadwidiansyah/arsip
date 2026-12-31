@@ -1216,7 +1216,7 @@ class SettingsGlobalPage(QWidget):
     def _on_ocr_probe_result(self, result: Dict[str, Any]) -> None:
         if result.get("ok"):
             self.ocr_status_label.setText(
-                f"Mesin OCR {result.get('api')} siap dipakai untuk halaman scan."
+                f"Mesin OCR {result.get('api')} siap dipakai untuk halaman pindai."
             )
             _set_tone(self.ocr_status_label, "success")
             self._set_activity("Mesin OCR siap dipakai.", "success")
