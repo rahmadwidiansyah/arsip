@@ -48,6 +48,24 @@ python -m core.backup restore /path/ocr-arsip-backup.zip
 
 Arsip backup memuat data permanen (settings, master, skill, DB, vault rahasia). Simpan file backup di lokasi aman.
 
+## Instalasi paket rilis
+
+Unduh artefak dari halaman [GitHub Releases](https://github.com/rahmadwidiansyah/arsip/releases).
+
+### Linux (.deb)
+
+Tersedia paket Debian untuk arsitektur `amd64` (x86_64) dan `arm64`:
+
+```bash
+sudo apt install ./ocr-arsip_<versi>_amd64.deb   # atau _arm64.deb
+```
+
+Pembaruan aplikasi `.deb` tidak memakai Velopack: aplikasi memeriksa GitHub Releases, mengunduh `.deb` sesuai arsitektur, memverifikasi checksum SHA-256 (`SHA256SUMS`), lalu memasangnya melalui `pkexec dpkg -i`.
+
+### Catatan ARM64 (eksperimental)
+
+Build **Windows ARM64** (`win-arm64`) dan **Linux ARM64** (`linux-arm64`, `.deb arm64`) bersifat eksperimental dan opsional. Keduanya **belum diuji di perangkat asli**. Build x64 (`win-x64`, `linux-x64`, `.deb amd64`) adalah jalur utama dan wajib sukses untuk rilis. Pada Windows ARM64, `pyclipper` dikompilasi dari source.
+
 ## Build paket
 
 PyInstaller (jalankan di OS target):
@@ -61,3 +79,9 @@ PyInstaller (jalankan di OS target):
 ```
 
 Skrip Linux memakai `pip` dari interpreter (`.venv/bin/python` secara default) dan otomatis fallback ke `uv pip` bila pip tidak tersedia di venv. Output ada di `dist/OCRArsip/`.
+
+Paket `.deb` (nfpm) dapat dibangun setelah PyInstaller di host Linux dengan arsitektur yang sama:
+
+```bash
+./packaging/build_deb.sh <versi> amd64 releases   # atau arm64
+```

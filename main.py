@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import multiprocessing
+import os
 import sys
 from typing import Optional, Sequence
 
@@ -14,22 +15,30 @@ logger = logging.getLogger("ocr-arsip.main")
 
 
 def _run_smoke_test() -> int:
-    """Bukti minimum untuk CI: bootstrap OK, worker bisa hidup, OCR bisa dimuat."""
-    from core.ocr_smoke import ocr_engine_smoke
-    from core.ocr_smoke import worker_smoke
+    """Bukti minimum untuk CI: bootstrap OK, worker hidup, OCR, jendela utama."""
+    os.environ.setdefault("OCR_ARSIP_SMOKE", "1")
+    from core.ocr_smoke import ocr_engine_smoke, ui_smoke, worker_smoke
 
     bootstrap_ok, bootstrap_msg = ocr_engine_smoke()
     print(f"[smoke] OCR: {'OK' if bootstrap_ok else 'GAGAL'} ({bootstrap_msg})")
     worker_ok, worker_msg = worker_smoke()
     print(f"[smoke] Worker: {'OK' if worker_ok else 'GAGAL'} ({worker_msg})")
-    return 0 if (bootstrap_ok and worker_ok) else 1
+    ui_ok, ui_msg = ui_smoke()
+    print(f"[smoke] UI: {'OK' if ui_ok else 'GAGAL'} ({ui_msg})")
+    return 0 if (bootstrap_ok and worker_ok and ui_ok) else 1
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     multiprocessing.freeze_support()
 
+    raw_args = list(sys.argv if argv is None else argv)
+    # Mode smoke test (dipakai CI): OCR, worker, dan jendela utama diuji lalu
+    # keluar. Dilewati sebelum startup Velopack agar tidak ada auto-update.
+    if "--smoke" in raw_args:
+        return _run_smoke_test()
+
     # Velopack: logika startup harus pertama (bisa restart proses untuk update).
-    # No-op saat dijalankan dari source.
+    # No-op saat dijalankan dari source, mode smoke, atau paket .deb.
     from core.updater import run_velopack_startup
 
     run_velopack_startup()
@@ -46,12 +55,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    # Mode smoke test (dipakai CI): buka aplikasi sebentar, pastikan worker hidup
-    # dan mesin OCR bisa dimuat, lalu keluar. Tidak membuka jendela.
-    if "--smoke" in [a for a in (argv or sys.argv if argv is None else argv)]:
-        return _run_smoke_test()
-
-    app = QApplication.instance() or QApplication(list(argv) if argv else sys.argv)
+    app = QApplication.instance() or QApplication(raw_args)
     app.setApplicationName("OCR Arsip")
     app.setOrganizationName("TVRI Jawa Tengah")
     apply_theme(app)

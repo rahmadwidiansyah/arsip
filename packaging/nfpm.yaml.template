@@ -1,0 +1,43 @@
+name: ocr-arsip
+arch: __ARCH__
+platform: linux
+version: __VERSION__
+release: "1"
+section: utils
+priority: optional
+maintainer: "TVRI Jawa Tengah <rahmadwidiansyah@users.noreply.github.com>"
+description: |
+  Aplikasi desktop lokal (PySide6) untuk membantu pengarsipan dokumen TVRI.
+  Mengekstrak teks PDF (text layer / RapidOCR untuk halaman scan), menjalankan
+  ekstraksi AI, lalu menyiapkan hasil arsip per modul.
+homepage: https://github.com/rahmadwidiansyah/arsip
+license: MIT
+depends:
+  - libc6
+  - libdbus-1-3
+  - libegl1
+  - libgl1
+  - libgles2
+  - libxkbcommon-x11-0
+  - libxcb-cursor0
+  - libxcb-icccm4
+  - libxcb-image0
+  - libxcb-keysyms1
+  - libxcb-randr0
+  - libxcb-render-util0
+  - libxcb-shape0
+  - libxcb-xfixes0
+  - libxcb-xinerama0
+contents:
+  - src: __PACKDIR__
+    dst: /opt/ocr-arsip
+    type: tree
+  - src: /opt/ocr-arsip/OCRArsip
+    dst: /usr/bin/ocr-arsip
+    type: symlink
+  - src: __ROOT__/packaging/ocr-arsip.desktop
+    dst: /usr/share/applications/ocr-arsip.desktop
+  - src: __ROOT__/packaging/ocr-arsip.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/ocr-arsip.svg
+  - src: __ROOT__/packaging/deb/install-method
+    dst: /usr/share/ocr-arsip/install-method
