@@ -7,7 +7,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from core.references import MasterReferenceStatus  # noqa: E402
@@ -698,7 +698,7 @@ class UiHeadlessTests(unittest.TestCase):
 
 
 class BerandaRedesignTests(unittest.TestCase):
-    """Beranda PR 3: pill modul, riwayat QTableView + model, dan keadaan kosong/gagal."""
+    """Beranda PR 3: kartu modul, riwayat QTableView + model, filter, cari, keadaan kosong/gagal."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -714,30 +714,39 @@ class BerandaRedesignTests(unittest.TestCase):
     @staticmethod
     def _fake_jobs():
         import time
+        from datetime import datetime, timedelta
 
-        now = time.time()
+        now = datetime.now()
+        today = now.replace(hour=9, minute=0, second=0, microsecond=0)
+        yesterday = today - timedelta(days=1)
+        older = today - timedelta(days=5)
+        t_today = time.mktime(today.timetuple())
+        t_y15 = time.mktime(yesterday.replace(hour=15).timetuple())
+        t_y9 = time.mktime(yesterday.replace(hour=9).timetuple())
+        t_old = time.mktime(older.replace(hour=8).timetuple())
         return [
             {
                 "id": "j1", "module": "tu", "label": "Permohonan Produksi Iklan",
                 "name": "", "drive_url": "", "no_berkas_override": "1900",
-                "status": "review", "stage_detail": "", "created_at": now - 3600,
+                "status": "review", "progress": 50, "stage_detail": "",
+                "created_at": t_today,
             },
             {
                 "id": "j2", "module": "sekre", "label": "Agenda 1901",
                 "name": "", "drive_url": "https://drive.google.com/file/d/abc123/x",
-                "no_berkas_override": "1901", "status": "failed",
-                "stage_detail": "Halaman 2 tidak terbaca", "created_at": now - 90000,
+                "no_berkas_override": "1901", "status": "failed", "progress": 100,
+                "stage_detail": "Halaman 2 tidak terbaca", "created_at": t_y15,
             },
             {
                 "id": "j3", "module": "tu", "label": "", "name": "surat_pemasukan.pdf",
-                "drive_url": "", "no_berkas_override": "", "status": "completed",
-                "stage_detail": "", "created_at": now - 100000,
+                "drive_url": "", "no_berkas_override": "", "status": "completed", "progress": 100,
+                "stage_detail": "", "created_at": t_y9,
             },
             {
                 "id": "j4", "module": "humas", "label": "", "name": "",
                 "drive_url": "https://drive.google.com/file/d/xyz789/view",
-                "no_berkas_override": "", "status": "queued",
-                "stage_detail": "", "created_at": now - 500000,
+                "no_berkas_override": "", "status": "queued", "progress": 0,
+                "stage_detail": "", "created_at": t_old,
             },
         ]
 
@@ -771,31 +780,149 @@ class BerandaRedesignTests(unittest.TestCase):
             ["j1", "j2", "j3"],
         )
 
-    def test_refresh_summary_pills_and_filtering(self) -> None:
+    def test_refresh_summary_cards_and_filtering(self) -> None:
         from unittest.mock import patch
 
         page = self._make_page()
         with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         self.assertEqual(len(page._entries), 4)
-        # Pill ringkasan modul.
-        self.assertIn("1 perlu review", page.module_cards["tu"].text())
-        self.assertIn("segera", page.module_cards["humas"].text())
-        # Baris: 3 grup hari + 4 tugas.
+        # Kartu ringkasan modul: gagal diprioritaskan, lalu perlu review; Humas placeholder.
+        self.assertEqual(page.module_cards["tu"].value(), "1 perlu review")
+        self.assertEqual(page.module_cards["sekre"].value(), "1 gagal")
+        self.assertEqual(page.module_cards["humas"].value(), "Segera hadir")
+        # Baris: 3 grup hari + 4 tugas (timestamp deterministik).
         self.assertEqual(page._history_model.rowCount(), 7)
         # Filter "Perlu review".
         page._set_filter("review")
-        self.assertEqual(len(page._history_model.entries_in_view()), 1)
+        self.assertEqual(
+            [e["job_id"] for e in page._history_model.entries_in_view()], ["j1"]
+        )
         # Filter "Gagal".
         page._set_filter("failed")
-        self.assertEqual(len(page._history_model.entries_in_view()), 1)
-        # Kembali "Semua" + tombol lihat semua.
+        self.assertEqual(
+            [e["job_id"] for e in page._history_model.entries_in_view()], ["j2"]
+        )
+        # Kembali "Semua".
         page._set_filter("all")
         self.assertEqual(len(page._history_model.entries_in_view()), 4)
+        # Tombol lihat semua.
         page._toggle_show_all()
         self.assertEqual(page._show_all_btn.text(), "Tampilkan 10 terbaru")
         page._toggle_show_all()
         self.assertEqual(page._show_all_btn.text(), "Lihat semua")
+
+    def test_home_search_filters_entries(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        page._search_edit.setText("Permohonan")
+        self.assertEqual(
+            [e["job_id"] for e in page._history_model.entries_in_view()], ["j1"]
+        )
+        # Subtitle juga ikut dicari (case-insensitif).
+        page._search_edit.setText("agenda 1901")
+        self.assertEqual(
+            [e["job_id"] for e in page._history_model.entries_in_view()], ["j2"]
+        )
+        # Kosongkan kembali.
+        page._search_edit.clear()
+        self.assertEqual(len(page._history_model.entries_in_view()), 4)
+
+    def test_history_row_heights_explicit(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        view = page.history_view
+        for r in range(page._history_model.rowCount()):
+            kind = page._history_model.data(page._history_model.index(r, 0), Qt.ItemDataRole.UserRole + 2)
+            expected = 32 if kind == "group" else 52
+            self.assertEqual(view.rowHeight(r), expected, f"baris {r}")
+
+    def test_action_column_hit_test(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        page.resize(1000, 600)
+        page.show()
+        self.app.processEvents()
+        # Baris tugas pertama (j1 = grup hari ini, lalu j1).
+        from ui.pages.home_page import _action_button_rects
+
+        model = page._history_model
+        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        index = model.index(row, 4)
+        rect = page.history_view.visualRect(index)
+        filt = page._action_filter
+        boxes = [box for _a, box in _action_button_rects(rect)]
+        self.assertEqual(filt._hit_action(index, boxes[0].center()), "review")
+        self.assertEqual(filt._hit_action(index, boxes[1].center()), "retry")
+        self.assertEqual(filt._hit_action(index, boxes[2].center()), "delete")
+        # Di luar tombol (celah 4px antara tombol 1 dan 2) -> tidak ada aksi.
+        gap_x = rect.center().x() - 18
+        self.assertIsNone(filt._hit_action(index, QPoint(gap_x, rect.center().y())))
+        # Kolom selain Aksi -> tidak ada aksi.
+        self.assertIsNone(filt._hit_action(model.index(row, 0), boxes[0].center()))
+
+    def test_action_retry_requeues_job(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        model = page._history_model
+        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        with patch("src.jobs.retry_job", return_value=True) as mock_retry:
+            page._on_action_clicked(row, "retry")
+        mock_retry.assert_called_once_with("j1")
+
+    def test_action_review_emits_open_job(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        model = page._history_model
+        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        emitted: list = []
+        page.open_job_requested.connect(lambda j: emitted.append(j))
+        page._on_action_clicked(row, "review")
+        self.assertEqual(emitted, ["j1"])
+
+    def test_action_delete_confirms_and_deletes(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        model = page._history_model
+        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        with patch.object(page, "_confirm_delete", return_value=True), patch(
+            "src.jobs.delete_job", return_value=True
+        ) as mock_del, patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            page._on_action_clicked(row, "delete")
+        mock_del.assert_called_once_with("j1")
+        # Batal dikonfirmasi -> tidak hapus.
+        with patch.object(page, "_confirm_delete", return_value=False), patch(
+            "src.jobs.delete_job"
+        ) as mock_cancel, patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            # Jalur batal: tidak ada hapus, tidak ada refresh -> baris tetap valid.
+            page._on_action_clicked(row, "delete")
+        mock_cancel.assert_not_called()
+
+    def test_status_label_with_progress(self) -> None:
+        from ui.pages.home_page import _status_label
+
+        self.assertEqual(_status_label({"status": "running", "progress": 60}), "Diproses 60%")
+        self.assertEqual(_status_label({"status": "running", "progress": 0}), "Diproses")
+        self.assertEqual(_status_label({"status": "failed"}), "Gagal")
+        self.assertEqual(_status_label({"status": "review"}), "Perlu review")
 
     def test_home_empty_and_error_states(self) -> None:
         from unittest.mock import patch

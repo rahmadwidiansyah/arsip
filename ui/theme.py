@@ -47,6 +47,7 @@ PALETTES: Dict[str, Dict[str, str]] = {
         "action_green": "#1F7556",
         "action_teal": "#0F7280",
         "action_red": "#B23A4C",
+        "action_icon": "#FFFFFF",
         "amber": "#B87A00",
         "gold": "#F59E0B",
         "warn_bg": "#F5E6C4",
@@ -99,6 +100,7 @@ PALETTES: Dict[str, Dict[str, str]] = {
         "action_green": "#1F7556",
         "action_teal": "#0F7280",
         "action_red": "#B23A4C",
+        "action_icon": "#FFFFFF",
         "amber": "#D9A93F",
         "gold": "#F0C976",
         "warn_bg": "#3D3016",
@@ -271,6 +273,64 @@ QFrame[card="true"] {
 QFrame[card="true"][clickable="true"]:hover {
     background: @row_hover;
     border-color: @border_hover;
+}
+/* Beranda: kartu ringkasan modul (dapat diklik, hover, focus ring). */
+QFrame[moduleCard="true"] {
+    background: @card;
+    border: 1px solid @border;
+    border-radius: 16px;
+    padding: 14px 16px;
+}
+QFrame[moduleCard="true"]:hover {
+    border-color: @border_hover;
+}
+QFrame[moduleCard="true"]:focus {
+    border-color: @focus_ring;
+}
+QLabel[cardName="true"] {
+    font-size: 13px;
+    font-weight: 600;
+    color: @ink;
+    background: transparent;
+}
+QLabel[cardValue="true"] {
+    font-size: 22px;
+    font-weight: 700;
+    color: @ink;
+    background: transparent;
+}
+/* Beranda: tab filter pil (wadah background tab, tombol aktif = field). */
+QWidget#filterTabs {
+    background: @table_header;
+    border-radius: 999px;
+}
+QWidget#filterTabs QPushButton[filterTab="true"] {
+    background: transparent;
+    color: @table_header_text;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 5px 16px;
+    font-size: 13px;
+    font-weight: 500;
+}
+QWidget#filterTabs QPushButton[filterTab="true"]:hover:!checked {
+    background: rgba(255, 255, 255, 0.10);
+}
+QWidget#filterTabs QPushButton[filterTab="true"]:checked {
+    background: @input_bg;
+    color: @ink;
+    border-color: transparent;
+    font-weight: 700;
+}
+/* Beranda: kotak cari dokumen (pil). */
+QLineEdit[search="true"] {
+    background: @input_bg;
+    border: 1px solid @border;
+    border-radius: 999px;
+    padding: 7px 14px;
+}
+QLineEdit[search="true"]:focus {
+    border-color: @focus_ring;
 }
 QLabel[sectionTitle="true"] {
     font-size: 15px;

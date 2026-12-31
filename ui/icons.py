@@ -101,6 +101,13 @@ _ICON_PATHS: Dict[str, str] = {
         '<path d="M12 4v11M7.5 11.5L12 16l4.5-4.5M5 19.5h14" '
         'stroke="{c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'
     ),
+    "edit": (
+        '<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" '
+        'stroke="{c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'
+    ),
+    "close": (
+        '<path d="M6 6l12 12M18 6L6 18" stroke="{c}" stroke-width="1.75" stroke-linecap="round"/>'
+    ),
 }
 
 
