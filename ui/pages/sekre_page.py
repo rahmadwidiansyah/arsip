@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QPushButton, QWidget
 
 from modules.sekre.service import service as sekre_service
 from ui.pages.sekre.data_tab import SekreDataTab
@@ -36,10 +37,20 @@ class SekrePage(ModuleWorkspaceShell):
         self.data_tab = SekreDataTab()
         self.settings_tab = SekreSettingsTab()
 
-        self.add_tab("tasks", "Tugas dan Proses", self.tasks_tab, icon="tasks")
+        # Sesuai sampel: sidebar modul Sekre = Tugas, Review, Data, Pengaturan.
+        self.add_tab("tasks", "Tugas", self.tasks_tab, icon="tasks")
         self.add_tab("review", "Review", self.review_tab, icon="review", visible=False)
-        self.add_tab("data", "Data Tersimpan", self.data_tab, icon="database")
+        self.add_tab("data", "Data", self.data_tab, icon="database")
         self.add_tab("settings", "Pengaturan", self.settings_tab, icon="settings")
+        self.set_tab_header("settings", "Pengaturan Sekretariat")
+
+        # Tombol "＋ Tugas baru" di samping h1, hanya di tab Tugas (sesuai sampel).
+        new_task_btn = QPushButton("＋ Tugas baru")
+        new_task_btn.setProperty("role", "primary")
+        new_task_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        new_task_btn.clicked.connect(self.tasks_tab.open_new_job_dialog)
+        self.new_task_btn = new_task_btn
+        self.add_header_action("tasks", new_task_btn)
 
         self.tasks_tab.result_ready.connect(self._on_process_result)
         self.tasks_tab.open_bundle_requested.connect(self._open_bundle_payload)

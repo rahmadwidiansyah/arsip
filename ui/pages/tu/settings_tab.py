@@ -32,6 +32,19 @@ from src.skills_store import read_skill, reset_skill, write_skill
 
 DEV_CHOICES = ["Copy", "Asli", "Asli & Copy"]
 
+_MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+              "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+
+
+def _fmt_master_updated() -> str:
+    """Waktu modifikasi terakhir file master, format '30 Des 2026, 08.00'."""
+    import datetime as _dt
+
+    if not MASTER_XLSX_FILE.exists():
+        return "Belum ada"
+    ts = _dt.datetime.fromtimestamp(MASTER_XLSX_FILE.stat().st_mtime)
+    return f"{ts.day} {_MONTHS_ID[ts.month - 1]} {ts.year}, {ts.strftime('%H.%M')}"
+
 
 class TuSettingsTab(QWidget):
     """Pengaturan modul TU yang memengaruhi job berikutnya."""
@@ -59,6 +72,22 @@ class TuSettingsTab(QWidget):
         layout = QVBoxLayout(host)
         layout.setContentsMargins(0, 0, 8, 12)
         layout.setSpacing(16)
+        self.default_unit_edit = QLineEdit()
+        self.default_location_edit = QLineEdit()
+        self.default_rack_edit = QLineEdit()
+        self.default_disposition_from_edit = QLineEdit()
+        self.default_disposition_to_edit = QLineEdit()
+        self.default_development_combo = QComboBox()
+        self.default_development_combo.addItems(DEV_CHOICES)
+
+        self.master_source_combo = QComboBox()
+        self.master_source_combo.addItem("File .xlsx", "xlsx")
+        self.master_source_combo.addItem("Spreadsheet Google", "sheets")
+        self.master_source_combo.setMinimumWidth(200)
+        self.master_updated_edit = QLineEdit()
+        self.master_updated_edit.setReadOnly(True)
+
+        layout.addWidget(self._build_master_card())
         layout.addWidget(self._build_defaults_group())
         layout.addWidget(self._build_ocr_group())
         layout.addWidget(self._build_master_group())
@@ -77,20 +106,13 @@ class TuSettingsTab(QWidget):
         footer.addWidget(self.save_defaults_btn, 0)
         outer.addLayout(footer)
 
-    def _build_defaults_group(self) -> QGroupBox:
-        group = QGroupBox("Default Arsip")
-        grid = QGridLayout(group)
-        grid.setContentsMargins(16, 12, 16, 16)
+    def _build_master_card(self) -> QFrame:
+        card = QFrame()
+        card.setProperty("card", True)
+        grid = QGridLayout(card)
+        grid.setContentsMargins(20, 16, 20, 16)
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(12)
-
-        self.default_unit_edit = QLineEdit()
-        self.default_location_edit = QLineEdit()
-        self.default_rack_edit = QLineEdit()
-        self.default_disposition_from_edit = QLineEdit()
-        self.default_disposition_to_edit = QLineEdit()
-        self.default_development_combo = QComboBox()
-        self.default_development_combo.addItems(DEV_CHOICES)
 
         def add_cell(r: int, c: int, label_text: str, widget: QWidget) -> None:
             box = QVBoxLayout()
@@ -101,12 +123,45 @@ class TuSettingsTab(QWidget):
             box.addWidget(widget)
             grid.addLayout(box, r, c)
 
-        add_cell(0, 0, "Unit pengolah bawaan", self.default_unit_edit)
-        add_cell(0, 1, "Lokasi simpan bawaan", self.default_location_edit)
-        add_cell(1, 0, "No. rak bawaan", self.default_rack_edit)
-        add_cell(1, 1, "Tingkat perkembangan bawaan", self.default_development_combo)
-        add_cell(2, 0, "Disposisi dari (bawaan)", self.default_disposition_from_edit)
-        add_cell(2, 1, "Disposisi kepada (bawaan)", self.default_disposition_to_edit)
+        add_cell(0, 0, "Sumber master", self.master_source_combo)
+        add_cell(0, 1, "Diperbarui", self.master_updated_edit)
+        add_cell(1, 0, "Unit pengolah", self.default_unit_edit)
+        add_cell(1, 1, "Lokasi simpan", self.default_location_edit)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(12)
+        self.save_settings_btn = QPushButton("Simpan pengaturan")
+        self.save_settings_btn.setProperty("role", "primary")
+        self.save_settings_btn.clicked.connect(self.save_master_card)
+        self.refresh_master_btn = QPushButton("Perbarui master")
+        self.refresh_master_btn.setProperty("role", "secondary")
+        self.refresh_master_btn.clicked.connect(self.refresh_master_source)
+        buttons.addWidget(self.save_settings_btn)
+        buttons.addWidget(self.refresh_master_btn)
+        buttons.addStretch(1)
+        grid.addLayout(buttons, 2, 0, 1, 2)
+        return card
+
+    def _build_defaults_group(self) -> QGroupBox:
+        group = QGroupBox("Default Arsip")
+        grid = QGridLayout(group)
+        grid.setContentsMargins(16, 12, 16, 16)
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(12)
+
+        def add_cell(r: int, c: int, label_text: str, widget: QWidget) -> None:
+            box = QVBoxLayout()
+            box.setSpacing(4)
+            label = QLabel(label_text)
+            label.setProperty("fieldLabel", True)
+            box.addWidget(label)
+            box.addWidget(widget)
+            grid.addLayout(box, r, c)
+
+        add_cell(0, 0, "No. rak bawaan", self.default_rack_edit)
+        add_cell(0, 1, "Tingkat perkembangan bawaan", self.default_development_combo)
+        add_cell(1, 0, "Disposisi dari (bawaan)", self.default_disposition_from_edit)
+        add_cell(1, 1, "Disposisi kepada (bawaan)", self.default_disposition_to_edit)
         return group
 
     def _build_ocr_group(self) -> QGroupBox:
@@ -214,6 +269,27 @@ class TuSettingsTab(QWidget):
         self._update_master_status(check_master_reference())
         self._update_skill_status()
 
+    def save_master_card(self) -> None:
+        """Simpan sumber master + unit/lokasi bawaan dari kartu master."""
+        settings = self._load_public()
+        settings["tu_master_source"] = str(self.master_source_combo.currentData() or "xlsx")
+        settings["default_unit"] = self.default_unit_edit.text().strip()
+        settings["default_location"] = self.default_location_edit.text().strip()
+        save_settings(settings)
+        self.master_updated_edit.setText(_fmt_master_updated())
+        self.status_label.setText("Pengaturan master tersimpan.")
+
+    def refresh_master_source(self) -> None:
+        """Perbarui master dari sumber yang dipilih di kartu master."""
+        source = str(self.master_source_combo.currentData() or "xlsx")
+        if source != "xlsx":
+            self.status_label.setText(
+                "Integrasi Spreadsheet Google untuk master belum tersedia. "
+                "Pilih File .xlsx untuk memuat ulang master."
+            )
+            return
+        self.reload_master()
+
     def save_defaults(self) -> None:
         """Simpan semua field pengaturan (default arsip + OCR/AI)."""
         settings = self._load_public()
@@ -282,6 +358,7 @@ class TuSettingsTab(QWidget):
         try:
             self.default_unit_edit.setText(str(settings.get("default_unit") or ""))
             self.default_location_edit.setText(str(settings.get("default_location") or ""))
+            self._populate_master_card(settings)
             self.default_rack_edit.setText(str(settings.get("default_rack") or ""))
             self.default_disposition_from_edit.setText(
                 str(settings.get("default_disposition_from") or "")
@@ -298,6 +375,12 @@ class TuSettingsTab(QWidget):
             self.notification_check.setChecked(bool(settings.get("desktop_notification", True)))
         finally:
             self._updating = False
+
+    def _populate_master_card(self, settings: Dict[str, Any]) -> None:
+        source = str(settings.get("tu_master_source") or "xlsx")
+        index = self.master_source_combo.findData(source)
+        self.master_source_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.master_updated_edit.setText(_fmt_master_updated())
 
     def _update_master_status(self, status: Any) -> None:
         if status.exists:

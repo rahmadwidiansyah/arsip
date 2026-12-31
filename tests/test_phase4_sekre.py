@@ -676,6 +676,31 @@ class SekreUiTests(unittest.TestCase):
         self.assertTrue(drop_ev.isAccepted())
         self.assertEqual(page.tasks_tab.source_edit.text(), str(pdf))
 
+    def test_sekre_page_header_actions_and_settings_h1(self) -> None:
+        from ui.pages.sekre.data_tab import SekreDataTab
+        from ui.pages.sekre.settings_tab import SekreSettingsTab
+        from ui.pages.sekre_page import SekrePage
+
+        with (
+            patch.object(SekreDataTab, "refresh"),
+            patch.object(SekreSettingsTab, "refresh"),
+        ):
+            page = SekrePage()
+            self.addCleanup(page.deleteLater)
+        page.set_sidebar_hosted(True)
+
+        self.assertEqual(page.current_tab_key(), "tasks")
+        self.assertEqual(page._title_label.text(), "Tugas")
+        self.assertFalse(page.new_task_btn.isHidden())
+
+        page.set_current_tab("settings")
+        self.assertEqual(page._title_label.text(), "Pengaturan Sekretariat")
+        self.assertTrue(page.new_task_btn.isHidden())
+
+        page.set_current_tab("tasks")
+        self.assertEqual(page._title_label.text(), "Tugas")
+        self.assertFalse(page.new_task_btn.isHidden())
+
     def test_sekre_review_exposes_persisted_metadata_and_deletes_selected_item(self) -> None:
         from ui.pages.sekre.review_tab import SekreReviewTab
 

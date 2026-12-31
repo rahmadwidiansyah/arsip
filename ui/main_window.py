@@ -345,6 +345,11 @@ class MainWindow(QMainWindow):
         banner_text.addWidget(self.warning_title)
         banner_text.addWidget(self.warning_guidance)
         banner_layout.addLayout(banner_text, 1)
+        self.warning_open_btn = QPushButton("Buka pengaturan")
+        self.warning_open_btn.setProperty("role", "secondary")
+        self.warning_open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.warning_open_btn.clicked.connect(self._open_tu_settings)
+        banner_layout.addWidget(self.warning_open_btn, 0, Qt.AlignmentFlag.AlignTop)
         layout.addWidget(self.warning_banner)
 
         layout.addWidget(self.stack, 1)
@@ -670,6 +675,10 @@ class MainWindow(QMainWindow):
         page.open_bundle(bundle)
 
     # ---------- Status runtime ----------
+    def _open_tu_settings(self) -> None:
+        """Buka tab Pengaturan modul TU dari tombol banner peringatan master."""
+        self.open_module("tu", subtab="settings")
+
     def _refresh_master_status(self, recheck: bool = False) -> None:
         if recheck and not self._master_fixed:
             self._master_status = check_master_reference()

@@ -1,12 +1,12 @@
-"""Halaman modul Tata Usaha: shell workspace dengan 5 tab (Review muncul saat aktif)."""
+"""Halaman modul Tata Usaha: shell workspace dengan 4 tab (Review muncul saat aktif)."""
 
 from __future__ import annotations
 
 from typing import Callable, Optional
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QPushButton, QWidget
 
-from ui.pages.tu.dashboard_tab import TuDashboardTab
 from ui.pages.tu.new_job_dialog import NewJobDialog
 from ui.pages.tu.review_tab import TuReviewTab
 from ui.pages.tu.saved_rows_tab import TuSavedRowsTab
@@ -16,7 +16,7 @@ from ui.widgets.module_shell import ModuleWorkspaceShell
 
 
 class TuPage(ModuleWorkspaceShell):
-    """Modul TU: Dashboard, Tugas, Review/Preview (kondisional), Baris Tersimpan, Pengaturan."""
+    """Modul TU: Tugas, Review/Preview (kondisional), Data, Pengaturan."""
 
     def __init__(
         self,
@@ -27,23 +27,26 @@ class TuPage(ModuleWorkspaceShell):
         self._review_dirty = False
         super().__init__("Tata Usaha", "Modul arsip TU", self._on_back, parent)
 
-        self.dashboard_tab = TuDashboardTab()
         self.tasks_tab = TuTasksTab()
         self.review_tab = TuReviewTab()
-        self.saved_tab = TuSavedRowsTab()
+        self.data_tab = TuSavedRowsTab()
         self.settings_tab = TuSettingsTab()
 
-        self.add_tab("dashboard", "Dashboard", self.dashboard_tab, icon="dashboard")
+        # Sesuai sampel: sidebar modul TU = Tugas, Review, Data, Pengaturan.
         self.add_tab("tasks", "Tugas", self.tasks_tab, icon="tasks")
         self.add_tab("review", "Review", self.review_tab, icon="review", visible=False)
-        self.add_tab("saved", "Baris Tersimpan", self.saved_tab, icon="database")
+        self.add_tab("data", "Data", self.data_tab, icon="database")
         self.add_tab("settings", "Pengaturan", self.settings_tab, icon="settings")
+        self.set_tab_header("settings", "Pengaturan Tata Usaha")
 
-        self.dashboard_tab.new_job_requested.connect(self._open_new_job_dialog)
-        self.dashboard_tab.view_tasks_requested.connect(
-            lambda: self.set_current_tab("tasks")
-        )
-        self.dashboard_tab.open_job_requested.connect(self.open_job_by_id)
+        # Tombol "＋ Tugas baru" di samping h1, hanya di tab Tugas (sesuai sampel).
+        new_task_btn = QPushButton("＋ Tugas baru")
+        new_task_btn.setProperty("role", "primary")
+        new_task_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        new_task_btn.clicked.connect(self._open_new_job_dialog)
+        self.new_task_btn = new_task_btn
+        self.add_header_action("tasks", new_task_btn)
+
         self.tasks_tab.open_review_requested.connect(self._open_review)
         self.review_tab.back_requested.connect(self._close_review)
         self.review_tab.saved.connect(self._on_review_saved)
@@ -122,11 +125,10 @@ class TuPage(ModuleWorkspaceShell):
     def _open_new_job_dialog(self) -> None:
         dialog = NewJobDialog(parent=self, module="tu")
         if dialog.exec():
-            self.dashboard_tab.refresh()
             self.tasks_tab.refresh()
+            self.data_tab.refresh()
 
     def _on_review_saved(self, _job_id: str) -> None:
         self._review_dirty = False
-        self.dashboard_tab.refresh()
         self.tasks_tab.refresh()
-        self.saved_tab.refresh()
+        self.data_tab.refresh()
