@@ -26,7 +26,7 @@ from src.dib_export import (
     reset_output_data,
     save_payload_to_db,
 )
-from src.drive_fetcher import extract_drive_file_id
+from modules import job_service
 from src.jobs import (
     STATUS_COMPLETED,
     STATUS_REVIEW,
@@ -114,63 +114,47 @@ class TuService:
         raw = str(source or drive_url or "").strip()
         if not raw:
             raise TuServiceError("Sumber PDF kosong. Isi tautan Google Drive atau pilih file PDF lokal.")
-
-        local_candidate = Path(raw)
-        if local_candidate.exists() or local_candidate.suffix.lower() == ".pdf":
-            from src.drive_fetcher import ingest_local_pdf
-            from core.documents import SOURCE_LOCAL, store_document_from_file
-
-            pdf_path, file_id, canonical = ingest_local_pdf(local_candidate)
-            name = (name or "").strip() or local_candidate.name or f"Menyiapkan {file_id}"
-            doc = store_document_from_file(
-                pdf_path,
-                original_name=local_candidate.name,
-                source_type=SOURCE_LOCAL,
-                source_url=canonical,
-            )
-            job = create_job(
-                drive_url=canonical,
+        try:
+            return job_service.create_job_for_source(
+                job_service.MODULE_TU,
+                source=raw,
                 name=name,
                 no_berkas_override=no_berkas_override,
-                force_redownload=False,
-                document_id=int(doc["id"]),
+                force_redownload=force_redownload,
             )
-            from src.jobs import update_job
-            updated = update_job(job["id"], file_id=file_id, name=name, document_id=int(doc["id"]))
-            return updated or job
-
-        file_id = extract_drive_file_id(raw)
-        name = (name or "").strip() or f"Menyiapkan {file_id}"
-        return create_job(
-            drive_url=raw,
-            name=name,
-            no_berkas_override=no_berkas_override,
-            force_redownload=force_redownload,
-        )
+        except job_service.BatchValidationError as exc:
+            raise ValueError(str(exc)) from exc
 
     def create_jobs_batch(self, entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        items = entries or []
-        if len(items) > 10:
-            raise ValueError("Maksimal 10 file per batch.")
-        jobs: List[Dict[str, Any]] = []
-        for entry in items:
-            if not isinstance(entry, dict):
+        """Buat job untuk entri valid; baris gagal tidak membatalkan baris lain.
+
+        Bila seluruh entri gagal, error pertama dilempar agar pemanggilan satu
+        entri tidak valid tetap memberi umpan balik jelas (kompatibel lama).
+        """
+        result = job_service.create_jobs_batch_detailed(
+            entries or [], module=job_service.MODULE_TU
+        )
+        self.last_batch_errors = result["failed"]
+        self.last_batch_results = result["results"]
+        if not result["jobs"] and result["failed"]:
+            failure = result["failed"][0]
+            exc = failure.get("exception")
+            if isinstance(exc, TuServiceError):
+                raise exc
+            if failure.get("error") == "Format entri batch tidak valid.":
                 raise TuServiceError("Format entri batch tidak valid.")
-            source = str(entry.get("source") or entry.get("drive_url") or "").strip()
-            jobs.append(
-                self.create_job(
-                    source=source,
-                    name=str(entry.get("name") or ""),
-                    no_berkas_override=str(entry.get("no_berkas_override") or ""),
-                    force_redownload=bool(entry.get("force_redownload", False)),
-                )
-            )
-        return jobs
+            if isinstance(exc, Exception):
+                raise ValueError(str(exc)) from exc
+            raise ValueError(str(failure.get("error") or "Gagal membuat tugas."))
+        return result["jobs"]
 
     def list_jobs(
-        self, limit: int = 50, include_events: bool = False
+        self,
+        limit: int = 50,
+        include_events: bool = False,
+        module: Optional[str] = job_service.MODULE_TU,
     ) -> List[Dict[str, Any]]:
-        return list_jobs(limit=limit, include_events=include_events)
+        return list_jobs(limit=limit, include_events=include_events, module=module)
 
     def get_job(self, job_id: str) -> Dict[str, Any]:
         job = get_job(job_id)
@@ -178,8 +162,8 @@ class TuService:
             raise TuNotFoundError("Job tidak ditemukan.")
         return job
 
-    def file_index(self) -> Dict[str, Dict[str, Any]]:
-        return list_file_index()
+    def file_index(self, module: Optional[str] = job_service.MODULE_TU) -> Dict[str, Dict[str, Any]]:
+        return list_file_index(module=module)
 
     def update_label(self, job_id: str, label: str) -> Dict[str, Any]:
         job = set_label(job_id, label.strip())
@@ -210,7 +194,11 @@ class TuService:
     def cleanup_jobs(
         self, statuses: Optional[List[str]] = None, remove_cache: bool = True
     ) -> Dict[str, Any]:
-        return cleanup_jobs(statuses or ["completed"], remove_cache=remove_cache)
+        return cleanup_jobs(
+            statuses or ["completed"],
+            remove_cache=remove_cache,
+            module=job_service.MODULE_TU,
+        )
 
     def claim_next_job(self) -> Optional[Dict[str, Any]]:
         """Worker mengambil job antrean berikutnya secara atomik."""

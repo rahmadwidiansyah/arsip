@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -35,6 +35,7 @@ class SekreTasksTab(QWidget):
     open_bundle_requested = Signal(dict)
     sync_bundle_requested = Signal(int)
     data_changed = Signal()
+    jobs_created = Signal(list)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -43,9 +44,13 @@ class SekreTasksTab(QWidget):
         self._last_pdf = ""
         self._sessions: List[Dict[str, Any]] = []
         self._saved_rows: List[Dict[str, Any]] = []
+        self._jobs: List[Dict[str, Any]] = []
         self.setAcceptDrops(True)
         self._build_ui()
         self.refresh()
+        self._timer = QTimer(self)
+        self._timer.setInterval(2000)
+        self._timer.timeout.connect(self._poll_jobs)
 
     # ------------------------------------------------------------------
     # Konstruksi UI
@@ -61,9 +66,16 @@ class SekreTasksTab(QWidget):
         source_layout.setContentsMargins(20, 16, 20, 16)
         source_layout.setSpacing(12)
 
+        source_head = QHBoxLayout()
         source_title = QLabel("Sumber dokumen PDF (Lokal / Google Drive)")
         source_title.setProperty("sectionTitle", True)
-        source_layout.addWidget(source_title)
+        self.new_job_btn = QPushButton("Tugas Baru")
+        self.new_job_btn.setProperty("role", "primary")
+        self.new_job_btn.clicked.connect(self.open_new_job_dialog)
+        source_head.addWidget(source_title)
+        source_head.addStretch(1)
+        source_head.addWidget(self.new_job_btn)
+        source_layout.addLayout(source_head)
 
         source_card = QHBoxLayout()
         source_card.setSpacing(8)
@@ -154,6 +166,26 @@ class SekreTasksTab(QWidget):
     def session_count(self) -> int:
         return len(self._sessions)
 
+    def queue_jobs(self) -> List[Dict[str, Any]]:
+        return [dict(job) for job in self._jobs]
+
+    def has_active_jobs(self) -> bool:
+        return any(
+            str(job.get("status") or "") in {"queued", "running"}
+            for job in self._jobs
+        )
+
+    def open_new_job_dialog(self) -> None:
+        """Buka dialog Tugas Baru bersama dengan konfigurasi modul Sekre."""
+        from ui.widgets.new_job_dialog import NewJobDialog
+
+        dialog = NewJobDialog(self, module="sekre")
+        if dialog.exec():
+            created = list(dialog.created_jobs())
+            self.refresh()
+            self.status_label.setText(f"{len(created)} tugas Sekre masuk antrean.")
+            self.jobs_created.emit(created)
+
     def mark_agenda_saved(self, agenda_number: Any) -> None:
         """Hapus sesi sementara 'Perlu review' yang baru saja disimpan ke DB."""
         target = str(agenda_number or "").strip()
@@ -169,16 +201,29 @@ class SekreTasksTab(QWidget):
             self._rebuild_table()
 
     def refresh(self) -> None:
-        """Muat ulang riwayat bundle tersimpan dari DB lokal dan gabungkan dengan sesi aktif."""
+        """Muat ulang antrean job Sekre + riwayat bundle tersimpan dari DB lokal."""
         try:
             self._saved_rows = sekre_service.list_bundles(limit=50) or []
         except Exception as exc:  # noqa: BLE001
             self.status_label.setText(f"Gagal memuat riwayat tugas: {exc}")
             self._rebuild_table()
             return
+        try:
+            self._jobs = sekre_service.list_jobs(limit=100, include_events=False) or []
+        except Exception:  # noqa: BLE001 - kompatibel dengan layanan mock lama tanpa list_jobs
+            self._jobs = []
         self._rebuild_table()
-        if not self._busy and not self._sessions and not self._saved_rows:
+        if not self._busy and not self._sessions and not self._saved_rows and not self._jobs:
             self.status_label.setText("Belum ada sesi")
+
+    def _poll_jobs(self) -> None:
+        try:
+            jobs = sekre_service.list_jobs(limit=100, include_events=False) or []
+        except Exception:  # noqa: BLE001
+            return
+        if jobs != self._jobs:
+            self._jobs = jobs
+            self._rebuild_table()
 
     def process(self) -> None:
         """Jalankan proses_pdf di thread pool (non-blocking)."""
@@ -271,6 +316,70 @@ class SekreTasksTab(QWidget):
                     "btn_role": "accentSoft",
                 }
             entries.append(s)
+        job_status_labels = {
+            "queued": "Antre",
+            "running": "Diproses",
+            "review": "Perlu review",
+            "completed": "Selesai",
+            "failed": "Gagal",
+            "cancelled": "Dibatalkan",
+        }
+        for job in self._jobs:
+            status = str(job.get("status") or "").strip().lower()
+            progress = int(job.get("progress") or 0)
+            status_text = job_status_labels.get(status, status or "-")
+            if status == "running":
+                status_text = f"Diproses {progress}%"
+            tone = {
+                "queued": "neutral",
+                "running": "accent",
+                "review": "warn",
+                "completed": "success",
+                "failed": "danger",
+                "cancelled": "muted",
+            }.get(status, "neutral")
+            if status == "review":
+                action, role = "Review", "warnSoft"
+            elif status == "completed":
+                action, role = "Buka", "successSoft"
+            elif status in {"failed", "cancelled"}:
+                action, role = "Ulangi", "accentSoft"
+            elif status in {"running", "queued"}:
+                action, role = "Batalkan", "dangerSoft" if status == "running" else "secondary"
+            else:
+                action, role = "Detail", "secondary"
+            result = job.get("result") or {}
+            bundle_payload = job.get("review_payload") or {}
+            if not isinstance(bundle_payload, dict):
+                bundle_payload = {}
+            agenda = (
+                result.get("agenda_number")
+                or bundle_payload.get("agenda_number")
+                or "-"
+            )
+            hal = bundle_payload.get("hal") or "-"
+            source_name = (
+                job.get("label")
+                or job.get("name")
+                or job.get("file_id")
+                or job.get("id")
+                or "Tugas"
+            )
+            entries.append(
+                {
+                    "kind": "job",
+                    "job_id": str(job.get("id") or ""),
+                    "job_status": status,
+                    "source": str(source_name),
+                    "agenda": str(agenda),
+                    "hal": str(hal),
+                    "status": status_text,
+                    "tone": tone,
+                    "action": action,
+                    "btn_role": role,
+                    "progress": progress,
+                }
+            )
         for row in self._saved_rows:
             link = str(row.get("link_url") or "").strip()
             src_prefix = "[Drive] " if link.lower().startswith("http") else ""
@@ -328,6 +437,8 @@ class SekreTasksTab(QWidget):
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             if entry["kind"] == "processing":
                 btn.setEnabled(False)
+            elif entry["kind"] == "job":
+                btn.setEnabled(bool(entry.get("job_id")))
             elif entry.get("sync_status") == "sent" or entry.get("sync_status") == "failed":
                 btn.setEnabled(self._syncing_id != entry.get("bundle_id"))
             btn.clicked.connect(lambda _checked=False, e=entry: self._on_entry_action(e))
@@ -351,6 +462,9 @@ class SekreTasksTab(QWidget):
         self.tasks_table.setVisible(total > 0)
 
     def _on_entry_action(self, entry: Dict[str, Any]) -> None:
+        if entry.get("kind") == "job":
+            self._on_job_action(entry)
+            return
         if entry.get("kind") == "failed":
             raw_source = str(entry.get("raw_source") or entry.get("source") or "").strip()
             if not raw_source:
@@ -397,6 +511,93 @@ class SekreTasksTab(QWidget):
         if str(bundle.get("state") or "") == "review":
             flags = ["Belum diverifikasi di tab Review"]
         self.open_bundle_requested.emit({"bundle": bundle, "pdf_path": pdf_path, "flags": flags})
+
+    def _job_bundle_payload(self, job: Dict[str, Any]) -> tuple[Dict[str, Any], str, List[str]]:
+        result = job.get("result") or {}
+        if not isinstance(result, dict):
+            result = {}
+        bundle_payload = job.get("review_payload")
+        bundle: Dict[str, Any] = {}
+        if isinstance(bundle_payload, dict) and bundle_payload.get("items"):
+            bundle = dict(bundle_payload)
+        else:
+            candidate = result.get("bundle") if isinstance(result.get("bundle"), dict) else {}
+            if candidate:
+                bundle = dict(candidate)
+        bundle_id = result.get("bundle_id")
+        if bundle_id in (None, ""):
+            bundle_id = bundle.get("id")
+        if not bundle and bundle_id not in (None, ""):
+            try:
+                bundle = dict(sekre_service.get_bundle(int(bundle_id)))
+            except Exception:  # noqa: BLE001
+                bundle = {}
+        if bundle_id not in (None, ""):
+            try:
+                bundle["id"] = int(bundle_id)
+            except (TypeError, ValueError):
+                pass
+        document_id = job.get("document_id") or bundle.get("document_id")
+        if document_id not in (None, ""):
+            try:
+                bundle["document_id"] = int(document_id)
+            except (TypeError, ValueError):
+                pass
+        if not bundle.get("source_name"):
+            bundle["source_name"] = str(job.get("name") or job.get("label") or "")
+        pdf_path = ""
+        if not bundle.get("document_id"):
+            link = str(job.get("drive_url") or bundle.get("link_url") or "").strip()
+            file_id = str(job.get("file_id") or "").strip()
+            if not file_id and link.startswith("local://"):
+                file_id = link[len("local://"):].strip()
+            elif not file_id and link.lower().startswith("http"):
+                try:
+                    file_id = drive_fetcher.extract_drive_file_id(link)
+                except ValueError:
+                    file_id = ""
+            if file_id:
+                cached = drive_fetcher.CACHE_DIR / f"{file_id}.pdf"
+                if cached.exists():
+                    pdf_path = str(cached)
+        flags: List[str] = list(result.get("review_flags") or [])
+        if str(job.get("status") or "") == "review" and not flags:
+            flags = ["Belum diverifikasi di tab Review"]
+        return bundle, pdf_path, flags
+
+    def _on_job_action(self, entry: Dict[str, Any]) -> None:
+        job_id = str(entry.get("job_id") or "").strip()
+        if not job_id:
+            return
+        status = str(entry.get("job_status") or "").strip().lower()
+        if status in {"failed", "cancelled"}:
+            try:
+                sekre_service.retry_job(job_id)
+                self.status_label.setText("Tugas diantrekan ulang.")
+            except Exception as exc:  # noqa: BLE001
+                self.status_label.setText(f"Gagal mengulang tugas: {exc}")
+            self.refresh()
+            return
+        if status in {"running", "queued"}:
+            try:
+                sekre_service.cancel_job(job_id)
+                self.status_label.setText("Tugas dibatalkan.")
+            except Exception as exc:  # noqa: BLE001
+                self.status_label.setText(f"Gagal membatalkan tugas: {exc}")
+            self.refresh()
+            return
+        try:
+            job = sekre_service.get_job(job_id)
+        except Exception as exc:  # noqa: BLE001
+            self.status_label.setText(f"Gagal memuat tugas: {exc}")
+            return
+        bundle, pdf_path, flags = self._job_bundle_payload(job or {})
+        if not bundle:
+            self.status_label.setText("Hasil tugas belum tersedia untuk dibuka.")
+            return
+        self.open_bundle_requested.emit(
+            {"bundle": bundle, "pdf_path": pdf_path, "flags": flags}
+        )
 
     def sync_bundle(self, bundle_id: int) -> None:
         """Kirim ulang bundle yang gagal/gagal sinkron ke Google Sheets."""
@@ -540,3 +741,14 @@ class SekreTasksTab(QWidget):
             event.acceptProposedAction()
         else:
             event.ignore()
+
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        if hasattr(self, "_timer"):
+            self._timer.start()
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        if hasattr(self, "_timer"):
+            self._timer.stop()
+        super().hideEvent(event)

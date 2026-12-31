@@ -6,7 +6,7 @@ import logging
 import re
 import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy import func, select, text
 
@@ -717,17 +717,188 @@ class SekreService:
             "dib_tsv": self.build_dib_tsv(bundle, separator=separator),
         }
 
+    # ---------- antrean job bersama ----------
+    def create_job(
+        self,
+        source: str = "",
+        name: str = "",
+        no_berkas_override: str = "",
+        force_redownload: bool = False,
+        drive_url: str = "",
+    ) -> Dict[str, Any]:
+        """Buat satu job Sekre pada antrean bersama (worker yang memproses)."""
+        from modules import job_service
+
+        raw = str(source or drive_url or "").strip()
+        if not raw:
+            raise SekreServiceError("Sumber PDF kosong. Isi tautan Google Drive atau pilih file PDF lokal.")
+        try:
+            return job_service.create_job_for_source(
+                job_service.MODULE_SEKRE,
+                source=raw,
+                name=name,
+                no_berkas_override=no_berkas_override,
+                force_redownload=force_redownload,
+            )
+        except job_service.BatchValidationError as exc:
+            raise SekreServiceError(str(exc)) from exc
+
+    def create_jobs_batch_detailed(self, entries: List[Dict[str, Any]]) -> Dict[str, Any]:
+        from modules import job_service
+
+        return job_service.create_jobs_batch_detailed(
+            entries or [], module=job_service.MODULE_SEKRE
+        )
+
+    def create_jobs_batch(self, entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        result = self.create_jobs_batch_detailed(entries)
+        self.last_batch_errors = result["failed"]
+        self.last_batch_results = result["results"]
+        if not result["jobs"] and result["failed"]:
+            failure = result["failed"][0]
+            exc = failure.get("exception")
+            if isinstance(exc, SekreServiceError):
+                raise exc
+            if isinstance(exc, Exception):
+                raise exc
+            raise SekreServiceError(str(failure.get("error") or "Gagal membuat tugas."))
+        return result["jobs"]
+
+    def list_jobs(
+        self,
+        limit: int = 50,
+        include_events: bool = False,
+    ) -> List[Dict[str, Any]]:
+        from modules import job_service
+        from src.jobs import list_jobs
+
+        return list_jobs(
+            limit=limit,
+            include_events=include_events,
+            module=job_service.MODULE_SEKRE,
+        )
+
+    def get_job(self, job_id: str) -> Dict[str, Any]:
+        from src.jobs import get_job
+
+        job = get_job(job_id)
+        if job is None:
+            raise SekreServiceError("Job tidak ditemukan.")
+        return job
+
+    def cancel_job(self, job_id: str) -> Dict[str, Any]:
+        from src.jobs import get_job, set_cancelled
+
+        if not set_cancelled(job_id):
+            raise SekreServiceError("Job tidak bisa dibatalkan pada status saat ini.")
+        job = get_job(job_id)
+        if job is None:
+            raise SekreServiceError("Job tidak ditemukan.")
+        return job
+
+    def retry_job(self, job_id: str) -> Dict[str, Any]:
+        from src.jobs import get_job, retry_job
+
+        if not retry_job(job_id):
+            raise SekreServiceError("Job tidak bisa diulang pada status saat ini.")
+        job = get_job(job_id)
+        if job is None:
+            raise SekreServiceError("Job tidak ditemukan.")
+        return job
+
+    def delete_job(self, job_id: str) -> None:
+        from src.jobs import delete_job
+
+        if not delete_job(job_id):
+            raise SekreServiceError("Job tidak ditemukan.")
+
+    def update_job_label(self, job_id: str, label: str) -> Dict[str, Any]:
+        from src.jobs import get_job, set_label
+
+        if get_job(job_id, include_events=False) is None:
+            raise SekreServiceError("Job tidak ditemukan.")
+        job = set_label(job_id, label.strip())
+        if job is None:
+            raise SekreServiceError("Job tidak ditemukan.")
+        return job
+
+    def cleanup_jobs(
+        self, statuses: Optional[List[str]] = None, remove_cache: bool = True
+    ) -> Dict[str, Any]:
+        from modules import job_service
+        from src.jobs import cleanup_jobs
+
+        return cleanup_jobs(
+            statuses or ["completed"],
+            remove_cache=remove_cache,
+            module=job_service.MODULE_SEKRE,
+        )
+
+    def recover_orphaned_jobs(self) -> int:
+        from src.jobs import recover_orphaned_running_jobs
+
+        return recover_orphaned_running_jobs()
+
+    def complete_job_for_bundle(self, bundle_id: int) -> Optional[Dict[str, Any]]:
+        """Tandai job Sekre yang menghasilkan bundle ini sebagai selesai."""
+        from src.jobs import (
+            STATUS_COMPLETED,
+            STATUS_REVIEW,
+            append_event,
+            list_jobs,
+            update_job,
+        )
+
+        try:
+            target_bid = int(bundle_id)
+        except (TypeError, ValueError):
+            return None
+        for job in list_jobs(limit=200, include_events=False, module="sekre"):
+            if str(job.get("status") or "") != STATUS_REVIEW:
+                continue
+            result = job.get("result") or {}
+            if not isinstance(result, dict):
+                continue
+            try:
+                jb = int(result.get("bundle_id"))
+            except (TypeError, ValueError):
+                continue
+            if jb != target_bid:
+                continue
+            now = time.time()
+            updated = update_job(
+                str(job.get("id") or ""),
+                status=STATUS_COMPLETED,
+                stage=STATUS_COMPLETED,
+                progress=100,
+                stage_detail="Tersimpan setelah review",
+                finished_at=now,
+            )
+            append_event(
+                str(job.get("id") or ""),
+                STATUS_COMPLETED,
+                STATUS_COMPLETED,
+                "Hasil Sekre disimpan setelah review",
+            )
+            return updated
+        return None
+
     def process_pdf(
         self,
         pdf_path: str,
         source_name: str = "",
         drive_url: str = "",
+        progress: Optional[Callable[[str, int, str], None]] = None,
     ) -> Dict[str, Any]:
         """Proses PDF lokal atau hasil unduh Google Drive dengan pipeline OCR/AI."""
         from pathlib import Path
         from src.archive_agent import run_extraction_agent
         from src.ocr_processor import extract_pdf_pages
         from src.validator import validate_extraction
+
+        def emit(stage: str, pct: int, detail: str) -> None:
+            if progress is not None:
+                progress(stage, pct, detail)
 
         settings = load_settings()
         clean_drive_url = _clean(drive_url)
@@ -746,13 +917,16 @@ class SekreService:
         except Exception:  # noqa: BLE001 - proses OCR tetap jalan walau penyimpanan gagal
             logger.exception("Gagal menyimpan dokumen permanen Sekre: %s", pdf_path)
             document_id = None
+        emit("ocr", 25, "Mengekstrak teks dan OCR halaman PDF")
         ocr_result = extract_pdf_pages(Path(pdf_path))
+        emit("extract", 60, "Menganalisis dokumen dengan AI")
         extraction = run_extraction_agent(
             ocr_result=ocr_result,
             drive_url=clean_drive_url,
             settings=settings,
             no_berkas_override="",
         )
+        emit("validate", 85, "Memvalidasi hasil ekstraksi")
         validated = validate_extraction(extraction, ocr_result, settings)
 
         # Halaman digital: deteksi centang vektor untuk Sifat/Penerima (tanpa OCR).

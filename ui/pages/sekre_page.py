@@ -45,6 +45,7 @@ class SekrePage(ModuleWorkspaceShell):
         self.tasks_tab.open_bundle_requested.connect(self._open_bundle_payload)
         self.tasks_tab.data_changed.connect(self._on_tasks_data_changed)
         self.tasks_tab.sync_bundle_requested.connect(self._sync_bundle_by_id)
+        self.tasks_tab.jobs_created.connect(self._on_jobs_created)
         self.data_tab.load_into_review_requested.connect(self.open_bundle)
         self.data_tab.bundle_changed.connect(self._on_data_changed)
         self.review_tab.bundle_saved.connect(self._on_review_saved)
@@ -71,7 +72,10 @@ class SekrePage(ModuleWorkspaceShell):
     # API pembaruan (guardrail Velopack): dipanggil MainWindow
     # ------------------------------------------------------------------
     def is_busy(self) -> bool:
-        return bool(self.tasks_tab.is_busy())
+        return bool(
+            self.tasks_tab.is_busy()
+            or getattr(self.tasks_tab, "has_active_jobs", lambda: False)()
+        )
 
     def has_unsaved_review(self) -> bool:
         return self._review_dirty
@@ -112,6 +116,10 @@ class SekrePage(ModuleWorkspaceShell):
             self.tasks_tab.mark_agenda_saved(agenda)
         bid = (res or {}).get("bundle_id")
         if bid is not None:
+            try:
+                sekre_service.complete_job_for_bundle(int(bid))
+            except Exception:  # noqa: BLE001
+                pass
             self.tasks_tab.sync_finished()
         self.tasks_tab.refresh()
         self.data_tab.refresh()
@@ -124,6 +132,11 @@ class SekrePage(ModuleWorkspaceShell):
         except Exception:  # noqa: BLE001
             return
         self.review_tab.save_bundle_and_sync(bundle)
+
+    def _on_jobs_created(self, _jobs: Any = None) -> None:
+        self.tasks_tab.refresh()
+        self.data_tab.refresh()
+        self.settings_tab.refresh()
 
     def _on_data_changed(self) -> None:
         self.tasks_tab.refresh()

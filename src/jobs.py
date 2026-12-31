@@ -21,6 +21,16 @@ STATUS_COMPLETED = "completed"
 STATUS_FAILED = "failed"
 STATUS_CANCELLED = "cancelled"
 
+MODULE_TU = "tu"
+MODULE_SEKRE = "sekre"
+JOB_MODULES = (MODULE_TU, MODULE_SEKRE)
+
+
+def normalize_module(module: Any) -> str:
+    """Normalisasi nama modul job; data lama tanpa modul dianggap TU."""
+    value = str(module or "").strip().lower()
+    return value or MODULE_TU
+
 ACTIVE_STATUSES = {STATUS_QUEUED, STATUS_RUNNING}
 TERMINAL_STATUSES = {STATUS_COMPLETED, STATUS_FAILED, STATUS_CANCELLED}
 
@@ -39,6 +49,9 @@ class Job(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(String(512), default="", nullable=False)
+    module: Mapped[str] = mapped_column(
+        String(24), default=MODULE_TU, server_default=MODULE_TU, nullable=False, index=True
+    )
     label: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     drive_url: Mapped[str] = mapped_column(Text, default="", nullable=False)
     file_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
@@ -67,6 +80,7 @@ class Job(Base):
         data: Dict[str, Any] = {
             "id": self.id,
             "name": self.name,
+            "module": self.module or MODULE_TU,
             "label": self.label or "",
             "drive_url": self.drive_url,
             "file_id": self.file_id,
@@ -226,11 +240,13 @@ def create_job(
     no_berkas_override: str = "",
     force_redownload: bool = False,
     document_id: Optional[int] = None,
+    module: str = MODULE_TU,
 ) -> Dict[str, Any]:
     now = time.time()
     job = Job(
         id=uuid.uuid4().hex[:16],
         name=name,
+        module=normalize_module(module),
         drive_url=drive_url,
         document_id=document_id,
         status=STATUS_QUEUED,
@@ -291,20 +307,28 @@ def get_job(job_id: str, include_events: bool = True) -> Optional[Dict[str, Any]
         return job.to_dict(include_events=include_events)
 
 
-def list_jobs(limit: int = 50, include_events: bool = False) -> List[Dict[str, Any]]:
+def list_jobs(
+    limit: int = 50,
+    include_events: bool = False,
+    module: Optional[str] = None,
+) -> List[Dict[str, Any]]:
     with SessionLocal() as session:
+        stmt = select(Job)
+        if module:
+            stmt = stmt.where(Job.module == normalize_module(module))
         jobs = session.scalars(
-            select(Job).order_by(Job.created_at.desc()).limit(max(1, min(limit, 200)))
+            stmt.order_by(Job.created_at.desc()).limit(max(1, min(limit, 200)))
         ).all()
         return [job.to_dict(include_events=include_events) for job in jobs]
 
 
-def list_file_index() -> Dict[str, Dict[str, Any]]:
+def list_file_index(module: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
     """Peta file_id Drive ke job terbaru yang memakai file tersebut."""
     with SessionLocal() as session:
-        rows = session.scalars(
-            select(Job).where(Job.file_id.is_not(None), Job.file_id != "")
-        ).all()
+        stmt = select(Job).where(Job.file_id.is_not(None), Job.file_id != "")
+        if module:
+            stmt = stmt.where(Job.module == normalize_module(module))
+        rows = session.scalars(stmt).all()
         result: Dict[str, Dict[str, Any]] = {}
         for job in rows:
             file_id = str(job.file_id or "").strip()
@@ -367,7 +391,7 @@ def _sync_review_correction(session: Any, job: Job) -> None:
 
 def update_job(job_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
     allowed = {
-        "name", "label", "file_id", "document_id", "status", "stage", "progress",
+        "name", "module", "label", "file_id", "document_id", "status", "stage", "progress",
         "stage_detail", "error", "result", "ocr_meta", "review_payload", "routing",
         "started_at", "finished_at",
     }
@@ -380,6 +404,8 @@ def update_job(job_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
                 continue
             if key in {"result", "ocr_meta", "review_payload", "routing"}:
                 value = _dump(value)
+            elif key == "module":
+                value = normalize_module(value)
             setattr(job, key, value)
         if "result" in fields or "review_payload" in fields:
             _sync_review_correction(session, job)
@@ -584,7 +610,11 @@ def _saved_file_ids(session: Any) -> set[str]:
     return protected
 
 
-def cleanup_jobs(statuses: List[str], remove_cache: bool = True) -> Dict[str, Any]:
+def cleanup_jobs(
+    statuses: List[str],
+    remove_cache: bool = True,
+    module: Optional[str] = None,
+) -> Dict[str, Any]:
     """Hapus tugas sementara berdasarkan status, opsional hapus PDF cache.
 
     Baris DIB, entri Indeks 2, akun/model AI, koreksi pengguna, dan bundle
@@ -604,7 +634,10 @@ def cleanup_jobs(statuses: List[str], remove_cache: bool = True) -> Dict[str, An
     deleted_job_ids: List[str] = []
     file_ids: set[str] = set()
     with SessionLocal.begin() as session:
-        jobs = session.scalars(select(Job).where(Job.status.in_(wanted))).all()
+        stmt = select(Job).where(Job.status.in_(wanted))
+        if module:
+            stmt = stmt.where(Job.module == normalize_module(module))
+        jobs = session.scalars(stmt).all()
         deleted_job_ids = [job.id for job in jobs]
         file_ids = {str(job.file_id) for job in jobs if job.file_id}
         for job in jobs:

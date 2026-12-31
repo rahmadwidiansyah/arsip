@@ -99,7 +99,7 @@ class TuPage(ModuleWorkspaceShell):
         self.set_tab_visible("review", False)
 
     def _open_new_job_dialog(self) -> None:
-        dialog = NewJobDialog(parent=self)
+        dialog = NewJobDialog(parent=self, module="tu")
         if dialog.exec():
             self.dashboard_tab.refresh()
             self.tasks_tab.refresh()
