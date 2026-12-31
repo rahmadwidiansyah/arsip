@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Callable, Dict, Tuple
 
 from .archive_agent import run_extraction_agent
@@ -13,6 +14,8 @@ from .ocr_processor import classify_low_text_pages, extract_pdf_pages
 from .validator import validate_extraction
 
 ProgressCallback = Callable[[str, int, str], None]
+
+logger = logging.getLogger("ocr-arsip.pipeline")
 
 
 def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[str, Any], Dict[str, Any]]:
@@ -42,6 +45,8 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
         )
         document_id = int(doc["id"])
     except Exception:  # noqa: BLE001 - job lama tanpa tabel documents tetap bisa lanjut
+        # Jangan silent: pratinjau permanen bergantung pada salinan ini.
+        logger.exception("Gagal menyimpan dokumen permanen untuk job %s", job_id)
         document_id = int(document_id) if document_id else None
     update_job(job_id, file_id=file_id, name=pdf_name, document_id=document_id)
 
@@ -59,7 +64,7 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
 
             update_document_pages(document_id, int(ocr_result.get("total_pages") or 0))
         except Exception:  # noqa: BLE001
-            pass
+            logger.warning("Gagal memperbarui jumlah halaman dokumen %s", document_id, exc_info=True)
 
     # Golokkan halaman minim teks via vision bila tersedia; hanya 'scan_buram'
     # yang menurunkan skor OCR. Offline/non-vision fallback aman (flag review).

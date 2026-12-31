@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 import uuid
@@ -16,6 +17,8 @@ from src.normalization import normalize_nomor_surat, sanitize_spreadsheet_cell
 from .checkboxes import format_penerima_list, parse_penerima_list
 from .formulas import build_dib_formulas, build_kk_classification_formula, normalize_separator
 from .models import SekreBundle, SekreItem
+
+logger = logging.getLogger("ocr-arsip.sekre.service")
 
 
 class SekreServiceError(RuntimeError):
@@ -741,6 +744,7 @@ class SekreService:
             )
             document_id = int(doc["id"])
         except Exception:  # noqa: BLE001 - proses OCR tetap jalan walau penyimpanan gagal
+            logger.exception("Gagal menyimpan dokumen permanen Sekre: %s", pdf_path)
             document_id = None
         ocr_result = extract_pdf_pages(Path(pdf_path))
         extraction = run_extraction_agent(

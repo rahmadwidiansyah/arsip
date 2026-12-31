@@ -116,13 +116,12 @@ def init_db() -> None:
                 sekre_service.ensure_tables()
             except Exception:  # noqa: BLE001
                 logger.exception("Migrasi kolom sekre gagal (ditangani terpisah).")
-            try:
-                factory = sessionmaker(
-                    bind=engine_, autoflush=False, expire_on_commit=False
-                )
-                _documents.migrate_legacy_documents(session_factory=factory)
-            except Exception:  # noqa: BLE001
-                logger.exception("Migrasi dokumen lama gagal (ditangani terpisah).")
+            factory = sessionmaker(
+                bind=engine_, autoflush=False, expire_on_commit=False
+            )
+            # Kegagalan migrasi tidak boleh ditelan: backup otomatis akan
+            # dipulihkan dan aplikasi diberi tahu agar migrasi dicoba lagi.
+            _documents.migrate_legacy_documents(session_factory=factory)
             from core.schema import SCHEMA_VERSION
 
             return SCHEMA_VERSION

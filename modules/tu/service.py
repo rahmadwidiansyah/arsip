@@ -11,6 +11,8 @@ proses UI tidak memuat mesin OCR hanya untuk daftar job.
 
 from __future__ import annotations
 
+import logging
+
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -47,6 +49,10 @@ from src.jobs import (
 )
 from src.master_loader import load_master_data
 from src.xlsx_exporter import FIRST_DATA_ROW
+
+
+
+logger = logging.getLogger("ocr-arsip.tu.service")
 
 
 class TuServiceError(RuntimeError):
@@ -397,6 +403,7 @@ class TuService:
             )
             document_id = int(doc["id"])
         except Exception:  # noqa: BLE001
+            logger.exception("Gagal menyimpan dokumen permanen TU: %s", pdf_path)
             document_id = None
         ocr_result = extract_pdf_pages(pdf_path)
         extraction = run_extraction_agent(
