@@ -44,7 +44,7 @@ from core.engine.notifications import (
 from core.engine.ocr_processor import _get_ocr_engine
 from ui.async_utils import FunctionTask, submit_task
 from ui.pages.ai_account_dialog import AccountDialog
-from ui.theme import ROW_HEIGHT, active_mode, active_palette, apply_theme
+from ui.theme import ROW_HEIGHT, active_palette, apply_theme
 from ui.widgets.google_connection import GoogleConnectionCard
 
 
@@ -1154,8 +1154,6 @@ class SettingsGlobalPage(QWidget):
 
     def refresh_theme_tab(self) -> None:
         mode = str(load_public_settings().get("theme", "light"))
-        if mode not in {"light", "dark"}:
-            mode = active_mode()
         index = self.theme_combo.findData(mode)
         self.theme_combo.blockSignals(True)
         self.theme_combo.setCurrentIndex(index if index >= 0 else 0)

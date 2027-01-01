@@ -25,7 +25,7 @@ from modules import get_module, list_modules
 from ui.icons import make_icon
 from ui.pages.home_page import HomePage
 from ui.pages.settings_global import SettingsGlobalPage
-from ui.theme import active_mode, active_palette, apply_theme
+from ui.theme import active_palette, apply_theme
 from ui.widgets.update_banner import UpdateBanner
 
 _SIDEBAR_EXPANDED_WIDTH = 232
@@ -66,7 +66,7 @@ class MainWindow(QMainWindow):
         )
         self._master_fixed = master_status is not None
         stored_theme = str(load_public_settings().get("theme") or "light")
-        self._theme = stored_theme if stored_theme in {"light", "dark"} else active_mode()
+        self._theme = stored_theme if stored_theme in {"light", "dark"} else "light"
         self._sidebar_collapsed = False
         self._sidebar_before_review: Optional[bool] = None
         self._in_review_mode = False

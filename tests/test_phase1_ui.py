@@ -253,7 +253,7 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertEqual(back_calls, [True])
 
     def test_apply_theme_supports_light_and_dark_palettes(self) -> None:
-        from ui.theme import PALETTES, apply_theme, resolve_system_mode
+        from ui.theme import PALETTES, apply_theme
 
         self.assertIn("light", PALETTES)
         self.assertIn("dark", PALETTES)
@@ -263,9 +263,8 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertEqual(PALETTES["dark"]["sidebar"], "#17213C")
         self.assertEqual(apply_theme(self.app, mode="dark"), "dark")
         self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
-        # Mode "Ikut sistem" diterima dan diresolusi ke terang/gelap.
-        self.assertEqual(apply_theme(self.app, mode="system"), "system")
-        self.assertIn(resolve_system_mode(), ("light", "dark"))
+        self.assertEqual(apply_theme(self.app, mode="sepia"), "light")
+        self.assertIn(PALETTES["light"]["paper"], self.app.styleSheet())
         self.assertEqual(apply_theme(self.app, mode="light"), "light")
 
     def test_settings_page_shows_accounts_models_routing_and_toggles_model(self) -> None:
