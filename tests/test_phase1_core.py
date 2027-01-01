@@ -875,7 +875,7 @@ class ReferenceAndBootstrapTests(unittest.TestCase):
         )
         self.assertIn(
             "multiprocessing",
-            (repo_root / "core" / "engine" / "worker.py").read_text(encoding="utf-8"),
+            (repo_root / "core" / "worker.py").read_text(encoding="utf-8"),
         )
 
 

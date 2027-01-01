@@ -8,11 +8,11 @@ from unittest.mock import patch
 
 import httpx
 
-# Gunakan database SQLite terisolasi sebelum modul core.engine.db diimpor.
+# Gunakan database SQLite terisolasi sebelum modul database diimpor.
 _TMP_DIR = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = f"sqlite:///{Path(_TMP_DIR.name) / 'test_ocr_arsip.db'}"
 
-from core.engine.db import SessionLocal, init_db  # noqa: E402
+from core.db import SessionLocal, init_db  # noqa: E402
 from core.engine.llm.adapters.openai_compatible import OpenAICompatibleAdapter  # noqa: E402
 from core.engine.llm.exceptions import AiProviderException, AiRateLimitException, AiTimeoutException  # noqa: E402
 from core import secrets as core_secrets  # noqa: E402

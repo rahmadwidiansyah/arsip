@@ -6,8 +6,8 @@ from typing import Any, Dict, List
 
 from sqlalchemy import select
 
-from ...config import load_settings
-from ...db import SessionLocal
+from core.engine.config import load_settings
+from core.db import SessionLocal
 from .health import is_usable, load_accounts
 from .models import AiRouting
 from .normalizer import (

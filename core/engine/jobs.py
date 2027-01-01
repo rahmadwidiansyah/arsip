@@ -13,7 +13,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from core.sekre_models import SekreBundle
 
 from .config import CACHE_DIR
-from .db import Base, SessionLocal
+from core.db import Base, SessionLocal
 from .dib_sort import sort_dib_rows
 
 STATUS_QUEUED = "queued"

@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 
 from sqlalchemy import select
 
-from ...db import SessionLocal
+from core.db import SessionLocal
 from .crypto import get_account_api_key
 from .classifier import (
     CAT_AUTH,

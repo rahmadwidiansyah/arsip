@@ -13,7 +13,7 @@ from sqlalchemy import Boolean, Float, Integer, String, Text, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.secrets import SECRET_TELEGRAM_TOKEN, get_secret, set_secret
-from .db import Base, SessionLocal
+from core.db import Base, SessionLocal
 from .llm.pool.crypto import decrypt
 
 logger = logging.getLogger("ocr-arsip.telegram")

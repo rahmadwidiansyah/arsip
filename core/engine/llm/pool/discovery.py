@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 import httpx
 from sqlalchemy import select
 
-from ...db import SessionLocal
+from core.db import SessionLocal
 from .crypto import get_account_api_key
 from .models import AiAccount, AiModel
 from .normalizer import normalize_compatible, normalize_gemini

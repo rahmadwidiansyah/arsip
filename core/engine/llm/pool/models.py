@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ...db import Base
+from core.db import Base
 from .crypto import get_account_api_key
 
 

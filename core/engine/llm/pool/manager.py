@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy import func, select
 
-from ...db import SessionLocal
+from core.db import SessionLocal
 from ..factory import LLMAdapterFactory
 from ..schemas import LLMRequest
 from . import discovery
