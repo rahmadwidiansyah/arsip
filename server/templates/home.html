@@ -1,0 +1,29 @@
+{% extends "_base.html" %}
+{% block title %}Beranda — OCR Arsip{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Dokumen</h1>
+  <p>Divisi Anda{% if is_admin %} (admin: semua divisi){% endif %}.</p>
+  {% if can_upload %}
+  <form method="post" action="/uploads" enctype="multipart/form-data" class="stack upload-form" id="upload-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="file">Pilih berkas PDF (maks {{ max_upload_mb }} MB, {{ max_pages }} halaman)</label>
+    <input id="file" name="file" type="file" accept="application/pdf" required>
+    <button type="submit" class="btn btn-primary">Unggah</button>
+    <p class="hint" id="upload-hint" hidden>Mengunggah…</p>
+  </form>
+  {% else %}
+  <p class="hint">Peran Anda hanya dapat melihat dokumen.</p>
+  {% endif %}
+</div>
+<div class="card">
+  <h2>Divisi</h2>
+  <ul class="division-list">
+    {% for d in divisions %}
+      <li>{{ d.name }}{% if current_user.division_id == d.id %} <em>(divisi Anda)</em>{% endif %}</li>
+    {% else %}
+      <li>Belum ada divisi.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}
