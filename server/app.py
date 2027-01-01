@@ -355,7 +355,10 @@ def create_app(*, init_db: bool = True) -> FastAPI:
                 from . import sheets_sync
 
                 try:
-                    sheets_sync.write_bundle(sekre.bundle_of(job))
+                    sheets_sync.write_bundle(
+                        sekre.bundle_of(job),
+                        request_id=f"server-sekre-job-{job.id}",
+                    )
                     sekre.mark_synced(db, job)
                 except (sheets_sync.ServerSheetsError, Exception) as exc:  # noqa: BLE001
                     sekre.mark_synced(db, job, error=str(exc)[:300])

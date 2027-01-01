@@ -1,6 +1,6 @@
 """Penulisan langsung ke Google Sheets API v4 (pengganti Apps Script legacy).
 
-Alur ini menulis satu bundle Sekre ke dua spreadsheet terpilih:
+Alur ini menulis satu bundle Sekre ke dua sheet pada spreadsheet terpilih:
 - KK  : sheet ``DISPOSISI`` (23 kolom A..W)
 - DIB : sheet ``Master DIB`` (20 kolom A..T)
 
@@ -8,7 +8,15 @@ Aturan keamanan:
 - Semua teks dari PDF/AI disanitasi lebih dulu (tidak boleh jadi rumus).
 - Rumus yang ditulis hanya rumus yang dibangun aplikasi sendiri
   (``modules.sekre.formulas``), sama dengan template Apps Script.
-- Baris tujuan dihitung dari data yang ada, bukan dari asumsi baris terakhir.
+- KK + DIB + salinan dropdown/format + metadata ID unik ditulis dalam SATU
+  ``spreadsheets.batchUpdate`` atomik (tidak ada tulis parsial).
+- ID unik permintaan (``request_id``) disimpan sebagai developer metadata di
+  baris KK & DIB. Pengiriman ulang/retry dengan ID sama mengembalikan baris
+  yang sudah ada (``deduplicated: True``) tanpa menulis baris baru.
+- Nomor agenda yang sudah ada di kolom B ``DISPOSISI`` ditolak (dengan ID
+  permintaan berbeda) agar data tidak dobel.
+- Dropdown/validasi data dan format baris disalin dari baris data terakhir
+  (baris contoh) memakai ``copyPaste`` PASTE_DATA_VALIDATION/PASTE_FORMAT.
 
 BELUM TERVERIFIKASI terhadap Google sungguhan: pengujian memakai transport
 HTTP palsu karena kredensial OAuth pengguna belum tersedia.
@@ -16,7 +24,10 @@ HTTP palsu karena kredensial OAuth pengguna belum tersedia.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+import hashlib
+import json
+from datetime import date
+from typing import Any, Dict, List, Optional, Tuple
 
 from core.engine.google_sheets import SheetsApiClient, SheetsApiError, extract_spreadsheet_id
 from core.engine.sheet_sanitize import sanitize_sheet_value
@@ -35,6 +46,19 @@ DIB_LAST_ROW_SCAN = 8000
 KK_NUMBER_INDEX = 1  # kolom B (nomor agenda)
 DIB_NUMBER_INDEX = 0  # kolom A (no. berkas)
 
+# Kunci developer metadata untuk ID unik penulisan (anti-dobel/retry).
+METADATA_KEY = "ocr_arsip_request_id"
+
+# Signature header & kolom payload disamakan dengan template Apps Script agar
+# baris kop/header DIB (mis. baris 1..15) tidak dianggap data.
+KK_HEADER_SIGNATURE = ("tanggal", "nomor agenda", "hal", "sifat", "klasifikasi surat")
+KK_HEADER_SCAN_ROWS = 10
+KK_PAYLOAD_INDEXES = (0, 2, 3, 4, 5, 6, 7, 8, 12, 13, 15)
+
+DIB_HEADER_SIGNATURE = ("no. berkas", "kode klasifikasi master", "uraian informasi")
+DIB_HEADER_SCAN_ROWS = 25
+DIB_PAYLOAD_INDEXES = (0, 4, 5, 6, 7, 9)
+
 
 class SheetsWriteError(RuntimeError):
     """Gagal menulis bundle ke Google Sheets."""
@@ -46,25 +70,259 @@ def _clean(value: Any) -> str:
     return " ".join(str(value).split())
 
 
-def _to_serial(iso_date: str) -> Any:
-    """Tanggal ISO -> serial tanggal Google Sheets (USER_ENTERED memahami ISO)."""
+def _to_serial(iso_date: Any) -> Any:
+    """Tanggal ISO -> serial tanggal Google Sheets (hari sejak 1899-12-30)."""
     text = _clean(iso_date)
     if not text:
         return ""
-    return text
+    try:
+        day = date.fromisoformat(text[:10])
+    except ValueError:
+        return sheet_safe_text(text)
+    return (day - date(1899, 12, 30)).days
 
 
-def _next_row(values: List[List[Any]], number_index: int) -> int:
-    """Baris kosong berikutnya setelah baris berisi nomor terakhir."""
-    last = 0
-    for offset, row in enumerate(values or []):
+def sheet_safe_text(value: str) -> str:
+    return sanitize_sheet_value(value)
+
+
+def _normalize_header(value: Any) -> str:
+    return _clean(value).lower()
+
+
+def _number_token(value: Any) -> str:
+    text = _clean(value)
+    if not text:
+        return ""
+    try:
+        number = float(text.replace(",", "."))
+    except ValueError:
+        return text.lower()
+    if number.is_integer():
+        return str(int(number))
+    return str(number)
+
+
+def _find_header_row(
+    values: List[List[Any]],
+    signature: Tuple[str, ...],
+    scan_rows: int,
+) -> Optional[int]:
+    """Cari baris header (1-based) berdasarkan signature; None bila tak ada."""
+    limit = min(len(values or []), max(1, int(scan_rows)))
+    targets = tuple(_normalize_header(item) for item in signature)
+    for row_index in range(limit):
+        row = values[row_index]
         if not isinstance(row, (list, tuple)):
             continue
-        if number_index >= len(row):
+        cells = {_normalize_header(cell) for cell in row}
+        if all(target in cells for target in targets):
+            return row_index + 1
+    return None
+
+
+def _row_has_payload(row: Any, payload_indexes: Tuple[int, ...]) -> bool:
+    if not isinstance(row, (list, tuple)):
+        return False
+    for index in payload_indexes:
+        if index < len(row) and _clean(row[index]):
+            return True
+    return False
+
+
+def _sheet_state(
+    values: List[List[Any]],
+    *,
+    signature: Tuple[str, ...],
+    scan_rows: int,
+    payload_indexes: Tuple[int, ...],
+    number_index: int,
+) -> Dict[str, Any]:
+    """Hitung baris header, baris data terakhir (contoh), dan baris berikutnya.
+
+    Bila signature tidak ditemukan (mis. sheet uji minimal), baris 1 dianggap
+    header. Baris yang tidak punya nilai di kolom payload (mis. baris kop atau
+    baris rumus kosong) dilewati, sama seperti template Apps Script.
+    """
+    rows = [row for row in (values or []) if isinstance(row, (list, tuple))]
+    header_row = _find_header_row(rows, signature, scan_rows) or 1
+    first_data_row = header_row + 1
+    last_payload_row = header_row
+    numbers: List[Tuple[int, str]] = []
+    for row_number in range(first_data_row, len(rows) + 1):
+        row = rows[row_number - 1]
+        if not _row_has_payload(row, payload_indexes):
             continue
-        if _clean(row[number_index]):
-            last = offset + 1
-    return last + 1
+        last_payload_row = row_number
+        if number_index < len(row):
+            token = _number_token(row[number_index])
+            if token:
+                numbers.append((row_number, token))
+    return {
+        "header_row": header_row,
+        "first_data_row": first_data_row,
+        "last_payload_row": last_payload_row,
+        "next_row": max(last_payload_row + 1, first_data_row),
+        "numbers": numbers,
+    }
+
+
+def _sheet_id_from_meta(meta: Dict[str, Any], title: str) -> Optional[int]:
+    for sheet in meta.get("sheets") or []:
+        if not isinstance(sheet, dict):
+            continue
+        props = sheet.get("properties") or {}
+        if str(props.get("title") or "") == title:
+            sheet_id = props.get("sheetId")
+            if isinstance(sheet_id, int):
+                return sheet_id
+    return None
+
+
+def _derive_request_id(common: Dict[str, Any], items: List[Dict[str, Any]]) -> str:
+    canonical = json.dumps(
+        {"common": common, "items": items},
+        sort_keys=True,
+        ensure_ascii=True,
+        default=str,
+    )
+    return "auto-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
+
+
+def _cell_data(value: Any) -> Dict[str, Any]:
+    """Nilai Python -> CellData untuk ``updateCells`` (tanpa input USER_ENTERED)."""
+    if value is None or (isinstance(value, str) and value == ""):
+        return {}
+    if isinstance(value, bool):
+        return {"userEnteredValue": {"boolValue": value}}
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return {"userEnteredValue": {"numberValue": value}}
+    text = str(value)
+    if text.startswith("="):
+        return {"userEnteredValue": {"formulaValue": text}}
+    return {"userEnteredValue": {"stringValue": text}}
+
+
+def _grid_range(sheet_id: int, first_row: int, row_count: int, columns: int) -> Dict[str, Any]:
+    return {
+        "sheetId": sheet_id,
+        "startRowIndex": first_row - 1,
+        "endRowIndex": first_row - 1 + row_count,
+        "startColumnIndex": 0,
+        "endColumnIndex": columns,
+    }
+
+
+def _update_cells_request(
+    sheet_id: int,
+    first_row: int,
+    rows: List[List[Any]],
+    columns: int,
+) -> Dict[str, Any]:
+    return {
+        "updateCells": {
+            "range": _grid_range(sheet_id, first_row, len(rows), columns),
+            "rows": [
+                {"values": [_cell_data(value) for value in row]}
+                for row in rows
+            ],
+            "fields": "userEnteredValue",
+        }
+    }
+
+
+def _copy_requests(
+    sheet_id: int,
+    source_row: Optional[int],
+    first_dest_row: int,
+    dest_rows: int,
+    columns: int,
+) -> List[Dict[str, Any]]:
+    """Salin format + dropdown (data validation) dari baris contoh ke baris baru."""
+    if not source_row or source_row < 1 or dest_rows <= 0:
+        return []
+    requests: List[Dict[str, Any]] = []
+    source_range = _grid_range(sheet_id, source_row, 1, columns)
+    for offset in range(dest_rows):
+        destination = _grid_range(sheet_id, first_dest_row + offset, 1, columns)
+        for paste_type in ("PASTE_FORMAT", "PASTE_DATA_VALIDATION"):
+            requests.append(
+                {
+                    "copyPaste": {
+                        "source": source_range,
+                        "destination": destination,
+                        "pasteType": paste_type,
+                        "pasteOrientation": "NORMAL",
+                    }
+                }
+            )
+    return requests
+
+
+def _metadata_request(
+    sheet_id: int,
+    first_row: int,
+    row_count: int,
+    request_id: str,
+) -> Dict[str, Any]:
+    return {
+        "createDeveloperMetadata": {
+            "developerMetadata": {
+                "metadataKey": METADATA_KEY,
+                "metadataValue": request_id,
+                "location": {
+                    "dimensionRange": {
+                        "sheetId": sheet_id,
+                        "dimension": "ROWS",
+                        "startIndex": first_row - 1,
+                        "endIndex": first_row - 1 + row_count,
+                    }
+                },
+                "visibility": "DOCUMENT",
+            }
+        }
+    }
+
+
+def _matched_rows(
+    matched: List[Dict[str, Any]],
+    request_id: str,
+    kk_sheet_id: int,
+    dib_sheet_id: int,
+) -> Optional[Dict[str, Any]]:
+    """Cari lokasi baris milik ``request_id`` dari hasil developerMetadata.search."""
+    kk_rows: List[int] = []
+    dib_rows: List[int] = []
+    found = False
+    for entry in matched or []:
+        metadata = entry.get("developerMetadata") if isinstance(entry, dict) else None
+        if not isinstance(metadata, dict):
+            continue
+        if str(metadata.get("metadataValue") or "") != request_id:
+            continue
+        found = True
+        location = metadata.get("location") or {}
+        dimension = location.get("dimensionRange") or {}
+        sheet_id = dimension.get("sheetId")
+        start = dimension.get("startIndex")
+        end = dimension.get("endIndex")
+        if not isinstance(sheet_id, int) or not isinstance(start, int) or not isinstance(end, int):
+            continue
+        rows = list(range(start + 1, end + 1))
+        if sheet_id == kk_sheet_id:
+            kk_rows.extend(rows)
+        elif sheet_id == dib_sheet_id:
+            dib_rows.extend(rows)
+    if not found:
+        return None
+    kk_rows.sort()
+    dib_rows.sort()
+    if not kk_rows or not dib_rows:
+        raise SheetsWriteError(
+            "ID penulisan sudah tercatat di metadata, tetapi lokasi baris KK/DIB "
+            "tidak lengkap. Periksa spreadsheet sebelum mengirim ulang."
+        )
+    return {"kkRow": kk_rows[0], "dibRows": dib_rows}
 
 
 def build_kk_row(common: Dict[str, Any], row_number: int, separator: str = ",") -> List[Any]:
@@ -146,16 +404,47 @@ def write_bundle(
     separator: str = ",",
     transport=None,
     client: Optional[SheetsApiClient] = None,
+    request_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Tulis satu bundle (KK + DIB) ke spreadsheet terpilih; kembalikan baris tertulis."""
+    """Tulis satu bundle (KK + DIB) dalam satu batchUpdate; kembalikan baris tertulis."""
     common = bundle.get("common") if isinstance(bundle.get("common"), dict) else bundle
     items = [item for item in (bundle.get("items") or []) if isinstance(item, dict)]
     if not items:
         raise SheetsWriteError("Bundle tidak memiliki item untuk ditulis.")
 
+    uid = _clean(request_id) or _derive_request_id(common, items)
     sheets = client or SheetsApiClient(access_token)
     spreadsheet_id = extract_spreadsheet_id(spreadsheet_url_or_id)
 
+    # 1) Metadata sheet (sheetId) + cek ID unik untuk anti-dobel/retry.
+    try:
+        meta = sheets.get_spreadsheet(spreadsheet_id, transport=transport)
+        kk_sheet_id = _sheet_id_from_meta(meta, SHEET_KK)
+        dib_sheet_id = _sheet_id_from_meta(meta, SHEET_DIB)
+        if kk_sheet_id is None or dib_sheet_id is None:
+            missing = SHEET_KK if kk_sheet_id is None else SHEET_DIB
+            raise SheetsWriteError(
+                f"Sheet '{missing}' tidak ditemukan di spreadsheet. "
+                "Pastikan spreadsheet memiliki sheet DISPOSISI dan Master DIB."
+            )
+        matched = sheets.search_developer_metadata(
+            spreadsheet_id, METADATA_KEY, transport=transport
+        )
+    except SheetsApiError as exc:
+        raise SheetsWriteError(str(exc)) from exc
+
+    existing = _matched_rows(matched, uid, kk_sheet_id, dib_sheet_id)
+    if existing is not None:
+        return {
+            "ok": True,
+            "spreadsheet_id": spreadsheet_id,
+            "requestId": uid,
+            "kkRow": existing["kkRow"],
+            "dibRows": existing["dibRows"],
+            "deduplicated": True,
+        }
+
+    # 2) Baca data untuk menentukan baris tujuan + cek nomor agenda duplikat.
     try:
         kk_values = sheets.get_values(
             spreadsheet_id,
@@ -170,42 +459,82 @@ def write_bundle(
     except SheetsApiError as exc:
         raise SheetsWriteError(str(exc)) from exc
 
-    kk_row_number = _next_row(kk_values, KK_NUMBER_INDEX)
-    dib_row_number = _next_row(dib_values, DIB_NUMBER_INDEX)
+    kk_state = _sheet_state(
+        kk_values,
+        signature=KK_HEADER_SIGNATURE,
+        scan_rows=KK_HEADER_SCAN_ROWS,
+        payload_indexes=KK_PAYLOAD_INDEXES,
+        number_index=KK_NUMBER_INDEX,
+    )
+    dib_state = _sheet_state(
+        dib_values,
+        signature=DIB_HEADER_SIGNATURE,
+        scan_rows=DIB_HEADER_SCAN_ROWS,
+        payload_indexes=DIB_PAYLOAD_INDEXES,
+        number_index=DIB_NUMBER_INDEX,
+    )
 
+    agenda_token = _number_token(common.get("agenda_number"))
+    if agenda_token and agenda_token != "0":
+        for row_number, token in kk_state["numbers"]:
+            if token == agenda_token:
+                raise SheetsWriteError(
+                    f"Nomor agenda {agenda_token} sudah ada di sheet {SHEET_KK} "
+                    f"baris {row_number}. Penulisan dibatalkan agar tidak dobel."
+                )
+
+    kk_row_number = kk_state["next_row"]
+    dib_row_number = dib_state["next_row"]
     kk_row = build_kk_row(common, kk_row_number, separator=separator)
     dib_rows = build_dib_rows(common, items, dib_row_number, separator=separator)
 
+    # 3) Satu batchUpdate atomik: KK + DIB + dropdown/format + metadata ID unik.
+    requests: List[Dict[str, Any]] = [
+        _update_cells_request(kk_sheet_id, kk_row_number, [kk_row], KK_COLUMNS),
+        _update_cells_request(dib_sheet_id, dib_row_number, dib_rows, DIB_COLUMNS),
+    ]
+    requests.extend(
+        _copy_requests(
+            kk_sheet_id,
+            kk_state["last_payload_row"] if kk_state["last_payload_row"] >= kk_state["first_data_row"] else None,
+            kk_row_number,
+            1,
+            KK_COLUMNS,
+        )
+    )
+    requests.extend(
+        _copy_requests(
+            dib_sheet_id,
+            dib_state["last_payload_row"] if dib_state["last_payload_row"] >= dib_state["first_data_row"] else None,
+            dib_row_number,
+            len(dib_rows),
+            DIB_COLUMNS,
+        )
+    )
+    requests.append(_metadata_request(kk_sheet_id, kk_row_number, 1, uid))
+    requests.append(
+        _metadata_request(dib_sheet_id, dib_row_number, len(dib_rows), uid)
+    )
+
     try:
-        # USER_ENTERED agar rumus aplikasi (KK kolom J, DIB C/D/M/N/O/P) dihitung.
-        sheets.append_rows(
-            spreadsheet_id,
-            f"'{SHEET_KK}'!A{kk_row_number}:W{kk_row_number}",
-            [kk_row],
-            value_input_option="USER_ENTERED",
-            transport=transport,
-        )
-        sheets.append_rows(
-            spreadsheet_id,
-            f"'{SHEET_DIB}'!A{dib_row_number}:T{dib_row_number + len(dib_rows) - 1}",
-            dib_rows,
-            value_input_option="USER_ENTERED",
-            transport=transport,
-        )
+        sheets.batch_update(spreadsheet_id, requests, transport=transport)
     except SheetsApiError as exc:
         raise SheetsWriteError(str(exc)) from exc
 
     return {
         "ok": True,
         "spreadsheet_id": spreadsheet_id,
+        "requestId": uid,
         "kkRow": kk_row_number,
         "dibRows": [dib_row_number + index for index in range(len(dib_rows))],
+        "deduplicated": False,
     }
 
 
 __all__ = [
     "DIB_COLUMNS",
     "KK_COLUMNS",
+    "METADATA_KEY",
     "SHEET_DIB",
     "SHEET_KK",
     "SheetsWriteError",

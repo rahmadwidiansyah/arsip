@@ -41,6 +41,7 @@ def write_bundle(
     *,
     transport: Optional[httpx.BaseTransport] = None,
     account: Optional[service_account.ServiceAccount] = None,
+    request_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Tulis bundle ke spreadsheet yang tersimpan di settings inti.
 
@@ -67,6 +68,7 @@ def write_bundle(
             bundle,
             transport=transport,
             client=client,
+            request_id=request_id,
         )
     except sheets_writer.SheetsWriteError as exc:
         raise ServerSheetsError(str(exc)) from exc

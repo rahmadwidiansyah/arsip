@@ -351,6 +351,62 @@ class SheetsApiClient:
             raise SheetsApiError(f"Gagal memperbarui baris (HTTP {resp.status_code}).")
         return resp.json()
 
+    def batch_update(
+        self,
+        spreadsheet_id: str,
+        requests: list[dict],
+        transport: httpx.BaseTransport | None = None,
+    ) -> dict:
+        """Satu ``spreadsheets.batchUpdate`` atomik untuk banyak sheet/aksi.
+
+        Dipakai penulis Sekre agar baris KK, baris DIB, salinan dropdown, dan
+        metadata ID unik ditulis bersama: berhasil semua atau tidak sama sekali.
+        """
+        sid = _clean(spreadsheet_id)
+        if not sid:
+            raise SheetsApiError("Spreadsheet ID kosong.")
+        if not requests:
+            raise SheetsApiError("Tidak ada permintaan batchUpdate.")
+        with self._client(transport) as client:
+            resp = client.post(
+                f"{SHEETS_API_BASE}/{sid}:batchUpdate",
+                json={"requests": requests, "includeSpreadsheetInResponse": False},
+            )
+        if resp.status_code >= 400:
+            raise SheetsApiError(f"Gagal batchUpdate (HTTP {resp.status_code}).")
+        return resp.json()
+
+    def search_developer_metadata(
+        self,
+        spreadsheet_id: str,
+        metadata_key: str,
+        transport: httpx.BaseTransport | None = None,
+    ) -> list[dict]:
+        """Cari developer metadata berdasarkan kunci (dipakai cek anti-dobel)."""
+        sid = _clean(spreadsheet_id)
+        key = _clean(metadata_key)
+        if not sid:
+            raise SheetsApiError("Spreadsheet ID kosong.")
+        if not key:
+            raise SheetsApiError("Kunci metadata kosong.")
+        body = {
+            "dataFilters": [
+                {"developerMetadataLookup": {"metadataKey": key}}
+            ]
+        }
+        with self._client(transport) as client:
+            resp = client.post(
+                f"{SHEETS_API_BASE}/{sid}/developerMetadata:search",
+                json=body,
+            )
+        if resp.status_code >= 400:
+            raise SheetsApiError(
+                f"Gagal mencari metadata penulisan (HTTP {resp.status_code})."
+            )
+        data = resp.json()
+        matched = data.get("matchedDeveloperMetadata") or []
+        return [item for item in matched if isinstance(item, dict)]
+
 
 def extract_spreadsheet_id(value: str) -> str:
     """Ambil ID spreadsheet dari URL atau teks ID langsung."""

@@ -193,6 +193,43 @@ class SheetsApiTests(unittest.TestCase):
         )
         self.assertEqual(appended["updates"]["updatedRows"], 1)
 
+    def test_klien_batch_update_dan_cari_metadata(self) -> None:
+        from core.engine.google_sheets import SheetsApiClient
+
+        seen: list[tuple[str, dict]] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content.decode()) if request.content else {}
+            seen.append((request.url.path, body))
+            if request.url.path.endswith(":batchUpdate"):
+                return httpx.Response(200, json={"replies": [{}]})
+            if request.url.path.endswith("/developerMetadata:search"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "matchedDeveloperMetadata": [
+                            {"developerMetadata": {"metadataKey": "k", "metadataValue": "v"}}
+                        ]
+                    },
+                )
+            return httpx.Response(404, json={})
+
+        client = SheetsApiClient("token-abc")
+        transport = _fake_transport(handler)
+        batched = client.batch_update(
+            "ss-1", [{"updateCells": {"range": {"sheetId": 11}}}], transport=transport
+        )
+        self.assertEqual(batched, {"replies": [{}]})
+        self.assertTrue(seen[0][0].endswith("/spreadsheets/ss-1:batchUpdate"))
+        self.assertEqual(seen[0][1]["requests"][0]["updateCells"]["range"]["sheetId"], 11)
+        found = client.search_developer_metadata("ss-1", "ocr_arsip_request_id", transport=transport)
+        self.assertEqual(found[0]["developerMetadata"]["metadataValue"], "v")
+        self.assertTrue(seen[1][0].endswith("/spreadsheets/ss-1/developerMetadata:search"))
+        self.assertEqual(
+            seen[1][1]["dataFilters"][0]["developerMetadataLookup"]["metadataKey"],
+            "ocr_arsip_request_id",
+        )
+
     def test_extract_spreadsheet_id_menerima_url_dan_id(self) -> None:
         from core.engine.google_sheets import SheetsApiError, extract_spreadsheet_id
 
@@ -256,50 +293,243 @@ class SheetsWriterTests(unittest.TestCase):
         ],
     }
 
+    SPREADSHEET_URL = "https://docs.google.com/spreadsheets/d/ss-1ABCDEFGHIJKLMNOPQRSTU/edit"
+    KK_SHEET_ID = 11
+    DIB_SHEET_ID = 22
+
+    KK_HEADER = [
+        "Tanggal", "Nomor Agenda", "Tanggal Surat", "Asal Surat", "Nomor Surat",
+        "Hal", "Lampiran", "Jenis Surat", "Sifat", "Klasifikasi Surat",
+        "Tingkat Perkembangan", "Kategori", "Tanggal Disposisi", "Nomor Surat Tugas",
+        "Digitalisasi", "Link Digitalisasi", "Arsip", "Link Arsip", "Tamu",
+        "Tanggal Pelaksanaan", "Waktu", "Tempat", "Bentuk Surat",
+    ]
+    DIB_HEADER = [
+        "No. Berkas", "Kode Klasifikasi Master", "Kode Klasifikasi", "Indeks 1",
+        "Indeks 2", "No. Item Arsip", "Uraian Informasi", "Tanggal",
+        "Tingkat Perkembangan", "Jumlah", "Unit Pengolah Arsip", "Lokasi Simpan",
+        "Retensi Arsip", "", "Status Akhir Arsip", "Sistem Klasifikasi",
+        "Keterangan Lokasi Simpan", "", "", "Keterangan",
+    ]
+
     def _values(self):
-        kk = [["Tanggal", "Nomor Agenda"]] + [[None, str(i)] for i in range(1, 6)]
-        dib = [["No. Berkas"]] + [[str(i)] for i in range(300, 306)]
+        kk = [list(self.KK_HEADER)]
+        for i in range(1, 6):
+            row = [""] * 23
+            row[0] = "2026-01-0%d" % i
+            row[1] = i
+            kk.append(row)
+        dib = [list(self.DIB_HEADER)]
+        for i in range(300, 306):
+            row = [""] * 20
+            row[0] = i
+            row[6] = "Data %d" % i
+            dib.append(row)
         return {"kk": kk, "dib": dib}
 
-    def test_tulis_bundle_menghitung_baris_dan_menyanitasi(self) -> None:
-        from modules.sekre.sheets_writer import write_bundle
-
-        state = {"appended": []}
-        values = self._values()
+    def _fake_google(self, values=None, meta_entries=None):
+        values = values if values is not None else self._values()
+        state = {
+            "batch": [],
+            "metadata": list(meta_entries or []),
+            "searches": [],
+            "appends": [],
+            "sheets_meta": {"rows": values["kk"], "dib": values["dib"]},
+        }
+        spreadsheet_id = "ss-1ABCDEFGHIJKLMNOPQRSTU"
+        kk_id = self.KK_SHEET_ID
+        dib_id = self.DIB_SHEET_ID
 
         def handler(request: httpx.Request) -> httpx.Response:
             path = str(request.url.path)
-            if ":append" in path:
+            method = request.method
+            if method == "GET" and "/values/" in path:
+                target = httpx.URL(str(request.url)).raw_path.decode() + str(request.url)
+                if "DISPOSISI" in target:
+                    return httpx.Response(200, json={"values": state["sheets_meta"]["rows"]})
+                if "Master DIB" in target or "Master%20DIB" in target:
+                    return httpx.Response(200, json={"values": state["sheets_meta"]["dib"]})
+                return httpx.Response(200, json={"values": []})
+            if method == "GET" and path.endswith(f"/spreadsheets/{spreadsheet_id}"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "properties": {"title": "Buku Kerja"},
+                        "sheets": [
+                            {"properties": {"sheetId": kk_id, "title": "DISPOSISI"}},
+                            {"properties": {"sheetId": dib_id, "title": "Master DIB"}},
+                        ],
+                    },
+                )
+            if method == "POST" and path.endswith(":batchUpdate"):
                 body = json.loads(request.content.decode())
-                state["appended"].append((path, body["values"]))
-                return httpx.Response(200, json={"updates": {"updatedRows": len(body["values"])}})
-            if "'DISPOSISI'" in path:
-                return httpx.Response(200, json={"values": values["kk"]})
-            return httpx.Response(200, json={"values": values["dib"]})
+                state["batch"].append(body)
+                for req in body.get("requests") or []:
+                    create = req.get("createDeveloperMetadata")
+                    if create:
+                        state["metadata"].append(
+                            {"developerMetadata": create["developerMetadata"]}
+                        )
+                return httpx.Response(200, json={"replies": [], "spreadsheetId": spreadsheet_id})
+            if method == "POST" and path.endswith("/developerMetadata:search"):
+                body = json.loads(request.content.decode())
+                state["searches"].append(body)
+                key = (
+                    ((body.get("dataFilters") or [{}])[0].get("developerMetadataLookup") or {})
+                    .get("metadataKey")
+                )
+                matched = [
+                    entry
+                    for entry in state["metadata"]
+                    if entry["developerMetadata"].get("metadataKey") == key
+                ]
+                return httpx.Response(200, json={"matchedDeveloperMetadata": matched})
+            if ":append" in path:
+                state["appends"].append(path)
+                return httpx.Response(200, json={"updates": {"updatedRows": 1}})
+            return httpx.Response(404, json={})
 
-        transport = _fake_transport(handler)
+        return state, _fake_transport(handler)
+
+    @staticmethod
+    def _cell(cell: dict):
+        values = cell.get("userEnteredValue") or {}
+        for key, value in values.items():
+            return key, value
+        return None, None
+
+    def test_tulis_bundle_satu_batch_update_dengan_id_dan_dropdown_tersalin(self) -> None:
+        from datetime import date
+
+        from modules.sekre.sheets_writer import METADATA_KEY, write_bundle
+
+        state, transport = self._fake_google()
         result = write_bundle(
-            "token-abc", "https://docs.google.com/spreadsheets/d/ss-1ABCDEFGHIJKLMNOPQRSTU/edit",
-            self.BUNDLE, separator=",", transport=transport,
+            "token-abc",
+            self.SPREADSHEET_URL,
+            self.BUNDLE,
+            separator=",",
+            transport=transport,
+            request_id="req-satu",
         )
         self.assertTrue(result["ok"])
+        self.assertEqual(result["requestId"], "req-satu")
+        self.assertFalse(result["deduplicated"])
         self.assertEqual(result["kkRow"], 7)
         self.assertEqual(result["dibRows"], [8, 9])
 
-        kk_path, kk_rows = state["appended"][0]
-        dib_path, dib_rows = state["appended"][1]
-        self.assertIn("'DISPOSISI'", kk_path)
-        self.assertIn("'Master DIB'", dib_path)
-        self.assertEqual(len(kk_rows), 1)
-        self.assertEqual(len(kk_rows[0]), 23)
-        # Rumus klasifikasi KK kolom J menunjuk baris tujuan.
-        self.assertIn("E7", kk_rows[0][9])
-        # Uraian berbahaya tidak dikirim sebagai rumus mentah.
-        self.assertEqual(dib_rows[0][6], "'=SUM(A1:A9)")
-        self.assertEqual(dib_rows[1][6], "Nota dinas")
+        # KK + DIB ditulis dalam SATU batchUpdate atomik, bukan dua append.
+        self.assertEqual(len(state["batch"]), 1)
+        self.assertEqual(state["appends"], [])
+        requests = state["batch"][0]["requests"]
+        updates = [r["updateCells"] for r in requests if "updateCells" in r]
+        self.assertEqual(len(updates), 2)
+        kk_update = next(u for u in updates if u["range"]["sheetId"] == self.KK_SHEET_ID)
+        dib_update = next(u for u in updates if u["range"]["sheetId"] == self.DIB_SHEET_ID)
+        self.assertEqual(kk_update["range"]["startRowIndex"], 6)
+        self.assertEqual(kk_update["range"]["endRowIndex"], 7)
+        self.assertEqual(dib_update["range"]["startRowIndex"], 7)
+        self.assertEqual(dib_update["range"]["endRowIndex"], 9)
+
+        kk_values = kk_update["rows"][0]["values"]
+        self.assertEqual(len(kk_values), 23)
+        date_kind, date_value = self._cell(kk_values[0])
+        self.assertEqual(date_kind, "numberValue")
+        self.assertEqual(
+            date_value, (date(2026, 12, 19) - date(1899, 12, 30)).days
+        )
+        self.assertEqual(self._cell(kk_values[1]), ("numberValue", 1898))
+        # Rumus klasifikasi KK kolom J menunjuk baris tujuan (E7).
+        self.assertEqual(self._cell(kk_values[9])[0], "formulaValue")
+        self.assertIn("E7", self._cell(kk_values[9])[1])
+
+        dib_rows = dib_update["rows"]
+        self.assertEqual(len(dib_rows), 2)
+        first_dib = dib_rows[0]["values"]
+        second_dib = dib_rows[1]["values"]
+        self.assertEqual(len(first_dib), 20)
+        # Uraian berbahaya disanitasi menjadi teks, bukan formula.
+        self.assertEqual(self._cell(first_dib[6]), ("stringValue", "'=SUM(A1:A9)"))
+        self.assertEqual(self._cell(second_dib[6]), ("stringValue", "Nota dinas"))
         # Rumus DIB menunjuk baris masing-masing.
-        self.assertIn("B8", dib_rows[0][2])
-        self.assertIn("B9", dib_rows[1][2])
+        self.assertEqual(self._cell(first_dib[2])[0], "formulaValue")
+        self.assertIn("B8", self._cell(first_dib[2])[1])
+        self.assertIn("B9", self._cell(second_dib[2])[1])
+
+        # Dropdown + format disalin dari baris contoh (baris data terakhir).
+        validation_copies = [
+            r["copyPaste"]
+            for r in requests
+            if "copyPaste" in r
+            and r["copyPaste"]["pasteType"] == "PASTE_DATA_VALIDATION"
+        ]
+        self.assertEqual(len(validation_copies), 3)  # 1 KK + 2 baris DIB
+        kk_copy = next(c for c in validation_copies if c["source"]["sheetId"] == self.KK_SHEET_ID)
+        self.assertEqual(kk_copy["source"]["startRowIndex"], 5)  # baris contoh 6
+        self.assertEqual(kk_copy["destination"]["startRowIndex"], 6)  # baris baru 7
+        dib_copies = [c for c in validation_copies if c["source"]["sheetId"] == self.DIB_SHEET_ID]
+        self.assertEqual([c["destination"]["startRowIndex"] for c in dib_copies], [7, 8])
+        self.assertTrue(all(c["source"]["startRowIndex"] == 6 for c in dib_copies))  # contoh baris 7
+        format_copies = [
+            r["copyPaste"]
+            for r in requests
+            if "copyPaste" in r and r["copyPaste"]["pasteType"] == "PASTE_FORMAT"
+        ]
+        self.assertEqual(len(format_copies), 3)
+
+        # ID unik tersimpan di metadata tiap baris yang ditulis.
+        metadata = [
+            r["createDeveloperMetadata"]["developerMetadata"]
+            for r in requests
+            if "createDeveloperMetadata" in r
+        ]
+        self.assertEqual(len(metadata), 2)
+        self.assertTrue(all(m["metadataKey"] == METADATA_KEY for m in metadata))
+        self.assertTrue(all(m["metadataValue"] == "req-satu" for m in metadata))
+        kk_meta = next(m for m in metadata if m["location"]["dimensionRange"]["sheetId"] == self.KK_SHEET_ID)
+        self.assertEqual(kk_meta["location"]["dimensionRange"]["startIndex"], 6)
+        dib_meta = next(m for m in metadata if m["location"]["dimensionRange"]["sheetId"] == self.DIB_SHEET_ID)
+        self.assertEqual(dib_meta["location"]["dimensionRange"]["startIndex"], 7)
+        self.assertEqual(dib_meta["location"]["dimensionRange"]["endIndex"], 9)
+
+    def test_retry_id_sama_dideduplikasi_tanpa_tulis_ulang(self) -> None:
+        from modules.sekre.sheets_writer import write_bundle
+
+        state, transport = self._fake_google()
+        first = write_bundle(
+            "token-abc", self.SPREADSHEET_URL, self.BUNDLE,
+            transport=transport, request_id="req-retry",
+        )
+        second = write_bundle(
+            "token-abc", self.SPREADSHEET_URL, self.BUNDLE,
+            transport=transport, request_id="req-retry",
+        )
+        self.assertFalse(first["deduplicated"])
+        self.assertTrue(second["deduplicated"])
+        self.assertEqual(second["kkRow"], first["kkRow"])
+        self.assertEqual(second["dibRows"], first["dibRows"])
+        self.assertEqual(second["requestId"], "req-retry")
+        self.assertEqual(len(state["batch"]), 1)  # tidak ada tulis kedua
+        self.assertEqual(len(state["appends"]), 0)
+        self.assertGreaterEqual(len(state["searches"]), 2)
+
+    def test_agenda_duplikat_dengan_id_berbeda_ditolak(self) -> None:
+        from modules.sekre.sheets_writer import SheetsWriteError, write_bundle
+
+        values = self._values()
+        dup = list(values["kk"][0])
+        dup[0] = "2026-01-01"
+        dup[1] = 1898  # agenda yang sama sudah ada di baris 2
+        values["kk"].insert(2, dup)
+        state, transport = self._fake_google(values=values)
+        with self.assertRaises(SheetsWriteError) as ctx:
+            write_bundle(
+                "token-abc", self.SPREADSHEET_URL, self.BUNDLE,
+                transport=transport, request_id="req-berbeda",
+            )
+        self.assertIn("1898", str(ctx.exception))
+        self.assertIn("sudah ada", str(ctx.exception))
+        self.assertEqual(state["batch"], [])
 
     def test_bundle_tanpa_item_ditolak(self) -> None:
         from modules.sekre.sheets_writer import SheetsWriteError, write_bundle
@@ -332,7 +562,7 @@ class SyncBackendTests(unittest.TestCase):
             saved = sekre_service.save_bundle(bundle, state="completed")
             bundle_id = saved["bundle_id"]
 
-            written = {"called": False}
+            written = {"called": False, "count": 0}
 
             def _FakeCreds_config():
                 return {
@@ -348,8 +578,10 @@ class SyncBackendTests(unittest.TestCase):
                 @staticmethod
                 def write_bundle(access_token, spreadsheet_url, data, **kwargs):
                     written["called"] = True
+                    written["count"] += 1
                     written["access"] = access_token
                     written["url"] = spreadsheet_url
+                    written["kwargs"] = kwargs
                     return {"ok": True, "kkRow": 7, "dibRows": [8]}
 
             class _FakeCreds:
@@ -377,8 +609,16 @@ class SyncBackendTests(unittest.TestCase):
             self.assertTrue(written["called"])
             self.assertEqual(res["backend"], "google_sheets_api")
             self.assertEqual(res["kkRow"], 7)
+            # request_id unik bundle diteruskan ke penulis untuk anti-dobel.
+            self.assertTrue(written["kwargs"].get("request_id"))
+            self.assertEqual(res["requestId"], written["kwargs"]["request_id"])
             updated = sekre_service.get_bundle(bundle_id)
             self.assertEqual(updated["sync_status"], "sent")
+
+            # Klik ganda/retry setelah sukses tidak memanggil penulis lagi.
+            again = sekre_service.sync_bundle_to_sheets(bundle_id)
+            self.assertTrue(again.get("already_sent"))
+            self.assertEqual(written["count"], 1)
 
     def test_sync_bundle_fallback_ke_apps_script_bila_google_belum_ada(self) -> None:
         import tests.test_phase4_sekre as helper_mod

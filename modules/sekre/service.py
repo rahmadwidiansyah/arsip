@@ -656,6 +656,7 @@ class SekreService:
                     config.get("spreadsheet_url") or "",
                     bundle_data,
                     separator=_separator_from_settings(),
+                    request_id=request_id,
                 )
         except Exception as exc:  # noqa: BLE001 - OAuth gagal: fallback ke Apps Script
             logger.warning("Google Sheets API langsung gagal: %s", exc)
@@ -679,8 +680,10 @@ class SekreService:
                     "ok": True,
                     "bundle_id": target_id,
                     "backend": "google_sheets_api",
+                    "requestId": request_id,
                     "kkRow": kk_row,
                     "dibRows": dib_rows_list,
+                    "deduplicated": bool(res.get("deduplicated")),
                 }
         try:
             res = send_bundle(bundle_data, request_id=request_id)

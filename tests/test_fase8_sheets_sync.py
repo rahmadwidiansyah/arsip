@@ -82,11 +82,27 @@ class SheetsSyncTests(unittest.TestCase):
         def handler(request: httpx.Request) -> httpx.Response:
             self.calls.append(request)
             url = str(request.url)
+            path = str(request.url.path)
             if "oauth2.googleapis.com" in url:
                 return httpx.Response(200, json={"access_token": "sa-token", "expires_in": 3600})
-            if request.method == "GET":
+            if request.method == "GET" and "/values/" in path:
                 # Spreadsheet kosong: baris pertama setelah header.
                 return httpx.Response(200, json={"values": [["No"]]})
+            if request.method == "GET":
+                return httpx.Response(
+                    200,
+                    json={
+                        "properties": {"title": "Uji"},
+                        "sheets": [
+                            {"properties": {"sheetId": 0, "title": "DISPOSISI"}},
+                            {"properties": {"sheetId": 1, "title": "Master DIB"}},
+                        ],
+                    },
+                )
+            if request.method == "POST" and path.endswith("/developerMetadata:search"):
+                return httpx.Response(200, json={"matchedDeveloperMetadata": []})
+            if request.method == "POST" and path.endswith(":batchUpdate"):
+                return httpx.Response(200, json={"replies": [], "spreadsheetId": "x"})
             if "append" in url or ":append" in url:
                 return httpx.Response(200, json={"updates": {"updatedRows": 1}})
             return httpx.Response(200, json={})
@@ -107,10 +123,12 @@ class SheetsSyncTests(unittest.TestCase):
             )
         self.assertTrue(result.get("ok"))
         auth_headers = [
-            call.headers.get("authorization") for call in self.calls if "append" in str(call.url)
+            call.headers.get("authorization")
+            for call in self.calls
+            if ":batchUpdate" in str(call.url)
         ]
-        self.assertTrue(auth_headers)
-        self.assertTrue(all(header == "Bearer sa-token" for header in auth_headers))
+        self.assertEqual(len(auth_headers), 1)
+        self.assertEqual(auth_headers[0], "Bearer sa-token")
 
         # Penukaran token memakai grant JWT, bukan client secret pengguna.
         exchange = [call for call in self.calls if "oauth2.googleapis.com" in str(call.url)][0]
