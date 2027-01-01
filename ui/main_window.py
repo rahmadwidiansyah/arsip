@@ -199,6 +199,7 @@ class MainWindow(QMainWindow):
             )
             self._global_module_buttons[module.id] = module_button
             self._global_module_meta[module.id] = (label, icon_name)
+            self._bind_nav_icon(module_button, icon_name)
             global_nav_layout.addWidget(module_button)
 
         # Modul: SIDEBAR KONTEKSTUAL. Saat Beranda/Pengaturan aktif, box ini
@@ -272,6 +273,34 @@ class MainWindow(QMainWindow):
         button.setToolTip(tooltip)
         return button
 
+    def _apply_nav_icon(self, button: QPushButton, icon_name: str) -> None:
+        """Ikon menu mengikuti status aktif: warna teks aktif di latar aktif.
+
+        Saat sidebar ciut teks tombol kosong sehingga ikon satu-satunya penanda;
+        tombol tercentang memakai ``sidebar_active_text`` agar kontras di atas
+        latar pill aktif (bukan warna teks tidak aktif yang nyaris hilang).
+        """
+        pal = active_palette()
+        color = pal["sidebar_active_text"] if button.isChecked() else pal["sidebar_text"]
+        button.setIcon(make_icon(icon_name or "tasks", color, 16))
+
+    def _bind_nav_icon(self, button: QPushButton, icon_name: str) -> None:
+        self._apply_nav_icon(button, icon_name)
+        button.toggled.connect(
+            lambda _checked=False, b=button, name=icon_name: self._apply_nav_icon(b, name)
+        )
+
+    def _refresh_nav_icons(self) -> None:
+        for key, button in self._nav_buttons.items():
+            _, icon_name = self._nav_meta.get(key, ("", "home"))
+            self._apply_nav_icon(button, icon_name)
+        for key, button in self._global_module_buttons.items():
+            _, icon_name = self._global_module_meta.get(key, ("", "tasks"))
+            self._apply_nav_icon(button, icon_name)
+        for key, button in self._module_nav_buttons.items():
+            _, icon_name = self._module_nav_meta.get(key, ("", "tasks"))
+            self._apply_nav_icon(button, icon_name)
+
     def _register_nav(
         self,
         *,
@@ -294,6 +323,8 @@ class MainWindow(QMainWindow):
         self._nav_buttons[key] = button
         self.nav_group.addButton(button, index)
         button.clicked.connect(lambda _checked=False, i=index: self.show_page(i))
+        _, icon_name = self._nav_meta.get(key, ("", "home"))
+        self._bind_nav_icon(button, icon_name)
         layout.addWidget(button)
 
 
@@ -498,7 +529,6 @@ class MainWindow(QMainWindow):
             icon_name = str(entry.get("icon") or "tasks")
             btn = self._make_nav_button(label, label)
             btn.setText("" if c else label)
-            btn.setIcon(make_icon(icon_name, pal["sidebar_text"], 16))
             btn.setProperty("collapsed", c)
             btn.setChecked(key == current_key)
             btn.clicked.connect(lambda _checked=False, p=page, k=key: p.set_current_tab(k))
@@ -506,6 +536,7 @@ class MainWindow(QMainWindow):
             self._module_items_layout.addWidget(btn)
             self._module_nav_buttons[key] = btn
             self._module_nav_meta[key] = (label, icon_name)
+            self._bind_nav_icon(btn, icon_name)
             _repolish(btn)
 
     def _on_module_tab_changed(self, module_id: str, key: str) -> None:
@@ -577,14 +608,14 @@ class MainWindow(QMainWindow):
         for key, button in self._nav_buttons.items():
             label, icon_name = self._nav_meta.get(key, ("", "home"))
             button.setText("" if c else label)
-            button.setIcon(make_icon(icon_name, pal["sidebar_text"], 16))
+            self._apply_nav_icon(button, icon_name)
             button.setProperty("collapsed", c)
             _repolish(button)
 
         for key, button in self._global_module_buttons.items():
             label, icon_name = self._global_module_meta.get(key, ("", "tasks"))
             button.setText("" if c else label)
-            button.setIcon(make_icon(icon_name, pal["sidebar_text"], 16))
+            self._apply_nav_icon(button, icon_name)
             button.setProperty("collapsed", c)
             _repolish(button)
 
@@ -606,6 +637,7 @@ class MainWindow(QMainWindow):
         self.theme_button.setIcon(make_icon(icon_name, pal["sidebar_text"], 16))
         self.theme_button.setToolTip(label)
         self.theme_button.setText("" if self._sidebar_collapsed else label)
+        self._refresh_nav_icons()
 
     def toggle_theme(self) -> None:
         cycle = {"light": "dark", "dark": "system", "system": "light"}

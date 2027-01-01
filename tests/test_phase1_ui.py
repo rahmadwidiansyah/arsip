@@ -541,6 +541,90 @@ class UiHeadlessTests(unittest.TestCase):
         window.close()
         self.app.processEvents()
 
+    def test_sidebar_ciut_ikon_menu_aktif_memakai_warna_aktif(self) -> None:
+        from unittest.mock import patch
+
+        from PySide6.QtCore import QSize
+        from PySide6.QtGui import QColor
+
+        from ui.main_window import MainWindow
+        from ui.theme import PALETTES
+
+        missing = MasterReferenceStatus(
+            exists=True,
+            path=__import__("pathlib").Path("/tmp/master-ada.xlsx"),
+            message="Master referensi tersedia.",
+            guidance="",
+        )
+        patches = list(self._patch_manager()) + [
+            patch("core.engine.jobs.list_jobs", return_value=[]),
+            patch("core.engine.dib_export.get_output_state_from_db", return_value={"total_rows": 0, "last_row": None}),
+            patch.object(__import__("modules.sekre.service", fromlist=["service"]).service, "list_bundles", return_value=[]),
+            patch("modules.sekre.service.service.list_jobs", return_value=[]),
+            patch("modules.tu.service.service.list_jobs", return_value=[]),
+        ]
+        for item in patches:
+            item.start()
+        self.addCleanup(lambda: [item.stop() for item in reversed(patches)])
+
+        def dominan(button) -> QColor:
+            image = button.icon().pixmap(QSize(32, 32)).toImage()
+            counts: dict[tuple[int, int, int], int] = {}
+            for y in range(image.height()):
+                for x in range(image.width()):
+                    color = image.pixelColor(x, y)
+                    if color.alpha() > 200:
+                        key = (color.red(), color.green(), color.blue())
+                        counts[key] = counts.get(key, 0) + 1
+            self.assertTrue(counts, "ikon harus punya piksel tampak")
+            rgb = max(counts, key=counts.get)
+            return QColor(*rgb)
+
+        def rgb(hex_color: str) -> tuple[int, int, int]:
+            c = QColor(hex_color)
+            return (c.red(), c.green(), c.blue())
+
+        window = MainWindow(worker_controller=None, master_status=missing)
+        self.addCleanup(window.close)
+        home_btn = window._nav_buttons["home"]
+        self.assertTrue(home_btn.isChecked())
+        window.sidebar_toggle_btn.click()
+        self.app.processEvents()
+        self.assertTrue(window.is_sidebar_collapsed())
+        self.assertEqual(home_btn.text(), "")
+        for mode in ("light", "dark"):
+            with patch("ui.main_window.active_palette", return_value=PALETTES[mode]):
+                window._theme = mode
+                window._sync_theme_button()
+                active = rgb(PALETTES[mode]["sidebar_active_text"])
+                inactive = rgb(PALETTES[mode]["sidebar_text"])
+                self.assertNotEqual(active, inactive)
+                self.assertEqual(
+                    (dominan(home_btn).red(), dominan(home_btn).green(), dominan(home_btn).blue()),
+                    active,
+                )
+                self.assertEqual(
+                    (dominan(window._nav_buttons["settings"]).red(),
+                     dominan(window._nav_buttons["settings"]).green(),
+                     dominan(window._nav_buttons["settings"]).blue()),
+                    inactive,
+                )
+                # Menu subhalaman modul aktif juga memakai warna aktif saat ciut.
+                window.open_module("tu")
+                self.app.processEvents()
+                active_module_btn = next(
+                    b for b in window._module_nav_buttons.values() if b.isChecked()
+                )
+                self.assertEqual(active_module_btn.text(), "")
+                self.assertEqual(
+                    (dominan(active_module_btn).red(),
+                     dominan(active_module_btn).green(),
+                     dominan(active_module_btn).blue()),
+                    active,
+                )
+                window.show_home()
+                self.app.processEvents()
+
     def test_first_run_wizard_can_skip_all_steps(self) -> None:
         from unittest.mock import patch
 
