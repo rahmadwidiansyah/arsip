@@ -166,6 +166,12 @@ def build_sekre_nota_dinas_uraian(
     return " ".join(" ".join(parts).split())
 
 
+def _separator_from_settings() -> str:
+    """Pemisah argumen rumus untuk Sheets API: koma (default API) atau titik koma."""
+    value = str(load_settings().get("sekre_tsv_separator") or ",").strip().lower()
+    return ";" if value in {";", "semicolon"} else ","
+
+
 class SekreService:
     def ensure_tables(self) -> None:
         init_db()
@@ -631,7 +637,11 @@ class SekreService:
         return True
 
     def sync_bundle_to_sheets(self, bundle_id: int) -> Dict[str, Any]:
-        """Kirim bundle tersimpan ke Google Sheets via Apps Script API (idempotent)."""
+        """Kirim bundle ke Google Sheets; backend OAuth langsung bila terhubung.
+
+        Bila Google OAuth (Fase 5) belum dikonfigurasi, jalur Apps Script legacy
+        tetap dipakai. Keduanya idempotent lewat ``sync_request_id``/status.
+        """
         from .sheets_client import SheetsSyncError, send_bundle
 
         self.ensure_tables()
@@ -657,6 +667,46 @@ class SekreService:
             bundle_data = row.to_dict(include_items=False)
             bundle_data["items"] = [i.to_dict() for i in items]
 
+        # Backend utama: Google Sheets API langsung (OAuth Desktop), bila aktif.
+        direct = None
+        try:
+            from src import google_credentials as google_creds
+            from .sheets_writer import SheetsWriteError, write_bundle
+
+            config = google_creds.load_config()
+            if config.get("configured"):
+                access = google_creds.get_access_token()
+                direct = write_bundle(
+                    access,
+                    config.get("spreadsheet_url") or "",
+                    bundle_data,
+                    separator=_separator_from_settings(),
+                )
+        except Exception as exc:  # noqa: BLE001 - OAuth gagal: fallback ke Apps Script
+            logger.warning("Google Sheets API langsung gagal: %s", exc)
+            direct = None
+        else:
+            if direct is not None:
+                res = direct
+                kk_row = _safe_int(res.get("kkRow"), 0) or None
+                dib_rows_list = res.get("dibRows") or []
+                dib_rows_str = ",".join(str(x) for x in dib_rows_list)
+                with SessionLocal.begin() as session:
+                    row = session.get(SekreBundle, target_id)
+                    if row is not None:
+                        row.sync_status = "sent"
+                        row.state = "synced"
+                        row.sync_error = ""
+                        row.synced_at = time.time()
+                        row.kk_row = kk_row
+                        row.dib_rows = dib_rows_str
+                return {
+                    "ok": True,
+                    "bundle_id": target_id,
+                    "backend": "google_sheets_api",
+                    "kkRow": kk_row,
+                    "dibRows": dib_rows_list,
+                }
         try:
             res = send_bundle(bundle_data, request_id=request_id)
         except SheetsSyncError as exc:

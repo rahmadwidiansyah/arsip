@@ -23,6 +23,15 @@ from PySide6.QtWidgets import (
 from core.settings import load_settings, save_settings
 from modules.sekre import sheets_client
 from modules.sekre.service import service as sekre_service
+from src import google_credentials
+from src.google_sheets import (
+    GoogleAuthError,
+    LoopbackServer,
+    build_authorization_url,
+    create_pkce_pair,
+    extract_spreadsheet_id,
+    probe_sheets_access,
+)
 from src.skills_store import read_skill, reset_skill, write_skill
 from ui.async_utils import submit_task
 from ui.widgets.flow_layout import FlowLayout
@@ -34,6 +43,7 @@ class SekreSettingsTab(QWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._testing = False
+        self._google_busy = False
         self._build_ui()
         self.refresh()
 
@@ -230,7 +240,82 @@ class SekreSettingsTab(QWidget):
         defaults_layout.addLayout(def_btn_row)
         layout.addWidget(defaults_card)
 
-        # ---- Template Apps Script API (Opsi A) ----
+        # ---- Google OAuth Desktop + Google Sheets API (Fase 5) ----
+        google_card = QFrame()
+        self.google_card = google_card
+        google_card.setProperty("card", True)
+        google_layout = QVBoxLayout(google_card)
+        google_layout.setContentsMargins(20, 16, 20, 16)
+        google_layout.setSpacing(8)
+
+        google_title = QLabel("Hubungkan Google (Sheets API langsung)")
+        google_title.setProperty("sectionTitle", True)
+        google_layout.addWidget(google_title)
+
+        google_guide = QLabel(
+            "Cara ini memakai OAuth Desktop (PKCE, tanpa client secret) dan menulis "
+            "langsung ke Google Sheets. Token hanya disimpan di SecretStore/keyring, "
+            "tidak pernah ke settings.json atau log. Apps Script di bawah tetap "
+            "tersedia sebagai cadangan."
+        )
+        google_guide.setProperty("helper", True)
+        google_guide.setWordWrap(True)
+        google_layout.addWidget(google_guide)
+
+        client_lbl = QLabel("OAuth Client ID (Desktop app)")
+        client_lbl.setProperty("fieldLabel", True)
+        self.google_client_edit = QLineEdit()
+        self.google_client_edit.setPlaceholderText(
+            "xxxxx.apps.googleusercontent.com"
+        )
+        google_layout.addWidget(client_lbl)
+        google_layout.addWidget(self.google_client_edit)
+
+        sheet_lbl = QLabel("Tautan spreadsheet tujuan (pilih satu)")
+        sheet_lbl.setProperty("fieldLabel", True)
+        self.google_sheet_edit = QLineEdit()
+        self.google_sheet_edit.setPlaceholderText(
+            "https://docs.google.com/spreadsheets/d/<ID>/edit"
+        )
+        google_layout.addWidget(sheet_lbl)
+        google_layout.addWidget(self.google_sheet_edit)
+
+        google_actions = FlowLayout(margin=0, hspacing=8, vspacing=8)
+        self.google_connect_btn = QPushButton("Hubungkan Google")
+        self.google_connect_btn.setProperty("role", "primary")
+        self.google_connect_btn.setToolTip(
+            "Buka browser untuk menyetujui akses drive.file + spreadsheets sekali "
+            "(trigger_onepick)"
+        )
+        self.google_connect_btn.clicked.connect(self.connect_google)
+        google_actions.addWidget(self.google_connect_btn)
+
+        self.google_test_btn = QPushButton("Uji Akses Spreadsheet")
+        self.google_test_btn.setProperty("role", "secondary")
+        self.google_test_btn.clicked.connect(self.test_google_access)
+        google_actions.addWidget(self.google_test_btn)
+
+        self.google_save_btn = QPushButton("Simpan Tautan & Client ID")
+        self.google_save_btn.setProperty("role", "secondary")
+        self.google_save_btn.clicked.connect(self.save_google_config)
+        google_actions.addWidget(self.google_save_btn)
+
+        self.google_disconnect_btn = QPushButton("Putuskan")
+        self.google_disconnect_btn.setProperty("role", "dangerSoft")
+        self.google_disconnect_btn.clicked.connect(self.disconnect_google)
+        google_actions.addWidget(self.google_disconnect_btn)
+
+        google_host = QWidget()
+        google_host.setLayout(google_actions)
+        google_layout.addWidget(google_host)
+
+        self.google_status = QLabel("Belum terhubung ke Google")
+        self.google_status.setProperty("helper", True)
+        self.google_status.setWordWrap(True)
+        google_layout.addWidget(self.google_status)
+        layout.addWidget(google_card)
+
+        # ---- Template Apps Script API (legacy, tetap tersedia sebagai cadangan) ----
         sheets_card = QFrame()
         sheets_card.setProperty("card", True)
         sheets_layout = QVBoxLayout(sheets_card)
@@ -362,6 +447,23 @@ class SekreSettingsTab(QWidget):
                 combo.setCurrentIndex(idx)
 
         try:
+            google_cfg = google_credentials.load_config()
+            self.google_client_edit.setText(google_cfg.get("client_id") or "")
+            self.google_sheet_edit.setText(google_cfg.get("spreadsheet_url") or "")
+            if google_cfg.get("configured"):
+                email = google_cfg.get("account_email") or ""
+                self.google_status.setText(
+                    f"Terhubung{(' sebagai ' + email) if email else ''}. "
+                    f"Spreadsheet: {google_cfg.get('spreadsheet_url')}"
+                )
+            elif google_cfg.get("has_client_id"):
+                self.google_status.setText("Client ID tersimpan; hubungkan akun Google.")
+            else:
+                self.google_status.setText("Belum terhubung ke Google")
+        except Exception as exc:  # noqa: BLE001
+            self.google_status.setText(f"Gagal memuat konfigurasi Google: {exc}")
+
+        try:
             cfg = sheets_client.load_config()
             self.apps_url_edit.setText(cfg.get("url", ""))
             self.apps_token_edit.clear()
@@ -472,6 +574,95 @@ class SekreSettingsTab(QWidget):
             if cfg.get("configured")
             else "Tersimpan (lengkapi URL dan Token agar bisa terhubung)."
         )
+
+    def save_google_config(self) -> None:
+        """Simpan Client ID dan tautan spreadsheet (token menyusul lewat OAuth)."""
+        client_id = self.google_client_edit.text().strip()
+        sheet_url = self.google_sheet_edit.text().strip()
+        try:
+            if sheet_url:
+                extract_spreadsheet_id(sheet_url)
+            google_credentials.save_client_id(client_id)
+            google_credentials.save_spreadsheet_url(sheet_url)
+        except Exception as exc:  # noqa: BLE001
+            self.google_status.setText(f"Gagal menyimpan: {exc}")
+            return
+        self.refresh()
+        self.google_status.setText("Tersimpan. Klik 'Hubungkan Google' untuk otorisasi.")
+
+    def connect_google(self) -> None:
+        """OAuth Desktop + PKCE loopback; token disimpan ke SecretStore."""
+        if self._google_busy:
+            return
+        client_id = self.google_client_edit.text().strip()
+        sheet_url = self.google_sheet_edit.text().strip()
+        if not client_id:
+            self.google_status.setText("Isi OAuth Client ID terlebih dahulu.")
+            return
+        self._google_busy = True
+        self.google_connect_btn.setEnabled(False)
+        self.google_status.setText("Menunggu otorisasi di browser…")
+        try:
+            verifier, challenge = create_pkce_pair()
+            server = LoopbackServer()
+            server.start()
+            url = build_authorization_url(client_id, server.redirect_uri(), "ocr-arsip", challenge)
+            QGuiApplication.openUrlExternally(url)
+            result = server.wait_result(timeout=180.0)
+            server.stop()
+            from src.google_sheets import exchange_authorization_code
+
+            tokens = exchange_authorization_code(
+                client_id, result["code"], verifier, server.redirect_uri()
+            )
+            google_credentials.save_client_id(client_id)
+            if sheet_url:
+                google_credentials.save_spreadsheet_url(sheet_url)
+            google_credentials.save_tokens(tokens)
+        except GoogleAuthError as exc:
+            self.google_status.setText(f"Otorisasi gagal: {exc}")
+        except Exception as exc:  # noqa: BLE001
+            self.google_status.setText(f"Gagal menghubungkan Google: {exc}")
+        finally:
+            self._google_busy = False
+            self.google_connect_btn.setEnabled(True)
+            self.refresh()
+
+    def test_google_access(self) -> None:
+        """Percobaan kecil: baca metadata + nilai uji pada spreadsheet terpilih."""
+        if self._google_busy:
+            return
+        self._google_busy = True
+        self.google_test_btn.setEnabled(False)
+        self.google_status.setText("Menguji akses spreadsheet…")
+
+        def _run():
+            sheet_url = self.google_sheet_edit.text().strip()
+            sid = extract_spreadsheet_id(sheet_url)
+            access = google_credentials.get_access_token()
+            return probe_sheets_access(access, sid)
+
+        submit_task(
+            _run,
+            on_success=lambda data: self.google_status.setText(
+                f"Akses OK: {data.get('title', '-')} "
+                f"({len(data.get('sheets') or [])} sheet; uji baca {data.get('probe_range')})"
+            ),
+            on_error=lambda message: self.google_status.setText(f"Gagal uji akses: {message}"),
+            on_finished=self._on_google_finished,
+        )
+
+    def disconnect_google(self) -> None:
+        try:
+            google_credentials.disconnect()
+            self.google_status.setText("Token Google dihapus dari SecretStore.")
+        except Exception as exc:  # noqa: BLE001
+            self.google_status.setText(f"Gagal memutus: {exc}")
+        self.refresh()
+
+    def _on_google_finished(self) -> None:
+        self._google_busy = False
+        self.google_test_btn.setEnabled(True)
 
     def test_sheets_connection(self) -> None:
         if self._testing:
