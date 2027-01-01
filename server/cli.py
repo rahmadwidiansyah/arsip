@@ -68,6 +68,9 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     sub.add_parser("create-secret-key", help="Cetak kunci sesi baru (OCR_ARSIP_SERVER_SECRET_KEY).")
 
+    work = sub.add_parser("process-jobs", help="Ekstraksi job Sekre berstatus queued.")
+    work.add_argument("--limit", type=int, default=1, help="Jumlah job per pemanggilan.")
+
     check = sub.add_parser("check-config", help="Periksa konfigurasi wajib tanpa menjalankan server.")
     check.add_argument("--skip-database", action="store_true", help="Lewati koneksi database.")
 
@@ -81,6 +84,17 @@ def main(argv: Optional[list[str]] = None) -> int:
         if not args.skip_database:
             config.database_url()
         print("Konfigurasi OK.")
+        return 0
+    if args.command == "process-jobs":
+        from .db import init_server_db as _init
+        from .sekre_worker import process_pending_jobs
+
+        _init()
+        with session_scope() as session:
+            stats = process_pending_jobs(session, limit=args.limit)
+        print(
+            f"Job diekstraksi: {stats['extracted']}, gagal: {stats['failed']}"
+        )
         return 0
     if args.command == "create-admin":
         user = create_admin(
