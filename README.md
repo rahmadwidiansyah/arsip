@@ -93,6 +93,13 @@ PyInstaller (jalankan di OS target):
 ./packaging/build_windows.ps1
 ```
 
+Client ID + Client secret OAuth Google dapat ditanam saat build dari
+variabel lingkungan `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` (di CI dari
+GitHub Secrets). Skrip build menulis `core/engine/_google_build_config.py`
+yang diabaikan `.gitignore` dan tidak pernah mencetak nilai ke log. Bila
+keduanya kosong, fitur Google Sheets API langsung nonaktif dan jalur Apps
+Script tetap dipakai.
+
 Skrip Linux memakai `pip` dari interpreter (`.venv/bin/python` secara default) dan otomatis fallback ke `uv pip` bila pip tidak tersedia di venv. Output ada di `dist/OCRArsip/`.
 
 Paket `.deb` (nfpm) dapat dibangun setelah PyInstaller di host Linux dengan arsitektur yang sama:

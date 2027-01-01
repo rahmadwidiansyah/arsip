@@ -4,7 +4,7 @@ Branch: `feat/fase-1-sampai-9` (dari `main`, commit `43a9222` updater fix
 disertakan sebagai `a0eb0d4`). Pull request dibuka sebagai **DRAFT**; tidak
 di-merge. PR: https://github.com/rahmadwidiansyah/arsip/pull/4
 
-Suite akhir: **328 test lulus** (Linux lokal), CI Windows + Linux lulus,
+Suite akhir: **331 test lulus** (Linux lokal), CI Windows + Linux lulus,
 1 warning (Starlette TestClient). `ruff check .` bersih.
 
 > **Status server (Fase 7–9): EKSPERIMENTAL, BELUM SIAP DIPAKAI.**
@@ -21,7 +21,7 @@ Suite akhir: **328 test lulus** (Linux lokal), CI Windows + Linux lulus,
 | 2 | Identitas tugas (`task_label`), nama tugas tidak tertimpa; duplikat dilewati | `7e431ce`, `88dfba7`, `368eebc` |
 | 3 | Wizard setup per modul, akun AI tetap global | `94524a9`, `742d7a6` |
 | 4 | Redesain UI, token di `design/tokens.json` | `39d0e9b`…`d36f635`, `7fe642d` |
-| 5 | Google OAuth Desktop PKCE + Sheets API langsung; gating tanpa Client ID | `d23e79b`, `5a8fd6e`, `58e37ce`, `fa7910f`, `c4ca8eb` |
+| 5 | Google OAuth Desktop PKCE + Sheets API langsung; gating tanpa Client ID + secret; `trigger_onepick` dihapus; kredensial ditanam dari GitHub Secrets | `d23e79b`, `5a8fd6e`, `58e37ce`, `fa7910f`, `c4ca8eb`, `fd9830b` |
 | 6 | `src/` → `core/engine/`, `desktop/`, batas arsitektur | `4606c1a`, `6fea1ad`, `5b2ca16`, `ba91189`, `113bdd1`, `248a25e` |
 | 7 | **⚠ Sebagian** — server dasar FastAPI (Argon2, sesi, CSRF, rate-limit, skema portabel) | `7b35601`, `a20bf40` |
 | 8 | **⚠ Sebagian** — server Sekre + service account + worker antrean | `b8745b2`, `df8901a`, `ef0d2f8` |
@@ -49,17 +49,81 @@ Suite akhir: **328 test lulus** (Linux lokal), CI Windows + Linux lulus,
      `sync_request_id` desktop dan `server-sekre-job-<id>` server.
    - **Nomor agenda duplikat ditolak** dengan pesan jelas (baris yang sudah
      ada disebutkan) bila ID permintaan berbeda.
-   - **Dropdown/validasi + format disalin dari baris contoh** (baris data
-     terakhir, sama seperti template Apps Script) memakai `copyPaste`
-     `PASTE_DATA_VALIDATION`/`PASTE_FORMAT`.
-   - Semua teks tetap disanitasi; rumus hanya dari `modules.sekre.formulas`.
+   - **Dropdown/validasi + format disalin dari baris contoh tetap**:
+     baris **2** (`DISPOSISI`) dan baris **17** (`Master DIB`), dapat diubah di
+     Pengaturan Sekre (kunci `sekre_sheet_kk_example_row` /
+     `sekre_sheet_dib_example_row`), lalu diteruskan service & server; memakai
+     `copyPaste` `PASTE_DATA_VALIDATION`/`PASTE_FORMAT`.
+   - **Tanpa apostrof pengaman di jalur `updateCells`**: teks ditulis
+     `stringValue` apa adanya (`"-"` tetap `"-"`, teks pengguna berawalan
+     `=` tetap teks); hanya rumus buatan aplikasi (`_SheetFormula`) yang
+     ditulis sebagai `formulaValue`.
+   - Ekspor XLSX/TSV mempertahankan placeholder `"-"` (bukan `"'-"`);
+     karakter pemicu rumus lain tetap diberi pengaman.
    - Test pembuktian: `tests/test_fase5_google_sheets.py` (satu batchUpdate,
-     isi KK/DIB, penolakan agenda ganda, retry `deduplicated`, salinan
-     dropdown dari baris contoh, `request_id` diteruskan service dan klik
-     ganda tidak memanggil penulis lagi) serta
-     `tests/test_fase8_sheets_sync.py`.
+     isi KK/DIB, `"-"`/teks `=` literal tanpa apostrof, penolakan agenda
+     ganda, retry `deduplicated`, salinan dropdown dari baris 2/17 yang bisa
+     diubah, `request_id` & baris contoh diteruskan service, klik ganda tidak
+     memanggil penulis lagi), `tests/test_phase2_tu.py` (ekspor XLSX & TSV
+     `"-"`), `tests/test_phase4_sekre.py` (TSV `"-"` dan pengaturan UI baris
+     contoh), serta `tests/test_fase8_sheets_sync.py`.
 4. **Server ditandai eksperimental, Fase 7–9 sebagian** di README, laporan
    ini, `docs/progres.md`, dan body PR #4 beserta daftar yang belum ada.
+
+## Revisi lanjutan (3 poin)
+
+1. **`updateCells` tanpa apostrof pengaman** (`5ee4b99`): `stringValue` tidak
+   dianggap rumus sehingga teks disimpan literal; `"-"` tetap `"-"` dan
+   `"=SUM(...)"` dari pengguna tetap teks, sedangkan rumus buatan aplikasi
+   ditandai `_SheetFormula` dan ditulis sebagai `formulaValue`.
+2. **Baris contoh dropdown/format tetap** (`5ee4b99`): bawaan baris 2
+   (`DISPOSISI`) dan 17 (`Master DIB`); dapat diubah di Pengaturan Sekre
+   (dua spin box di kartu Default Nilai Sekre) dan diteruskan service/server.
+3. **Ekspor XLSX & TSV menjaga `"-"`** (`5ee4b99`): sanitasi teks tidak lagi
+   memberi apostrof pada placeholder `"-"`, sehingga XLSX dan TSV berisi
+   `"-"` bukan `"'-"`.
+
+Test baru untuk ketiganya: `test_fase5_google_sheets.py`
+(`test_tulis_bundle_satu_batch_update...`, `test_baris_contoh_dropdown...`),
+`test_phase2_tu.py`
+(`test_export_xlsx_dan_tsv_mempertahankan_placeholder_min`), dan
+`test_phase4_sekre.py` (`test_sekre_settings_tab_menyimpan_baris_contoh_dropdown`
+serta assertion TSV `"-"`). Suite saat itu: **331 lulus**, 1 warning,
+`ruff check .` bersih. Screenshot pengaturan Sekre diperbarui (`c01905f`).
+
+## Revisi Google (3 poin: secret, trigger_onepick, build)
+
+1. **Client secret OAuth ditambahkan** (`fd9830b`): isian baru di Pengaturan
+   Sekre (mode password), disimpan di SecretStore
+   (`SECRET_GOOGLE_CLIENT_SECRET`), **dikirim** pada
+   `exchange_authorization_code` dan `refresh_access_token`; tanpa itu Google
+   membalas `client_secret is missing`. `get_access_token` memakai kredensial
+   efektif saat refresh otomatis.
+2. **`trigger_onepick` dihapus** (`fd9830b`): dokumentasi resmi OAuth 2.0
+   untuk native/desktop app tidak mendefinisikan parameter tersebut (daftar
+   parameter resmi: `client_id`, `redirect_uri`, `response_type`, `scope`,
+   `code_challenge(_method)`, `state`, `login_hint`), sehingga tidak boleh
+   digabung dengan scope `spreadsheets`. URL otorisasi kini hanya parameter
+   resmi; pemilihan spreadsheet tetap lewat URL yang ditempel.
+3. **Client ID + secret ditanam saat build** (`fd9830b`): workflow Release
+   menjalankan `packaging/embed_google_credentials.py` dengan env
+   `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (GitHub Secrets) yang menulis
+   `core/engine/_google_build_config.py` — berkas diabaikan `.gitignore`,
+   tidak di-commit, dan tidak mencetak nilai ke log; workflow memverifikasi
+   berkas tidak ter-track. Skrip build lokal juga memanggilnya. Isian di
+   Pengaturan Sekre menjadi **opsi lanjutan** untuk menimpa bawaan build
+   (SecretStore, tidak pre-filled). Bila Client ID dan secret kosong (tanpa
+   bawaan build dan tanpa isian), tombol Google nonaktif dan jalur Apps
+   Script tetap tersedia.
+
+Test baru/perubahan: `tests/test_fase5_google_sheets.py` (secret dikirim
+menukar & refresh token, secret hanya di SecretStore dan tidak bocor ke
+`load_config`, kredensial bawaan build + timpa isian, nonaktif tanpa
+kredensial, skrip build menulis modul tanpa mencetak nilai, URL tanpa
+`trigger_onepick`) dan `tests/test_fase5_google_gating.py` (gating membutuhkan
+Client ID **dan** secret, bawaan build menghidupkan tombol, simpan secret dari
+UI, `connect_google` meneruskan secret). Suite: **340 lulus**, 1 warning,
+`ruff check .` bersih.
 
 ## Hasil CI & build-only (PR #4)
 
@@ -177,7 +241,9 @@ antar-OS. Perubahan itu tidak dilakukan sekarang.
 - Token desain sebagai sumber tunggal; jarak kelipatan 4; baris tabel 52px;
   chip radius pil; tema Terang/Gelap.
 - Google OAuth Desktop PKCE + kontrak HTTP Sheets (transport palsu); tanpa
-  Client ID tombol Google nonaktif sedangkan Apps Script tetap aktif.
+  Client ID + Client secret tombol Google nonaktif sedangkan Apps Script tetap
+  aktif; secret dikirim saat tukar/refresh token; kredensial build ditanam
+  dari GitHub Secrets tanpa di-commit/log.
 - Penulis Sheets: KK+DIB satu `batchUpdate` atomik, ID unik metadata
   anti-dobel/retry, tolak nomor agenda duplikat, salin dropdown+format dari
   baris contoh; teks tetap disanitasi dan rumus hanya dari `formulas.py`

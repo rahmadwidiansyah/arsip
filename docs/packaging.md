@@ -10,6 +10,12 @@ powershell -ExecutionPolicy Bypass -File packaging/build_windows.ps1
 ```
 Output: `dist/OCRArsip/`
 
+Set env opsional sebelum build agar fitur Google Sheets API langsung aktif:
+`GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (di CI dari GitHub Secrets).
+Skrip `packaging/embed_google_credentials.py` menulis
+`core/engine/_google_build_config.py` (diabaikan `.gitignore`, tidak di-commit,
+nilai tidak dicetak ke log). Tanpa keduanya, fitur Google nonaktif.
+
 ### Linux
 ```bash
 ./packaging/build_linux.sh

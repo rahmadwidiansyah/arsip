@@ -5,9 +5,11 @@ dari `main`, tanpa berhenti antar fase. Fase 10 (Humas) **tidak** dikerjakan.
 Commit updater `43a9222` disertakan (dicherry-pick). Minimal **satu commit per
 fase**, semua test harus lulus sebelum lanjut. Satu PR `feat:` di akhir; jangan
 merge. Koreksi laporan berlaku: akun AI/model/routing **GLOBAL**,
-`trigger_onepick`. Yang butuh kredensial user dibangun dengan mock, ditandai
-**BELUM TERVERIFIKASI**; template Apps Script tidak dihapus sebelum Google
-terbukti jalan. Screenshot UI Terang/Gelap disiapkan di akhir.
+`trigger_onepick` (kini DIHAPUS karena bukan parameter OAuth resmi dan tidak
+boleh digabung dengan scope `spreadsheets`). Yang butuh kredensial user
+dibangun dengan mock, ditandai **BELUM TERVERIFIKASI**; template Apps Script
+tidak dihapus sebelum Google terbukti jalan. Screenshot UI Terang/Gelap
+disiapkan di akhir.
 
 Terakhir diperbarui: 2027-01-01 — Fase 1–6 selesai; **Fase 7–9 sebagian**
 (server **eksperimental, belum siap dipakai**); revisi pengguna (poin 1–6 dan
@@ -29,6 +31,8 @@ Terakhir diperbarui: 2027-01-01 — Fase 1–6 selesai; **Fase 7–9 sebagian**
 | 9 Deploy/backup/panduan | ⚠ **Sebagian** (312 test saat itu) — belum diuji di server/systemd/nginx/PostgreSQL nyata | `00d1ce5` |
 | Screenshot & PR | ✅ 34 screenshot Terang/Gelap; PR draft #4 (tidak di-merge) | `d472499`, `8a0b9d0`, `2b53521` |
 | Revisi 4 poin terbaru | ✅ Sekre tanpa form PDF lama, ikon menu aktif sidebar ciut, Sheets satu `batchUpdate` + ID unik + tolak agenda ganda + salin dropdown, penandaan server eksperimental | `c07dc51`, `403915e`, `a859520` |
+| Revisi lanjutan 3 poin | ✅ `updateCells` tanpa apostrof (`"-"` tetap `"-"`), baris contoh tetap 2/17 (bisa diubah di Pengaturan Sekre), XLSX/TSV `"-"` tidak menjadi `"'-"`; suite **331 lulus** | `5ee4b99`, `c01905f` |
+| Revisi Google 3 poin | ✅ Client secret di SecretStore dikirim saat tukar/refresh token, `trigger_onepick` dihapus (bukan parameter resmi), Client ID/secret ditanam dari GitHub Secrets saat build (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, tidak di-commit/log); tanpa keduanya fitur Google nonaktif; suite **340 lulus** | `fd9830b` |
 
 > **Server (Fase 7–9): EKSPERIMENTAL, BELUM SIAP DIPAKAI.** Fase 7–9
 > berstatus **sebagian**. Yang belum ada/belum terverifikasi: PostgreSQL
@@ -321,6 +325,48 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   - README, laporan, progres, dan body PR #4 ditandai server **eksperimental,
     belum siap dipakai** dan Fase 7–9 **sebagian** beserta daftar yang belum
     ada.
+
+- 2027-01-01 Revisi pengguna (3 poin lanjutan) — commit `5ee4b99`:
+  - `updateCells` tidak menyimpan apostrof pengaman: `_cell_data` menulis
+    teks literal sebagai `stringValue` (`"-"` tetap `"-"`, `"=SUM(...)"`
+    pengguna tetap teks); hanya rumus buatan aplikasi yang ditandai
+    `_SheetFormula` menjadi `formulaValue`.
+  - Baris contoh dropdown/format tetap: bawaan **baris 2** (`DISPOSISI`) dan
+    **baris 17** (`Master DIB`), bisa diubah di Pengaturan Sekre
+    (`sekre_sheet_kk_example_row` / `sekre_sheet_dib_example_row`, spin box di
+    kartu Default Nilai Sekre) dan diteruskan lewat service & server.
+  - Ekspor XLSX dan TSV: sanitasi tidak memberi apostrof pada placeholder
+    `"-"` (tetap `"-"`, bukan `"'-"`); pemicu rumus lain tetap diamankan.
+  - Test baru: `test_fase5_google_sheets.py` (literal `"-"`/`"="` di
+    `updateCells`, baris contoh 2/17 + custom + settings), `test_phase2_tu.py`
+    (XLSX & TSV `"-"`), `test_phase4_sekre.py` (TSV `"-"` + simpan/muat
+    pengaturan baris contoh). Suite: **331 lulus**, 1 warning,
+    `ruff check .` bersih. Screenshot pengaturan diperbarui (`c01905f`).
+
+- 2027-01-01 Revisi pengguna (3 poin Google) — commit `fd9830b`:
+  - **Client secret OAuth** (`SECRET_GOOGLE_CLIENT_SECRET` di SecretStore)
+    dikirim pada `exchange_authorization_code` dan `refresh_access_token`
+    (Google menolak dengan `client_secret is missing` tanpa itu). Refresh
+    otomatis `get_access_token` memakai kredensial efektif
+    (`resolve_client_credentials`).
+  - **`trigger_onepick` dihapus** dari URL otorisasi, kode, UI, dan docs;
+    dokumentasi resmi OAuth 2.0 Desktop tidak mendefinisikan parameter itu.
+  - **Kredensial ditanam saat build** dari GitHub Secrets
+    `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` lewat
+    `packaging/embed_google_credentials.py` → `core/engine/_google_build_config.py`
+    (diabaikan `.gitignore`, tidak di-commit, tidak dicetak ke log; workflow
+    Release memeriksa kedua hal). Isian Client ID/secret di Pengaturan Sekre
+    jadi **opsi lanjutan** yang menimpa bawaan build (secret hanya
+    ditambahkan bila diisi; tidak pernah pre-filled). Kalau keduanya kosong
+    (tanpa build dan tanpa isian), tombol Google nonaktif dan jalur Apps
+    Script tetap dipakai.
+  - Test baru/perubahan: `tests/test_fase5_google_sheets.py` (secret dikirim
+    saat tukar & refresh, secret hanya di SecretStore, bawaan build + timpa,
+    nonaktif tanpa kredensial, skrip build tidak mencetak nilai, URL tanpa
+    `trigger_onepick`) dan `tests/test_fase5_google_gating.py` (gating dua
+    kredensial, bawaan build, UI simpan secret, `connect_google` meneruskan
+    secret). Suite: **340 lulus**, 1 warning, `ruff check .` bersih.
+    Screenshot diperbarui.
 
 ## Status akhir sesi (2027-01-01)
 
