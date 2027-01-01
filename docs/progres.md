@@ -22,7 +22,7 @@ Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
 | 4 Redesain UI | ✅ 203 test lulus | `39d0e9b`, `13dbbd9`, `249a260`, `ce9849a`, `7c29af2`, `0c55523`, `00147b1`, `b8af7d6`, `d36f635` |
 | 5 Google + Sheets | ✅ 214 test lulus | `d23e79b` |
 | 6 Pisahkan inti/UI | ✅ 227 test lulus | `4606c1a`, `6fea1ad`, `5b2ca16`, `ba91189`, `113bdd1` |
-| 7 Server dasar | ⬜ | — |
+| 7 Server dasar | ✅ 258 test lulus | `7b35601` |
 | 8 Server Sekre + service account | ⬜ | — |
 | 9 Deploy/backup/panduan | ⬜ | — |
 | Screenshot & PR | ⬜ | — |
@@ -177,3 +177,19 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   `tests/test_fase6_dependencies.py` (4 test). Suite: 227 lulus, 1 warning.
   Catatan: `core/worker.py` masih memanggil `modules.sekre.service` untuk
   pipeline Sekre (dicatat sebagai pengecualian tunggal di test batas).
+- 2027-01-01 Fase 7: server dasar. Paket baru `server/` (FastAPI + Jinja2 +
+  static): `config.py` (env-only, tanpa rahasia di kode; SQLite ditolak kecuali
+  opt-in uji), `models.py` (users/divisions/sessions/login_attempts, metadata
+  terpisah dari desktop), `db.py`, `security.py` (Argon2id, hash token sesi
+  SHA-256, CSRF, rate-limit 5 gagal/15 menit), `policies.py` (admin/uploader/
+  viewer), `uploads.py` (validasi PDF: magic, 20 MB, 100 halaman,
+  safe_filename), `app.py` (login/logout/home/upload, cookie HttpOnly
+  SameSite=Lax Secure produksi, tanpa CORS, /docs dimatikan), `cli.py`
+  (create-admin / create-secret-key / check-config). Skema versi portabel
+  `core/server_schema.py` (tabel `schema_migrations`, bukan `PRAGMA
+  user_version`) dengan divisi bawaan TU/Sekre/Humas. Dependensi:
+  `requirements-server.txt` + extra `server` di pyproject (psycopg 3). Uji:
+  `tests/test_fase7_{server_config,server_security,server_app,server_schema}.py`
+  (29 test). Suite: 258 lulus. Catatan: penyimpanan/antrean unggah nyata dan
+  HTMX penuh menyusul Fase 8; deploy menyusul Fase 9. BELUM TERVERIFIKASI di
+  PostgreSQL nyata (uji memakai SQLite via opt-in OCR_ARSIP_SERVER_ALLOW_SQLITE).
