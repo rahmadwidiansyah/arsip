@@ -211,3 +211,17 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   Suite: 287 lulus. BELUM TERVERIFIKASI: (a) Google Sheets sungguhan — uji
   memakai `httpx.MockTransport`; (b) ekstraksi OCR di server — job berhenti di
   state `queued` karena worker server belum dijalankan (menyusul Fase 9/deploy).
+- 2027-01-01 Fase 9: deploy, backup, restore, update, panduan. Berkas baru:
+  `server/backup.py` (pg_dump/pg_restore format custom via argv list tanpa
+  kata sandi di argumen — lewat PGPASSWORD; arsip tar.gz dokumen; penolakan
+  path traversal saat extract dengan filter `data`; `prune --keep`;
+  CLI `backup`/`restore`/`prune`), `deploy/PANDUAN-DEPLOY.md`,
+  `deploy/README.md` (jadwal backup, uji restore berkala wajib, update rilis,
+  pemulihan cepat), `deploy/server.env.example` (chmod 600, tanpa rahasia
+  asli), unit systemd `ocr-arsip-server.service` (NoNewPrivileges/
+  ProtectSystem=strict, loopback saja), timer worker (process-jobs tiap 2
+  menit) dan backup harian 02:30, `deploy/nginx-ocr-arsip.conf` (HTTPS,
+  client_max_body_size 21m, tanpa CORS). Uji:
+  `tests/test_fase9_{backup,deploy_artifacts}.py` (19 test). Suite: 312 lulus.
+  BELUM TERVERIFIKASI: pg_dump/pg_restore nyata, systemd, nginx+HTTPS, dan
+  Google Sheets — perlu uji di server kantor sesuai panduan deploy.
