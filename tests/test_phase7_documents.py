@@ -296,7 +296,6 @@ class DocumentAcceptanceTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_tu_local_file_preview_survives_original_removal_cleanup_and_ui(self) -> None:
-        from modules.sekre.service import SekreService
         from modules.tu.service import TuService
         from ui.pages.tu.review_tab import TuReviewTab
 
@@ -343,7 +342,7 @@ class DocumentAcceptanceTests(unittest.TestCase):
         self.assertEqual(page.review_tab.viewer.page_count(), 1)
 
     def test_sekre_local_file_preview_survives_and_data_tab_opens_it(self) -> None:
-        from modules.sekre.service import SekreService, service as sekre_service
+        from modules.sekre.service import SekreService
         from ui.pages.sekre.review_tab import SekreReviewTab
         from ui.pages.sekre_page import SekrePage
 

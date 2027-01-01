@@ -7,8 +7,7 @@ dialog di sini hanya menautkan ke sana, tidak menduplikasi pengaturannya.
 from __future__ import annotations
 
 import shutil
-from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Callable, Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (

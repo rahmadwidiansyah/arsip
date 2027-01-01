@@ -281,7 +281,7 @@ def create_job_for_source(
     if is_local_source(raw):
         original_name = Path(raw).name
         if raw.startswith("local://"):
-            from core.engine.drive_fetcher import CACHE_DIR, resolve_pdf_source
+            from core.engine.drive_fetcher import resolve_pdf_source
 
             pdf_path, file_id, canonical = resolve_pdf_source(raw)
             original_name = f"{file_id}.pdf"

@@ -14,7 +14,6 @@ from __future__ import annotations
 import logging
 
 import time
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from core.engine.config import OUTPUT_XLSX_FILE, load_settings
@@ -32,7 +31,6 @@ from core.engine.jobs import (
     STATUS_REVIEW,
     append_event,
     cleanup_jobs,
-    create_job,
     delete_job,
     get_job,
     list_dib_rows_sorted,

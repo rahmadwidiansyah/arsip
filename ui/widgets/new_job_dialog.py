@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
-    QListWidget,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -497,8 +496,6 @@ class NewJobDialog(QDialog):
             error = str(item.get("error") or "")
             if not error:
                 continue
-            source = str(item.get("source") or "").strip()
-            label = Path(source).name if source and not source.lower().startswith("http") else source
             lines.append(f"Baris {int(item.get('index', 0)) + 1}: {error}")
         if len(lines) > 4:
             lines = lines[:4] + [f"… dan {len(lines) - 4} masalah lain."]

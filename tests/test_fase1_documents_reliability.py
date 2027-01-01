@@ -7,17 +7,15 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 os.environ.setdefault("OCR_ARSIP_DISABLE_KEYRING", "1")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, text
 
 from core import documents as docs
 from core import schema as core_schema
-from core.db import Base
 
 def _pdf_bytes(label: str = "Fase 1") -> bytes:
     import pymupdf
@@ -199,7 +197,6 @@ class MigrationReliabilityTests(unittest.TestCase):
             core_db.init_db()
 
         self.assertEqual(core_schema.get_schema_version(db.engine), core_schema.SCHEMA_VERSION)
-        from core.engine.jobs import Job
 
         with db.engine.connect() as conn:
             rows = conn.execute(text("SELECT id, sha256, relative_path FROM documents")).all()

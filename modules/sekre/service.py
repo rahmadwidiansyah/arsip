@@ -8,7 +8,7 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 
 from core.db import SessionLocal, init_db
 from core.settings import load_settings, save_settings
@@ -646,7 +646,7 @@ class SekreService:
         direct = None
         try:
             from core.engine import google_credentials as google_creds
-            from .sheets_writer import SheetsWriteError, write_bundle
+            from .sheets_writer import write_bundle
 
             config = google_creds.load_config()
             if config.get("configured"):

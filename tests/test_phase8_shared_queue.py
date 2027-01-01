@@ -19,11 +19,9 @@ from core.db import Base, _migrate_jobs_columns  # noqa: E402
 from modules import job_service  # noqa: E402
 from modules.sekre.service import SekreService, service as sekre_service  # noqa: E402
 from modules.tu.service import TuService  # noqa: E402
-import core.engine.jobs as jobs_module  # noqa: E402
 from core.engine.jobs import (  # noqa: E402
     MODULE_SEKRE,
     MODULE_TU,
-    Job,
     cleanup_jobs,
     create_job,
     get_job,

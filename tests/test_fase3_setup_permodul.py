@@ -13,8 +13,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import openpyxl  # noqa: E402
 
-from core import settings as core_settings  # noqa: E402
-from core.settings import load_public_settings  # noqa: E402
 
 
 def _master_workbook(path: Path) -> None:

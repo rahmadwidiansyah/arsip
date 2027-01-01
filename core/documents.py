@@ -473,7 +473,7 @@ def redownload_document(
         if not url.lower().startswith("http"):
             raise ValueError("Dokumen ini tidak memiliki tautan Google Drive untuk diunduh ulang.")
 
-    from core.engine.drive_fetcher import download_pdf_from_drive, resolve_pdf_name, extract_drive_file_id
+    from core.engine.drive_fetcher import download_pdf_from_drive, resolve_pdf_name
 
     pdf_path, file_id, canonical_url = download_pdf_from_drive(url, force_redownload=True)
     name = resolve_pdf_name(file_id, canonical_url) or original_name or f"{file_id}.pdf"

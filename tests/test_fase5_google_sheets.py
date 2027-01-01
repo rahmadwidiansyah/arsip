@@ -52,7 +52,7 @@ class PkceAndUrlTests(unittest.TestCase):
         self.assertIn("code_challenge_method=S256", url)
         self.assertIn(f"{TRIGGER_ONEPICK}=1", url)
         self.assertNotIn("client_secret", url)
-        from urllib.parse import quote, urlparse, parse_qs
+        from urllib.parse import urlparse, parse_qs
 
         query = parse_qs(urlparse(url).query)
         scopes_sent = query["scope"][0].split(" ")
