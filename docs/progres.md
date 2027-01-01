@@ -23,7 +23,7 @@ Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
 | 5 Google + Sheets | ✅ 214 test lulus | `d23e79b` |
 | 6 Pisahkan inti/UI | ✅ 227 test lulus | `4606c1a`, `6fea1ad`, `5b2ca16`, `ba91189`, `113bdd1` |
 | 7 Server dasar | ✅ 258 test lulus | `7b35601` |
-| 8 Server Sekre + service account | ⬜ | — |
+| 8 Server Sekre + service account | ✅ 287 test lulus | `b8745b2` |
 | 9 Deploy/backup/panduan | ⬜ | — |
 | Screenshot & PR | ⬜ | — |
 
@@ -193,3 +193,21 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   (29 test). Suite: 258 lulus. Catatan: penyimpanan/antrean unggah nyata dan
   HTMX penuh menyusul Fase 8; deploy menyusul Fase 9. BELUM TERVERIFIKASI di
   PostgreSQL nyata (uji memakai SQLite via opt-in OCR_ARSIP_SERVER_ALLOW_SQLITE).
+- 2027-01-01 Fase 8: Sekre di server + service account. Berkas baru:
+  `server/sekre_models.py` (tabel `sekre_jobs` dengan `division_id`, state
+  queued/extracted/reviewed/synced/failed, `bundle_json`, field review
+  terbatas `REVIEW_FIELDS`), `server/storage.py` (folder dokumen server +
+  proteksi path traversal), `server/service_account.py` (JWT RS256 via
+  `cryptography`, tukar token ke oauth2.googleapis.com, cache token, log hanya
+  `client_email`, `__repr__` tidak memuat private key), `server/sheets_sync.py`
+  (tulis KK/DIB memakai perancang baris desktop tetapi token service account).
+  Rute baru: `GET /sekre`, `POST /sekre/jobs` (admin pilih divisi; non-admin
+  terikat divisinya), `GET /sekre/jobs/{id}`, `POST /sekre/jobs/{id}/review`
+  (action=save|sync). Batas divisi ditegakkan di server: pengguna hanya melihat
+  divisinya, detail divisi lain 404, viewer tidak boleh unggah/review. Skema
+  server naik ke versi 2 (tabel Sekre ditambahkan idempoten). Template:
+  `sekre_list.html`, `sekre_detail.html`. Uji:
+  `tests/test_fase8_{service_account,sekre_server,sheets_sync}.py` (29 test).
+  Suite: 287 lulus. BELUM TERVERIFIKASI: (a) Google Sheets sungguhan — uji
+  memakai `httpx.MockTransport`; (b) ekstraksi OCR di server — job berhenti di
+  state `queued` karena worker server belum dijalankan (menyusul Fase 9/deploy).
