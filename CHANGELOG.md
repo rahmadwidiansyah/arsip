@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.3.0 (2027-01-01)
+
+### Features
+
+- Fase 1-9 — dokumen, tugas, setup, UI, Sheets, inti/UI, server, Sekre server, deploy
+  ([#4](https://github.com/rahmadwidiansyah/arsip/pull/4),
+  [`3bab284`](https://github.com/rahmadwidiansyah/arsip/commit/3bab284b8e950b0733461472e1d004a8546f981e))
+
+
 ## v0.2.0 (2026-12-31)
 
 ### Features
