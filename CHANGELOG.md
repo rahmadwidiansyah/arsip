@@ -2,6 +2,30 @@
 
 <!-- version list -->
 
+## v0.4.0 (2027-01-01)
+
+### Bug Fixes
+
+- Ringkas navigasi item DIB TU dan Sekre
+  ([`9995cf6`](https://github.com/rahmadwidiansyah/arsip/commit/9995cf6513d6816e9909e57a9eeb9cf533aa4157))
+
+- Support KK formats and simplify release assets
+  ([`9161006`](https://github.com/rahmadwidiansyah/arsip/commit/916100678e70e5055fc936efc2c3b002c85a5a10))
+
+### Features
+
+- **sekre**: Separate KK and DIB review tabs
+  ([`8bcbf42`](https://github.com/rahmadwidiansyah/arsip/commit/8bcbf4269291e4802782fb9ae2e9a6f023ada702))
+
+### Testing
+
+- Compare resolved AppImage restart path
+  ([`fe7179f`](https://github.com/rahmadwidiansyah/arsip/commit/fe7179f16614fab2374ec1319441c276f383a4ba))
+
+- Keep AppImage updater check portable
+  ([`85a2925`](https://github.com/rahmadwidiansyah/arsip/commit/85a29255ef18e89dd74df146e0430a741444b370))
+
+
 ## v0.3.4 (2027-01-01)
 
 ### Bug Fixes
