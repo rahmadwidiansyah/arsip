@@ -123,7 +123,10 @@ kredensial, skrip build menulis modul tanpa mencetak nilai, URL tanpa
 `trigger_onepick`) dan `tests/test_fase5_google_gating.py` (gating membutuhkan
 Client ID **dan** secret, bawaan build menghidupkan tombol, simpan secret dari
 UI, `connect_google` meneruskan secret). Suite: **340 lulus**, 1 warning,
-`ruff check .` bersih.
+`ruff check .` bersih. CI lulus pada `1e704ca` (lint, pr-title, Test
+ubuntu-22.04, Test windows-latest — run 53095528847), build-only Release
+juga lulus untuk x64 Linux/Windows + linux-arm64 (run 53095528841,
+`publish=skipped`; `win-arm64` eksperimental gagal dan diabaikan).
 
 ## Hasil CI & build-only (PR #4)
 
