@@ -706,10 +706,9 @@ class SekreUiTests(unittest.TestCase):
             tab.penerima_edit.text(),
             "Kasubag TU, Katim PP Keuangan, dan PPK 1",
         )
-        disp_row_text = tab.items_table.item(1, 1).text()
+        disp_row_text = tab.item_uraian_edit.toPlainText()
         self.assertIn("Kepada Kasubag TU, Katim PP Keuangan, dan PPK 1", disp_row_text)
-        # Hapus baris disposisi uji sebelum asser jumlah baris akhir
-        tab.items_table.removeRow(1)
+        tab.remove_item_row()
         self.assertEqual(tab.nomor_surat_tugas_edit.text(), "ST/12")
         self.assertTrue(tab.digitalisasi_check.isChecked())
         payload = tab._collect_payload()["common"]
@@ -720,9 +719,8 @@ class SekreUiTests(unittest.TestCase):
         self.assertEqual(payload["bentuk_surat"], "Pdf & Fisik")
 
         tab.add_item_row({"uraian": "Item tambahan"})
-        tab.items_table.setCurrentCell(1, 0)
         tab.remove_item_row()
-        self.assertEqual(tab.items_table.rowCount(), 1)
+        self.assertEqual(tab.item_selector.count(), 1)
 
     def test_sekre_review_uses_kk_dib_tabs_and_spreadsheet_order(self) -> None:
         from ui.pages.sekre.review_tab import SekreReviewTab
@@ -736,17 +734,26 @@ class SekreUiTests(unittest.TestCase):
             ["KK", "DIB"],
         )
         self.assertEqual(tab.dib_index_edit.text(), tab.hal_edit.text())
-        self.assertEqual(tab.item_index_label.text(), "Item 1 dari 1")
+        self.assertIn("1.", tab.item_selector.currentText())
+        self.assertFalse(hasattr(tab, "items_table"))
         tab.dib_index_edit.setText("Perihal DIB")
         self.assertEqual(tab.hal_edit.text(), "Perihal DIB")
         tab.dib_tingkat_combo.setCurrentText("Copy")
         self.assertEqual(tab.tingkat_combo.currentText(), "Copy")
+        tab.add_item_row({"uraian": "Item OCR kedua"})
+        tab.item_uraian_edit.setPlainText("Item OCR kedua diperiksa")
+        tab.item_selector.setCurrentIndex(0)
+        tab.item_selector.setCurrentIndex(1)
+        self.assertEqual(tab.item_uraian_edit.toPlainText(), "Item OCR kedua diperiksa")
+        self.assertEqual(
+            tab._collect_payload()["items"][1]["uraian"], "Item OCR kedua diperiksa"
+        )
 
         dib_host = tab.form_tabs.widget(1).widget()
         dib_layout = dib_host.layout()
         self.assertIs(
             dib_layout.itemAt(1).widget(),
-            tab.items_table.parentWidget(),
+            tab.item_uraian_edit.parentWidget().parentWidget(),
         )
         self.assertIs(
             dib_layout.itemAt(2).widget(),

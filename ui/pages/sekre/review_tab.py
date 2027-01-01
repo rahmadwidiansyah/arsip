@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -23,8 +22,6 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSplitter,
     QTabWidget,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -63,6 +60,9 @@ class SekreReviewTab(QWidget):
         self._extra_penerima: List[str] = []
         self._penerima_checks: Dict[str, QCheckBox] = {}
         self._updating_penerima = False
+        self._items: List[Dict[str, Any]] = []
+        self._current_item = -1
+        self._loading_item = False
         self._build_ui()
 
     # ------------------------------------------------------------------
@@ -290,53 +290,56 @@ class SekreReviewTab(QWidget):
             archive, 1, 1, "Tingkat perkembangan (KK & DIB)", self.dib_tingkat_combo
         )
 
-        _items_grid, items_layout = make_card(dib_layout, "Item Arsip (DIB)")
+        items_grid, items_layout = make_card(dib_layout, "Item Arsip (DIB)")
         nav_header = QHBoxLayout()
         nav_header.setSpacing(8)
         self.prev_item_btn = QPushButton("<")
         self.prev_item_btn.setProperty("role", "secondary")
-        self.prev_item_btn.setFixedWidth(40)
+        self.prev_item_btn.setFixedSize(32, 28)
         self.prev_item_btn.clicked.connect(self._navigate_prev_item)
         self.next_item_btn = QPushButton(">")
         self.next_item_btn.setProperty("role", "secondary")
-        self.next_item_btn.setFixedWidth(40)
+        self.next_item_btn.setFixedSize(32, 28)
         self.next_item_btn.clicked.connect(self._navigate_next_item)
-        self.item_index_label = QLabel("Item 1 dari 1")
-        self.item_index_label.setProperty("fieldLabel", True)
+        self.item_selector = QComboBox()
+        self.item_selector.setMinimumWidth(140)
+        self.item_selector.currentIndexChanged.connect(self._select_item)
+        self.add_item_btn = QPushButton("Tambah item")
+        self.add_item_btn.setProperty("role", "secondary")
+        self.add_item_btn.clicked.connect(lambda: self.add_item_row())
+        self.remove_item_btn = QPushButton("Hapus item")
+        self.remove_item_btn.setProperty("role", "secondary")
+        self.remove_item_btn.clicked.connect(self.remove_item_row)
         nav_header.addWidget(self.prev_item_btn)
-        nav_header.addWidget(self.item_index_label)
+        nav_header.addWidget(self.item_selector, 1)
         nav_header.addWidget(self.next_item_btn)
-        nav_header.addStretch(1)
-        items_layout.addLayout(nav_header)
+        nav_header.addWidget(self.add_item_btn)
+        nav_header.addWidget(self.remove_item_btn)
+        items_layout.insertLayout(1, nav_header)
 
-        self.items_table = QTableWidget(0, 4)
-        self.items_table.setHorizontalHeaderLabels(
-            ["No. item", "Uraian informasi", "Tanggal", "Jumlah"]
+        self.item_no_edit = QLineEdit()
+        self.item_uraian_edit = QPlainTextEdit()
+        self.item_uraian_edit.setFixedHeight(68)
+        self.item_tanggal_edit = QLineEdit()
+        self.item_jumlah_edit = QLineEdit()
+        add_field(items_grid, 0, 0, "No. item", self.item_no_edit)
+        add_field(items_grid, 0, 1, "Uraian informasi", self.item_uraian_edit)
+        add_field(items_grid, 1, 0, "Tanggal", self.item_tanggal_edit)
+        add_field(items_grid, 1, 1, "Jumlah", self.item_jumlah_edit)
+        self.item_no_edit.textChanged.connect(
+            lambda value: self._update_current_item("no_item", value)
         )
-        self.items_table.verticalHeader().setVisible(False)
-        self.items_table.setAlternatingRowColors(True)
-        self.items_table.setShowGrid(False)
-        self.items_table.setWordWrap(True)
-        self.items_table.setMinimumHeight(140)
-        hh = self.items_table.horizontalHeader()
-        hh.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        hh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        items_layout.addWidget(self.items_table, 1)
-
-        actions = QHBoxLayout()
-        actions.setSpacing(8)
-        add_row_btn = QPushButton("Tambah item")
-        add_row_btn.setProperty("role", "secondary")
-        add_row_btn.clicked.connect(lambda: self.add_item_row())
-        actions.addWidget(add_row_btn)
-        remove_row_btn = QPushButton("Hapus item")
-        remove_row_btn.setProperty("role", "secondary")
-        remove_row_btn.clicked.connect(self.remove_item_row)
-        actions.addWidget(remove_row_btn)
-        actions.addStretch(1)
-        items_layout.addLayout(actions)
+        self.item_uraian_edit.textChanged.connect(
+            lambda: self._update_current_item(
+                "uraian", self.item_uraian_edit.toPlainText()
+            )
+        )
+        self.item_tanggal_edit.textChanged.connect(
+            lambda value: self._update_current_item("tanggal_surat", value)
+        )
+        self.item_jumlah_edit.textChanged.connect(
+            lambda value: self._update_current_item("jumlah", value)
+        )
 
         archive_details, _archive_details_layout = make_card(
             dib_layout, "Unit & Lokasi Simpan (DIB)"
@@ -415,7 +418,7 @@ class SekreReviewTab(QWidget):
 
     def save(self) -> Optional[Dict[str, Any]]:
         """Simpan atau perbarui payload form ke DB lokal (sekre_bundles)."""
-        self._commit_table_edits()
+        self._commit_item_edits()
         try:
             payload = self._collect_payload()
             res = sekre_service.save_bundle(payload, bundle_id=self._bundle_id)
@@ -482,7 +485,7 @@ class SekreReviewTab(QWidget):
 
     def copy_tsv(self, kind: str, separator: Optional[str] = None) -> str:
         """Bangun TSV (KK atau DIB) rumus fleksibel dan salin ke clipboard."""
-        self._commit_table_edits()
+        self._commit_item_edits()
         sep = separator or self.sep_combo.currentText() or ";"
         try:
             export = sekre_service.build_export(self._collect_payload(), separator=sep)
@@ -498,73 +501,131 @@ class SekreReviewTab(QWidget):
         return text
 
     def add_item_row(self, item: Optional[Dict[str, Any]] = None) -> None:
+        self._commit_item_edits()
         item = item or {}
-        row = self.items_table.rowCount()
-        self.items_table.insertRow(row)
-        self.items_table.setItem(
-            row, 0, QTableWidgetItem(str(item.get("no_item") or row + 1))
+        row = len(self._items)
+        self._items.append(
+            {
+                "no_item": str(item.get("no_item") or row + 1),
+                "uraian": str(item.get("uraian") or ""),
+                "tanggal_surat": str(
+                    item.get("tanggal_surat") or self.tgl_surat_edit.text().strip()
+                ),
+                "jumlah": str(item.get("jumlah") or 1),
+            }
         )
-        self.items_table.setItem(row, 1, QTableWidgetItem(str(item.get("uraian") or "")))
-        self.items_table.setItem(
-            row,
-            2,
-            QTableWidgetItem(str(item.get("tanggal_surat") or self.tgl_surat_edit.text().strip())),
-        )
-        self.items_table.setItem(row, 3, QTableWidgetItem(str(item.get("jumlah") or 1)))
-        if self.items_table.currentRow() < 0:
-            self.items_table.selectRow(row)
-        self.items_table.resizeRowToContents(row)
+        self._current_item = row
+        self._refresh_item_selector()
+        self._load_current_item()
         self._update_item_nav()
 
     def remove_item_row(self) -> None:
-        row = self.items_table.currentRow()
-        if row >= 0:
-            self.items_table.removeRow(row)
-            if self.items_table.rowCount():
-                self.items_table.selectRow(min(row, self.items_table.rowCount() - 1))
-            self._update_item_nav()
+        self._commit_item_edits()
+        if self._current_item < 0:
+            return
+        del self._items[self._current_item]
+        self._current_item = min(self._current_item, len(self._items) - 1)
+        self._refresh_item_selector()
+        self._load_current_item()
+        self._update_item_nav()
 
     def _navigate_prev_item(self) -> None:
-        """Navigasi ke item sebelumnya di tabel."""
-        if self.items_table.rowCount() == 0:
+        """Navigasi ke item sebelumnya."""
+        if not self._items:
             return
-        current = self.items_table.currentRow()
-        if current <= 0:
-            self.items_table.selectRow(self.items_table.rowCount() - 1)
-        else:
-            self.items_table.selectRow(current - 1)
-        self._update_item_nav()
+        self.item_selector.setCurrentIndex((self._current_item - 1) % len(self._items))
 
     def _navigate_next_item(self) -> None:
-        """Navigasi ke item berikutnya di tabel."""
-        if self.items_table.rowCount() == 0:
+        """Navigasi ke item berikutnya."""
+        if not self._items:
             return
-        current = self.items_table.currentRow()
-        if current < 0 or current >= self.items_table.rowCount() - 1:
-            self.items_table.selectRow(0)
-        else:
-            self.items_table.selectRow(current + 1)
-        self._update_item_nav()
+        self.item_selector.setCurrentIndex((self._current_item + 1) % len(self._items))
 
     def _update_item_nav(self) -> None:
-        """Update label dan enable state tombol navigasi item."""
-        count = self.items_table.rowCount()
-        current = self.items_table.currentRow()
-        if count == 0:
-            self.item_index_label.setText("Tidak ada item")
-            self.prev_item_btn.setEnabled(False)
-            self.next_item_btn.setEnabled(False)
-        else:
-            if current < 0:
-                self.items_table.selectRow(0)
-                current = 0
-            self.item_index_label.setText(f"Item {current + 1} dari {count}")
-            self.prev_item_btn.setEnabled(count > 1)
-            self.next_item_btn.setEnabled(count > 1)
+        count = len(self._items)
+        self.prev_item_btn.setEnabled(count > 1)
+        self.next_item_btn.setEnabled(count > 1)
+        self.remove_item_btn.setEnabled(count > 0)
+        self.item_selector.setEnabled(count > 0)
+
+    def _select_item(self, index: int) -> None:
+        if self._loading_item or index < 0 or index >= len(self._items):
+            return
+        if index == self._current_item:
+            return
+        self._commit_item_edits()
+        self._current_item = index
+        self._load_current_item()
+        self._update_item_nav()
+
+    def _load_current_item(self) -> None:
+        item = self._items[self._current_item] if self._current_item >= 0 else {}
+        self._loading_item = True
+        try:
+            self.item_no_edit.setText(str(item.get("no_item") or ""))
+            self.item_uraian_edit.setPlainText(str(item.get("uraian") or ""))
+            self.item_tanggal_edit.setText(str(item.get("tanggal_surat") or ""))
+            self.item_jumlah_edit.setText(str(item.get("jumlah") or ""))
+        finally:
+            self._loading_item = False
+
+    def _commit_item_edits(self) -> None:
+        if self._current_item < 0 or self._current_item >= len(self._items):
+            return
+        self._items[self._current_item].update(
+            {
+                "no_item": self.item_no_edit.text().strip(),
+                "uraian": self.item_uraian_edit.toPlainText().strip(),
+                "tanggal_surat": self.item_tanggal_edit.text().strip(),
+                "jumlah": self.item_jumlah_edit.text().strip() or "1",
+            }
+        )
+        self._update_item_selector_label(self._current_item)
+
+    def _update_current_item(self, field: str, value: str) -> None:
+        if self._loading_item or self._current_item < 0:
+            return
+        self._items[self._current_item][field] = value
+        if field in {"no_item", "uraian"}:
+            self._update_item_selector_label(self._current_item)
+
+    def _item_label(self, index: int) -> str:
+        uraian = " ".join(str(self._items[index].get("uraian") or "").split())
+        if not uraian:
+            uraian = f"Item {index + 1}"
+        if len(uraian) > 56:
+            uraian = uraian[:53].rstrip() + "..."
+        return f"{index + 1}. {uraian}"
+
+    def _update_item_selector_label(self, index: int) -> None:
+        if 0 <= index < self.item_selector.count():
+            label = self._item_label(index)
+            self.item_selector.setItemText(index, label)
+            self.item_selector.setItemData(
+                index,
+                str(self._items[index].get("uraian") or label),
+                Qt.ItemDataRole.ToolTipRole,
+            )
+
+    def _refresh_item_selector(self) -> None:
+        self.item_selector.blockSignals(True)
+        try:
+            self.item_selector.clear()
+            for index, item in enumerate(self._items):
+                label = self._item_label(index)
+                self.item_selector.addItem(label)
+                self.item_selector.setItemData(
+                    index,
+                    str(item.get("uraian") or label),
+                    Qt.ItemDataRole.ToolTipRole,
+                )
+            self.item_selector.setCurrentIndex(self._current_item)
+        finally:
+            self.item_selector.blockSignals(False)
 
     def _on_tipe_dokumen_changed(self, _tipe: str) -> None:
         """Handler perubahan tipe dokumen, perbarui uraian item pertama."""
-        if self.items_table.rowCount() > 0:
+        if self._items:
             self._sync_first_item_uraian()
 
     def _sync_dib_index_from_hal(self, text: str) -> None:
@@ -611,24 +672,22 @@ class SekreReviewTab(QWidget):
 
     def _sync_first_item_uraian(self) -> None:
         """Perbarui uraian item pertama berdasarkan tipe dokumen yang dipilih."""
-        if self.items_table.rowCount() == 0:
+        if not self._items:
             return
         uraian = self._build_current_uraian(self.penerima_edit.text().strip())
         if uraian:
-            self.items_table.setItem(0, 1, QTableWidgetItem(uraian))
-            self.items_table.resizeRowToContents(0)
+            self._items[0]["uraian"] = uraian
+            self._update_item_selector_label(0)
+            if self._current_item == 0:
+                self._loading_item = True
+                try:
+                    self.item_uraian_edit.setPlainText(uraian)
+                finally:
+                    self._loading_item = False
 
     # ------------------------------------------------------------------
     # Internal
     # ------------------------------------------------------------------
-    def _commit_table_edits(self) -> None:
-        """Pastikan sel QTableWidget yang sedang diedit tersimpan sebelum dibaca."""
-        current = self.items_table.currentItem()
-        if current is not None:
-            self.items_table.closePersistentEditor(current)
-        if self.items_table.hasFocus() or self.items_table.state() == QTableWidget.State.EditingState:
-            self.save_btn.setFocus()
-
     def _update_save_button_label(self) -> None:
         if self._bundle_id:
             self.save_btn.setText("Simpan Perubahan")
@@ -720,7 +779,7 @@ class SekreReviewTab(QWidget):
 
     def _sync_disposisi_uraian_row(self, penerima_text: str) -> None:
         """Perbarui uraian seluruh baris Disposisi/Nota Dinas agar sinkron dengan penerima."""
-        if self.items_table.rowCount() == 0:
+        if not self._items:
             return
         tipe = self.tipe_dokumen_combo.currentText()
         uraian = self._build_current_uraian(penerima_text)
@@ -729,18 +788,27 @@ class SekreReviewTab(QWidget):
         prefix = "disposisi" if tipe == "Disposisi" else (
             "nota dinas" if tipe == "Nota Dinas" else ""
         )
-        updated = False
-        for row in range(self.items_table.rowCount()):
-            cell = self.items_table.item(row, 1)
-            current = cell.text().strip() if cell is not None else ""
+        updated_indices = []
+        for index, item in enumerate(self._items):
+            current = str(item.get("uraian") or "").strip()
             if prefix and current.lower().startswith(prefix):
-                self.items_table.setItem(row, 1, QTableWidgetItem(uraian))
-                self.items_table.resizeRowToContents(row)
-                updated = True
-        if not updated:
+                item["uraian"] = uraian
+                updated_indices.append(index)
+                self._update_item_selector_label(index)
+        if self._current_item in updated_indices:
+            self._loading_item = True
+            try:
+                self.item_uraian_edit.setPlainText(uraian)
+            finally:
+                self._loading_item = False
+        if not updated_indices:
             self._sync_first_item_uraian()
 
     def _set_form(self, bundle: Dict[str, Any]) -> None:
+        self._items.clear()
+        self._current_item = -1
+        self._refresh_item_selector()
+        self._load_current_item()
         self.agenda_edit.setText(str(bundle.get("agenda_number") or ""))
         self.no_berkas_edit.setText(str(bundle.get("no_berkas") or ""))
         self.tgl_agenda_edit.setText(str(bundle.get("tanggal_agenda") or ""))
@@ -770,7 +838,6 @@ class SekreReviewTab(QWidget):
         )
         self._set_combo(self.tipe_dokumen_combo, str(bundle.get("tipe_dokumen") or "Disposisi"))
 
-        self.items_table.setRowCount(0)
         for item in bundle.get("items") or []:
             self.add_item_row(item)
         self._update_item_nav()
@@ -819,6 +886,7 @@ class SekreReviewTab(QWidget):
         self._refresh_document_preview()
 
     def _collect_payload(self) -> Dict[str, Any]:
+        self._commit_item_edits()
         common = {
             "agenda_number": self.agenda_edit.text().strip(),
             "no_berkas": self.no_berkas_edit.text().strip(),
@@ -851,25 +919,18 @@ class SekreReviewTab(QWidget):
         }
         if self._bundle_id:
             common["id"] = self._bundle_id
-        items = []
-        for row in range(self.items_table.rowCount()):
-            items.append(
-                {
-                    "no_item": self.items_table.item(row, 0).text().strip()
-                    if self.items_table.item(row, 0)
-                    else row + 1,
-                    "uraian": self.items_table.item(row, 1).text().strip()
-                    if self.items_table.item(row, 1)
-                    else "",
-                    "tanggal_surat": self.items_table.item(row, 2).text().strip()
-                    if self.items_table.item(row, 2)
-                    else common["tanggal_surat"],
-                    "jumlah": self.items_table.item(row, 3).text().strip()
-                    if self.items_table.item(row, 3)
-                    else 1,
-                    "tingkat": common["tingkat_perkembangan"],
-                }
-            )
+        items = [
+            {
+                "no_item": item.get("no_item") or index + 1,
+                "uraian": str(item.get("uraian") or "").strip(),
+                "tanggal_surat": str(
+                    item.get("tanggal_surat") or common["tanggal_surat"]
+                ).strip(),
+                "jumlah": item.get("jumlah") or 1,
+                "tingkat": common["tingkat_perkembangan"],
+            }
+            for index, item in enumerate(self._items)
+        ]
         if not items:
             items = [
                 {
