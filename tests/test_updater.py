@@ -1,4 +1,4 @@
-"""Test updater .deb (tanpa Velopack) dan smoke test jendela utama."""
+"""Test updater berbasis aset rilis dan smoke test jendela utama."""
 
 from __future__ import annotations
 
@@ -25,6 +25,143 @@ from core.updater import (
 class DebUpdaterTests(unittest.TestCase):
     def tearDown(self) -> None:
         updater._pending_deb_path = None
+        updater._pending_installer_path = None
+
+    def test_latest_installer_release_uses_versioned_windows_asset(self) -> None:
+        payload = {
+            "tag_name": "v0.4.0",
+            "body": "Perbaikan.",
+            "assets": [
+                {
+                    "name": "OCRArsip-0.4.0-win-x64-Setup.exe",
+                    "browser_download_url": "https://example.test/installer.exe",
+                },
+                {"name": "RELEASES"},
+                {"name": "old.nupkg"},
+            ],
+        }
+        with (
+            patch.object(updater.sys, "platform", "win32"),
+            patch.object(updater, "_fetch_latest_release_payload", return_value=payload),
+        ):
+            release = updater._get_latest_installer_release()
+        self.assertEqual(release.version, "0.4.0")
+        self.assertEqual(release.asset_name, "OCRArsip-0.4.0-win-x64-Setup.exe")
+        self.assertEqual(release.asset_url, "https://example.test/installer.exe")
+
+    def test_check_for_updates_detects_latest_windows_installer(self) -> None:
+        payload = {
+            "tag_name": "v0.4.0",
+            "body": "Perbaikan.",
+            "assets": [
+                {
+                    "name": "OCRArsip-0.4.0-win-x64-Setup.exe",
+                    "browser_download_url": "https://example.test/installer.exe",
+                }
+            ],
+        }
+        with (
+            patch.object(updater, "is_frozen", return_value=True),
+            patch.object(updater, "is_deb_installed", return_value=False),
+            patch.object(updater.sys, "platform", "win32"),
+            patch.object(updater, "app_version", return_value="0.3.0"),
+            patch.object(updater, "_fetch_latest_release_payload", return_value=payload),
+        ):
+            result = updater.check_for_updates()
+        self.assertTrue(result.has_update)
+        self.assertEqual(result.latest_version, "0.4.0")
+        self.assertEqual(result.release_notes, "Perbaikan.")
+
+    def test_installer_update_download_is_saved_with_versioned_name(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        payload = {
+            "tag_name": "v0.4.0",
+            "assets": [
+                {
+                    "name": "OCRArsip-0.4.0-win-x64-Setup.exe",
+                    "browser_download_url": "https://example.test/installer.exe",
+                }
+            ],
+        }
+        progress: list[int] = []
+
+        def fake_download(url: str, destination: Path, progress_callback=None) -> None:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(b"installer")
+            if progress_callback is not None:
+                progress_callback(50)
+
+        with (
+            patch.object(updater.sys, "platform", "win32"),
+            patch.object(updater, "app_version", return_value="0.3.0"),
+            patch.object(updater, "_fetch_latest_release_payload", return_value=payload),
+            patch.object(updater, "_download_file", side_effect=fake_download),
+            patch("core.paths.CACHE_DIR", Path(tmp.name)),
+        ):
+            info = updater.download_updates(progress_callback=progress.append)
+        target = Path(tmp.name) / "updates" / "OCRArsip-0.4.0-win-x64-Setup.exe"
+        self.assertEqual(info["package_format"], "windows-installer")
+        self.assertEqual(Path(info["path"]), target)
+        self.assertEqual(target.read_bytes(), b"installer")
+        self.assertEqual(progress[-1], 100)
+        self.assertEqual(updater._pending_installer_path, target)
+
+    def test_latest_appimage_release_uses_versioned_linux_asset(self) -> None:
+        payload = {
+            "tag_name": "v0.4.0",
+            "assets": [
+                {
+                    "name": "OCRArsip-0.4.0-linux-x64.AppImage",
+                    "browser_download_url": "https://example.test/app.AppImage",
+                }
+            ],
+        }
+        with (
+            patch.object(updater.sys, "platform", "linux"),
+            patch.dict(os.environ, {"APPIMAGE": "/opt/OCRArsip.AppImage"}),
+            patch.object(updater, "_fetch_latest_release_payload", return_value=payload),
+        ):
+            release = updater._get_latest_installer_release()
+        self.assertEqual(release.asset_name, "OCRArsip-0.4.0-linux-x64.AppImage")
+
+    def test_apply_appimage_replaces_existing_file_and_starts_new_version(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        current = Path(tmp.name) / "OCRArsip.AppImage"
+        current.write_bytes(b"old")
+        downloaded = Path(tmp.name) / "OCRArsip-0.4.0-linux-x64.AppImage"
+        downloaded.write_bytes(b"new")
+        updater._pending_installer_path = downloaded
+
+        with (
+            patch.object(updater.sys, "platform", "linux"),
+            patch.dict(os.environ, {"APPIMAGE": str(current)}),
+            patch.object(updater.subprocess, "Popen") as popen,
+            patch.object(updater.sys, "argv", [str(current), "--open"]),
+        ):
+            updater.apply_and_restart()
+
+        self.assertEqual(current.read_bytes(), b"new")
+        self.assertTrue(current.stat().st_mode & 0o111)
+        popen.assert_called_once_with(
+            [str(current), "--open"],
+            cwd=str(current.parent),
+            close_fds=True,
+        )
+
+    def test_apply_windows_starts_versioned_installer_silently(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        installer = Path(tmp.name) / "OCRArsip-0.4.0-win-x64-Setup.exe"
+        installer.write_bytes(b"installer")
+        updater._pending_installer_path = installer
+        with (
+            patch.object(updater.sys, "platform", "win32"),
+            patch.object(updater.subprocess, "Popen") as popen,
+        ):
+            updater.apply_and_restart()
+        popen.assert_called_once_with([str(installer), "--silent"], close_fds=True)
 
     def test_deb_arch_hanya_amd64_dan_arm64(self) -> None:
         self.assertEqual(_deb_arch("x86_64"), "amd64")
@@ -295,30 +432,6 @@ class DebUpdaterTests(unittest.TestCase):
         self.assertIn("izin ditolak", str(ctx.exception))
         execv.assert_not_called()
 
-    def test_run_velopack_startup_dilewati_untuk_deb_dan_smoke(self) -> None:
-        import types
-
-        class FakeVelopack(types.ModuleType):
-            def __getattr__(self, name: str):
-                raise AssertionError(f"Velopack tidak boleh dipakai: {name}")
-
-        with (
-            patch.object(updater, "is_frozen", return_value=True),
-            patch.object(updater, "is_deb_installed", return_value=True),
-            patch.dict(os.environ, {}, clear=False),
-            patch.dict("sys.modules", {"velopack": FakeVelopack("velopack")}),
-        ):
-            updater.run_velopack_startup()
-
-        with (
-            patch.object(updater, "is_frozen", return_value=True),
-            patch.object(updater, "is_deb_installed", return_value=False),
-            patch.dict(os.environ, {"OCR_ARSIP_SMOKE": "1"}),
-            patch.dict("sys.modules", {"velopack": FakeVelopack("velopack")}),
-        ):
-            updater.run_velopack_startup()
-
-
 class SmokeEntryTests(unittest.TestCase):
     def test_smoke_test_menjalankan_ocr_worker_dan_ui(self) -> None:
         import main as desktop_main
@@ -327,11 +440,9 @@ class SmokeEntryTests(unittest.TestCase):
             patch("desktop.smoke.ocr_engine_smoke", return_value=(True, "ocr ok")),
             patch("desktop.smoke.worker_smoke", return_value=(True, "worker ok")),
             patch("desktop.smoke.ui_smoke", return_value=(True, "ui ok")),
-            patch("core.updater.run_velopack_startup") as velopack_startup,
         ):
             code = desktop_main.main(["--smoke"])
         self.assertEqual(code, 0)
-        velopack_startup.assert_not_called()
 
     def test_smoke_test_gagal_bila_ui_gagal(self) -> None:
         import main as desktop_main

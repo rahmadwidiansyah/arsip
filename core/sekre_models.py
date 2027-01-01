@@ -6,12 +6,21 @@ pembersihan job tidak bergantung pada paket modul/UI.
 
 from __future__ import annotations
 
+import json
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
+
+
+def _json_object(value: Any) -> Dict[str, Any]:
+    try:
+        decoded = json.loads(value or "{}") if isinstance(value, str) else value
+    except (TypeError, ValueError):
+        return {}
+    return decoded if isinstance(decoded, dict) else {}
 
 
 class SekreBundle(Base):
@@ -46,6 +55,10 @@ class SekreBundle(Base):
     document_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
     penerima: Mapped[str] = mapped_column(Text, default="", nullable=False)
     tipe_dokumen: Mapped[str] = mapped_column(String(64), default="Disposisi", nullable=False)
+    tipe_dokumen_lainnya: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    format_year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    year_fields: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    extra_data: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     sync_status: Mapped[str] = mapped_column(String(24), default="local", nullable=False)
     state: Mapped[str] = mapped_column(String(24), default="completed", nullable=False)
     sync_request_id: Mapped[str] = mapped_column(String(64), default="", nullable=False)
@@ -90,6 +103,10 @@ class SekreBundle(Base):
             "document_id": self.document_id,
             "penerima": self.penerima,
             "tipe_dokumen": self.tipe_dokumen,
+            "tipe_dokumen_lainnya": self.tipe_dokumen_lainnya,
+            "format_year": self.format_year,
+            "year_fields": _json_object(self.year_fields),
+            "extra_data": _json_object(self.extra_data),
             "sync_status": self.sync_status,
             "state": self.state,
             "sync_request_id": self.sync_request_id,
@@ -117,6 +134,7 @@ class SekreItem(Base):
     tanggal_surat: Mapped[str] = mapped_column(String(20), default="", nullable=False)
     tingkat: Mapped[str] = mapped_column(String(32), default="Asli", nullable=False)
     jumlah: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    extra_data: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -128,4 +146,5 @@ class SekreItem(Base):
             "tanggal_surat": self.tanggal_surat,
             "tingkat": self.tingkat,
             "jumlah": self.jumlah,
+            "extra_data": _json_object(self.extra_data),
         }

@@ -37,12 +37,10 @@ const CONFIG = Object.freeze({
     HEADER_SCAN_ROWS: 10,
     PAYLOAD_COLS: Object.freeze([1, 3, 4, 5, 6, 7, 8, 13, 14, 16]),
     NUMBER_COL: 2,
-    MAX_COL: 23,
-    DATE_COLS: Object.freeze([1, 3, 13]),
     DATE_FORMAT: 'dd/mm/yyyy',
     COL: Object.freeze({
       A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, I: 9, J: 10,
-      K: 11, L: 12, M: 13, N: 14, O: 15, P: 16, Q: 17, W: 23
+      K: 11, L: 12, M: 13, N: 14, O: 15, P: 16, Q: 17, W: 23, X: 24
     }),
     VALIDATIONS: Object.freeze([
       { col: 9, type: 'list', values: ['Penting', 'Rahasia', 'Segera', 'Biasa'] },
@@ -499,6 +497,13 @@ function handleSave_(payload, requestId) {
     const tingkat = clean_(common.tingkat_perkembangan) || 'Asli';
     const kkTingkat = tingkat === 'Asli & Copy' ? 'Asli' : tingkat;
     const linkDisplay = clean_(common.link_display) || String(agendaNumber);
+    const explicitYear = Number(common.format_year);
+    const dateYearMatch = String(common.tanggal_surat || common.tanggal_agenda || '').match(/20\d{2}/);
+    const formatYear = explicitYear === 2026 || explicitYear === 2027
+      ? explicitYear : (dateYearMatch && Number(dateYearMatch[0]) === 2027 ? 2027 : 2026);
+    const yearFields = common.year_fields && typeof common.year_fields === 'object'
+      ? common.year_fields : {};
+    const kkMaxCol = formatYear === 2027 ? 24 : 23;
     const n = items.length;
 
     const preparedItems = items.map(function (it, idx) {
@@ -517,10 +522,10 @@ function handleSave_(payload, requestId) {
 
     ensureRows_(kkSh, kkState.nextRow);
     ensureRows_(dibSh, dibState.nextRow + n - 1);
-    snapKK = snapshotRows_(kkSh, kkState.nextRow, 1, CONFIG.KK.MAX_COL);
+    snapKK = snapshotRows_(kkSh, kkState.nextRow, 1, kkMaxCol);
     snapDIB = snapshotRows_(dibSh, dibState.nextRow, n, CONFIG.DIB.MAX_COL);
 
-    const kkRow = new Array(CONFIG.KK.MAX_COL).fill('');
+    const kkRow = new Array(kkMaxCol).fill('');
     kkRow[CONFIG.KK.COL.A - 1] = agendaSerial;
     kkRow[CONFIG.KK.COL.B - 1] = agendaNumber;
     kkRow[CONFIG.KK.COL.C - 1] = kkSuratSerial;
@@ -532,12 +537,35 @@ function handleSave_(payload, requestId) {
     kkRow[CONFIG.KK.COL.I - 1] = clean_(common.sifat) || 'Biasa';
     kkRow[CONFIG.KK.COL.K - 1] = kkTingkat;
     kkRow[CONFIG.KK.COL.L - 1] = clean_(common.kategori) || 'Intern';
-    kkRow[CONFIG.KK.COL.M - 1] = agendaSerial;
-    kkRow[CONFIG.KK.COL.N - 1] = clean_(common.nomor_surat_tugas);
-    kkRow[CONFIG.KK.COL.O - 1] = Boolean(common.digitalisasi);
-    kkRow[CONFIG.KK.COL.P - 1] = linkDisplay;
-    kkRow[CONFIG.KK.COL.Q - 1] = false;
-    kkRow[CONFIG.KK.COL.W - 1] = clean_(common.bentuk_surat) || 'Pdf';
+    const yearValue = function (key, fallback) {
+      return yearFields[key] === undefined || yearFields[key] === null
+        ? fallback : yearFields[key];
+    };
+    kkRow[12] = dateToSerial_(yearValue('tanggal_disposisi', common.tanggal_agenda || common.tanggal_surat));
+    if (formatYear === 2026) {
+      kkRow[13] = clean_(common.nomor_surat_tugas);
+      kkRow[14] = Boolean(common.digitalisasi);
+      kkRow[15] = clean_(yearValue('link_digitalisasi', common.link_url || linkDisplay));
+      kkRow[16] = Boolean(yearValue('arsip', false));
+      kkRow[17] = clean_(yearValue('link_arsip', ''));
+      kkRow[18] = clean_(yearValue('tamu', ''));
+      kkRow[19] = dateToSerial_(yearValue('tanggal_pelaksanaan', ''));
+      kkRow[20] = clean_(yearValue('waktu', ''));
+      kkRow[21] = clean_(yearValue('tempat', ''));
+      kkRow[22] = clean_(common.bentuk_surat) || 'Pdf';
+    } else {
+      kkRow[13] = clean_(yearValue('tujuan', ''));
+      kkRow[14] = clean_(common.nomor_surat_tugas);
+      kkRow[15] = Boolean(common.digitalisasi);
+      kkRow[16] = clean_(yearValue('link_arsip', common.link_url || linkDisplay));
+      kkRow[17] = clean_(yearValue('tamu', ''));
+      kkRow[18] = dateToSerial_(yearValue('tanggal_pelaksanaan', ''));
+      kkRow[19] = clean_(yearValue('waktu', ''));
+      kkRow[20] = clean_(yearValue('tempat', ''));
+      kkRow[21] = clean_(yearValue('status', ''));
+      kkRow[22] = clean_(yearValue('metode', ''));
+      kkRow[23] = clean_(common.bentuk_surat) || 'Pdf';
+    }
 
     const dibRows = preparedItems.map(function (p) {
       const row = new Array(CONFIG.DIB.MAX_COL).fill('');
@@ -573,15 +601,15 @@ function handleSave_(payload, requestId) {
       dibSh.getRange(dibState.nextRow, CONFIG.DIB.COL[letter], n, 1).setFormulas(formulas);
     });
 
-    copyRowFormats_(kkSh, kkState.lastPayloadRow, kkState.nextRow, 1, CONFIG.KK.MAX_COL);
+    copyRowFormats_(kkSh, kkState.lastPayloadRow, kkState.nextRow, 1, kkRow.length);
     copyRowFormats_(dibSh, dibState.lastPayloadRow, dibState.nextRow, n, CONFIG.DIB.MAX_COL);
-    CONFIG.KK.DATE_COLS.forEach(function (c) {
+    [1, 3, 13, formatYear === 2026 ? 20 : 19].forEach(function (c) {
       kkSh.getRange(kkState.nextRow, c, 1, 1).setNumberFormat(CONFIG.KK.DATE_FORMAT);
     });
     CONFIG.DIB.DATE_COLS.forEach(function (c) {
       dibSh.getRange(dibState.nextRow, c, n, 1).setNumberFormat(CONFIG.DIB.DATE_FORMAT);
     });
-    setHyperlink_(kkSh, CONFIG.KK.COL.P, kkState.nextRow, linkDisplay, linkUrl);
+    setHyperlink_(kkSh, formatYear === 2026 ? 16 : 17, kkState.nextRow, linkDisplay, linkUrl);
     applyValidations_(kkSh, CONFIG.KK.VALIDATIONS, kkState.nextRow, 1, kkState.lastPayloadRow);
     applyValidations_(dibSh, CONFIG.DIB.VALIDATIONS, dibState.nextRow, n, dibState.lastPayloadRow);
     SpreadsheetApp.flush();

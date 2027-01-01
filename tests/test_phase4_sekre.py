@@ -142,6 +142,125 @@ SAMPLES = [
 
 
 class SekreAcceptanceTests(unittest.TestCase):
+    def test_existing_bundle_schema_is_extended_without_changing_saved_rows(self) -> None:
+        _factory, _root = _make_temp_db(self)
+        engine = _factory.kw["bind"]
+        with engine.begin() as conn:
+            conn.exec_driver_sql("DROP TABLE sekre_items")
+            conn.exec_driver_sql("DROP TABLE sekre_bundles")
+            conn.exec_driver_sql(
+                "CREATE TABLE sekre_bundles (id INTEGER PRIMARY KEY, agenda_number INTEGER NOT NULL, "
+                "no_berkas INTEGER NOT NULL, created_at REAL NOT NULL)"
+            )
+            conn.exec_driver_sql(
+                "CREATE TABLE sekre_items (id INTEGER PRIMARY KEY, bundle_id INTEGER NOT NULL, "
+                "row_index INTEGER DEFAULT 0, no_item INTEGER DEFAULT 1, uraian TEXT DEFAULT '', "
+                "tanggal_surat TEXT DEFAULT '', tingkat TEXT DEFAULT 'Asli', jumlah INTEGER DEFAULT 1)"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO sekre_bundles (id, agenda_number, no_berkas, created_at) "
+                "VALUES (1, 18, 3, 1.0)"
+            )
+
+        from core.sekre_schema import ensure_sekre_tables
+        from sqlalchemy import inspect
+
+        ensure_sekre_tables(engine)
+        inspector = inspect(engine)
+        bundle_columns = {column["name"] for column in inspector.get_columns("sekre_bundles")}
+        item_columns = {column["name"] for column in inspector.get_columns("sekre_items")}
+        self.assertTrue({"format_year", "year_fields", "extra_data", "tipe_dokumen_lainnya"} <= bundle_columns)
+        self.assertIn("extra_data", item_columns)
+        with engine.connect() as conn:
+            row = conn.exec_driver_sql(
+                "SELECT agenda_number, no_berkas FROM sekre_bundles WHERE id = 1"
+            ).one()
+        self.assertEqual(tuple(row), (18, 3))
+
+    def test_year_specific_kk_mapping_and_unknown_data_round_trip(self) -> None:
+        factory, _root = _make_temp_db(self)
+        service = SekreService()
+        settings = {"sekre_no_berkas_terakhir": "0"}
+        engine = factory.kw["bind"]
+        patches = [
+            patch("modules.sekre.service.SessionLocal", factory),
+            patch("modules.sekre.service.init_db", lambda: None),
+            patch("modules.sekre.service.load_settings", lambda: dict(settings)),
+            patch("modules.sekre.service.save_settings", lambda value: settings.update(value) or True),
+            patch("core.db.engine", engine),
+        ]
+        for item in patches:
+            item.start()
+            self.addCleanup(item.stop)
+        Base.metadata.create_all(engine)
+
+        payload = {
+            "common": {
+                "tanggal_agenda": "2027-01-05",
+                "tanggal_surat": "2027-01-04",
+                "agenda_number": 10,
+                "no_berkas": 20,
+                "nomor_surat": "11/2027",
+                "hal": "Permohonan",
+                "jenis_surat": "Lainnya",
+                "tipe_dokumen": "Lainnya",
+                "tipe_dokumen_lainnya": "Nota Khusus",
+                "link_url": "https://example.test/digital",
+                "year_fields": {
+                    "tujuan": "Kepala Stasiun",
+                    "nomor_surat_tugas": "ST-7",
+                    "digitalisasi": True,
+                    "link_arsip": "https://example.test/arsip",
+                    "tamu": "Budi",
+                    "tanggal_pelaksanaan": "2027-01-09",
+                    "waktu": "10.00",
+                    "tempat": "Studio",
+                    "status": "Selesai",
+                    "metode": "Daring",
+                },
+                "ocr_unmapped": {"field": "retained"},
+                "ocr_data": {"raw_text": "hasil OCR"},
+            },
+            "items": [{
+                "no_item": 1,
+                "uraian": "Permohonan",
+                "tanggal_surat": "2027-01-04",
+                "ocr_confidence": 0.91,
+            }],
+        }
+        saved = service.save_bundle(payload)
+        bundle = service.get_bundle(saved["bundle_id"])
+        self.assertEqual(bundle["format_year"], 2027)
+        self.assertEqual(bundle["tipe_dokumen_lainnya"], "Nota Khusus")
+        self.assertEqual(bundle["extra_data"]["ocr_unmapped"], {"field": "retained"})
+        self.assertEqual(bundle["extra_data"]["ocr_data"]["raw_text"], "hasil OCR")
+        self.assertEqual(bundle["items"][0]["extra_data"]["ocr_confidence"], 0.91)
+
+        row = service.build_kk_row(bundle)
+        self.assertEqual(len(service.build_kk_tsv(bundle).split("\t")), 24)
+        self.assertEqual(row["N"], "Kepala Stasiun")
+        self.assertEqual(row["O"], "ST-7")
+        self.assertTrue(row["P"])
+        self.assertEqual(row["Q"], "https://example.test/arsip")
+        self.assertEqual(row["V"], "Selesai")
+        self.assertEqual(row["W"], "Daring")
+        self.assertEqual(row["X"], "Pdf")
+
+        bundle_2026 = service.normalize_bundle({
+            "common": {
+                "tanggal_surat": "2026-12-30",
+                "link_url": "https://example.test/digital-2026",
+                "year_fields": {"arsip": True, "link_arsip": "https://example.test/archive-2026"},
+            },
+            "items": [{"uraian": "Arsip"}],
+        })
+        self.assertEqual(bundle_2026["format_year"], 2026)
+        row_2026 = service.build_kk_row(bundle_2026)
+        self.assertEqual(row_2026["P"], "https://example.test/digital-2026")
+        self.assertTrue(row_2026["Q"])
+        self.assertEqual(row_2026["R"], "https://example.test/archive-2026")
+        self.assertEqual(row_2026["W"], "Pdf")
+
     def test_acceptance_1898_1900_1901_builds_tsv_and_saves_locally(self) -> None:
         factory, root = _make_temp_db(self)
         service = SekreService()
@@ -582,6 +701,37 @@ class SekreUiTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         return sekre_service
+
+    def test_review_year_defaults_from_letter_date_and_custom_type_is_retained(self) -> None:
+        from ui.pages.sekre.review_tab import SekreReviewTab
+
+        tab = SekreReviewTab()
+        self.addCleanup(tab.deleteLater)
+        tab.load_bundle(dict(self.BUNDLE_1898))
+        self.assertEqual(tab.format_year_combo.currentText(), "2026")
+        self.assertTrue(tab.jenis_edit.isEditable())
+        self.assertTrue(tab.tujuan_edit.isEditable())
+        self.assertTrue(tab.status_edit.isEditable())
+        self.assertTrue(tab.metode_edit.isEditable())
+        self.assertIn("Diwakilkan", [tab.status_edit.itemText(i) for i in range(tab.status_edit.count())])
+
+        tab.tgl_surat_edit.setText("2027-01-06")
+        self.assertEqual(tab.format_year_combo.currentText(), "2027")
+        tab.tgl_surat_edit.setText("2026-12-30")
+        self.assertEqual(tab.format_year_combo.currentText(), "2026")
+        tab.tgl_surat_edit.setText("2027-01-06")
+        tab.format_year_combo.setCurrentText("2026")
+        tab.tgl_surat_edit.setText("2027-02-01")
+        self.assertEqual(tab.format_year_combo.currentText(), "2026")
+
+        tab.tipe_dokumen_combo.setCurrentText("Lainnya")
+        tab.tipe_dokumen_lainnya_edit.setText("Berita Acara Khusus")
+        tab.tujuan_edit.setCurrentText("Kepala Stasiun")
+        common = tab._collect_payload()["common"]
+        self.assertEqual(common["format_year"], 2026)
+        self.assertEqual(common["tipe_dokumen"], "Lainnya")
+        self.assertEqual(common["tipe_dokumen_lainnya"], "Berita Acara Khusus")
+        self.assertEqual(common["year_fields"]["tujuan"], "Kepala Stasiun")
 
     # ------------------------------------------------------------------
     def test_sekre_tasks_uses_new_job_dialog_and_queue_without_old_source_form(self) -> None:

@@ -13,8 +13,8 @@ readme = "README.md"
 requires-python = ">=3.10,<3.13"
 license = { text = "MIT" }
 authors = [{ name = "rahmadwidiansyah" }]
-# Dependensi inti saja. UI desktop (PySide6) dan auto-update (Velopack) ada di
-# extra ``desktop``; rincian sama dengan requirements-core.txt.
+# Dependensi inti saja. UI desktop (PySide6) ada di extra ``desktop``;
+# rincian sama dengan requirements-core.txt.
 dependencies = [
     "keyring>=25.0",
     "onnxruntime>=1.18",
@@ -29,12 +29,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Aplikasi desktop lengkap (UI + auto-update).
+# Aplikasi desktop lengkap (UI).
 desktop = [
     "PySide6>=6.7",
-    # Velopack (installer & auto-update). Versi HARUS sama dengan alat vpk di CI
-    # (keduanya dikunci 1.2.161).
-    "velopack==1.2.161",
 ]
 # Server web (Fase 7+). Inti tetap dipakai bersama.
 server = [

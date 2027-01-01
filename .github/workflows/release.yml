@@ -26,7 +26,7 @@ concurrency:
 permissions:
   contents: write
 
-# Versi alat (dikuunci). Velopack (paket Python + alat vpk) harus sama: 1.2.161.
+# Versi alat vpk yang dipakai untuk membangun installer Velopack.
 env:
   PY_VERSION: "3.12"
   VPEL: "1.2.161"
@@ -213,18 +213,7 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Verify vpk version matches requirements-desktop.txt
-        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
-        run: |
-          pinned="$(grep -E '^velopack==' requirements-desktop.txt | cut -d= -f3)"
-          if [ "$pinned" != "${{ env.VPEL }}" ]; then
-            echo "GAGAL: env.VPEL=${{ env.VPEL }} tidak sama dengan velopack==$pinned di requirements-desktop.txt"
-            exit 1
-          fi
-          echo "vpk dikunci ke versi $pinned (sama dengan requirements-desktop.txt)"
-        shell: bash
-
-      - name: Install vpk (versi sama dengan paket velopack)
+      - name: Install vpk
         if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         run: |
           dotnet tool install -g vpk --version ${{ env.VPEL }}
@@ -277,22 +266,6 @@ jobs:
           [ "$fail" -eq 0 ] || exit 1
         shell: bash
 
-      # vpk pack membentuk delta bila ada rilis sebelumnya di --outputDir.
-      # Rilis pertama tidak punya pendahulu: download gagal, lanjut tanpa delta.
-      # Build PR / build_only tidak membuat paket rilis: versi di pyproject bisa
-      # sama dengan rilis yang sudah ada sehingga vpk pack akan menolaknya.
-      - name: Download previous release for delta
-        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
-        run: |
-          export PATH="$HOME/.dotnet/tools:$PATH"
-          mkdir -p releases
-          vpk download github \
-            --repoUrl "${{ env.REPO_URL }}" \
-            --channel "${{ matrix.channel }}" \
-            --outputDir releases \
-            || echo "WARN: tidak ada rilis sebelumnya di channel ${{ matrix.channel }}; delta tidak dibuat."
-        shell: bash
-
       - name: Pack Velopack release
         if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         run: |
@@ -303,16 +276,18 @@ jobs:
             --packDir dist/OCRArsip \
             --mainExe "OCRArsip${{ runner.os == 'Windows' && '.exe' || '' }}" \
             --channel "${{ matrix.channel }}" \
-            --outputDir releases \
-            --delta BestSpeed
+            --outputDir releases
         shell: bash
 
-      - name: Verify vpk output completeness
+      - name: Verify user-facing installer output
         if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         run: |
           ls -la releases/
-          manifest="releases/releases.${{ matrix.channel }}.json"
-          test -f "$manifest" || { echo "GAGAL: $manifest tidak ada"; exit 1; }
+          if [ "${{ matrix.channel }}" = "win-x64" ]; then
+            test "$(find releases -type f -iname '*setup.exe' | wc -l)" -eq 1
+          elif [ "${{ matrix.channel }}" = "linux-x64" ]; then
+            test "$(find releases -type f -iname '*.appimage' | wc -l)" -eq 1
+          fi
         shell: bash
 
       - name: Install nfpm (Linux only)
@@ -373,11 +348,29 @@ jobs:
           "$exe" --smoke
         shell: bash
 
+      - name: Prepare curated public release assets
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true) && (matrix.channel == 'win-x64' || matrix.channel == 'linux-x64')
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.version.outputs.version }}"
+          mkdir -p release-assets
+          if [ "${{ matrix.channel }}" = "win-x64" ]; then
+            setup="$(find releases -type f -iname '*setup.exe' -print -quit)"
+            test -n "$setup"
+            cp "$setup" "release-assets/OCRArsip-${version}-win-x64-Setup.exe"
+          else
+            appimage="$(find releases -type f -iname '*.appimage' -print -quit)"
+            deb="$(find releases -type f -name "ocr-arsip_${version}_amd64.deb" -print -quit)"
+            test -n "$appimage"
+            test -n "$deb"
+            cp "$appimage" "release-assets/OCRArsip-${version}-linux-x64.AppImage"
+            cp "$deb" "release-assets/ocr-arsip_${version}_amd64.deb"
+          fi
+          ls -l release-assets
+
       # Artefak inspeksi (dist/) dan artefak publish (releases/) DIPISAH.
-      # actions/upload-artifact menyimpan path relatif terhadap leluhur
-      # bersama; bila keduanya di satu artefak, hasil unduhan menjadi
-      # releases/<channel>/releases/... dan vpk upload gagal menemukan
-      # assets.<channel>.json.
+      # Paket Velopack internal tidak diunggah sebagai GitHub release assets.
       - name: Upload build artifacts
         # Build PR / build_only juga diunggah agar hasil build Windows/Linux
         # bisa diperiksa tanpa menerbitkan rilis.
@@ -387,12 +380,12 @@ jobs:
           path: dist/OCRArsip/**
           if-no-files-found: error
 
-      - name: Upload Velopack release artifacts
-        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
+      - name: Upload curated release assets
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true) && (matrix.channel == 'win-x64' || matrix.channel == 'linux-x64')
         uses: actions/upload-artifact@v4
         with:
-          name: ocr-arsip-${{ matrix.artifact_suffix }}-${{ needs.version.outputs.tag }}-releases
-          path: releases/**
+          name: ocr-arsip-release-${{ matrix.channel }}-${{ needs.version.outputs.tag }}
+          path: release-assets/*
           if-no-files-found: error
 
       - name: Ringkasan build ARM gagal
@@ -427,161 +420,75 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.tag }}
 
-      - name: Set up .NET SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-
-      - name: Install vpk (versi sama dengan paket velopack)
-        run: |
-          dotnet tool install -g vpk --version ${{ env.VPEL }}
-          dotnet tool list -g | grep -i vpk
-          $HOME/.dotnet/tools/vpk --help > /dev/null
-
-      - name: Download Windows build (x64)
-        uses: actions/download-artifact@v4
-        with:
-          name: ocr-arsip-win-x64-${{ needs.version.outputs.tag }}-releases
-          path: releases/win-x64
-
-      - name: Download Linux build (x64)
-        uses: actions/download-artifact@v4
-        with:
-          name: ocr-arsip-linux-x64-${{ needs.version.outputs.tag }}-releases
-          path: releases/linux-x64
-
-      - name: Download Windows build (ARM, opsional)
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: ocr-arsip-win-arm64-${{ needs.version.outputs.tag }}-releases
-          path: releases/win-arm64
-
-      - name: Download Linux build (ARM, opsional)
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: ocr-arsip-linux-arm64-${{ needs.version.outputs.tag }}-releases
-          path: releases/linux-arm64
-
-      - name: Ringkasan status target ARM
-        if: always()
-        shell: bash
-        run: |
-          {
-            echo "### Status target ARM (eksperimental, belum diuji di perangkat asli)"
-            if [ -f releases/win-arm64/releases.win-arm64.json ]; then
-              echo "- win-arm64: tersedia"
-            else
-              echo "- win-arm64: gagal/tidak tersedia (tidak diunggah)"
-            fi
-            if compgen -G "releases/linux-arm64/*.deb" > /dev/null; then
-              echo "- linux-arm64: tersedia"
-            else
-              echo "- linux-arm64: gagal/tidak tersedia (tidak diunggah)"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # Semua unggahan memakai --merge tanpa --publish: rilis tetap draft
-      # sampai langkah publish paling akhir berhasil.
-      - name: Upload Windows x64 assets (draft)
-        run: |
-          export PATH="$HOME/.dotnet/tools:$PATH"
-          tag="${{ needs.version.outputs.tag }}"
-          release_name="OCR Arsip ${tag#v}"
-          vpk upload github \
-            --repoUrl "${{ env.REPO_URL }}" \
-            --token "$GITHUB_TOKEN" \
-            --outputDir releases/win-x64 \
-            --channel win-x64 \
-            --tag "$tag" \
-            --releaseName "$release_name" \
-            --merge
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload Windows ARM assets (draft, bila tersedia)
-        shell: bash
-        run: |
-          if [ ! -f releases/win-arm64/releases.win-arm64.json ]; then
-            echo "Lewati unggah win-arm64: artefak tidak tersedia."
-            exit 0
-          fi
-          export PATH="$HOME/.dotnet/tools:$PATH"
-          tag="${{ needs.version.outputs.tag }}"
-          release_name="OCR Arsip ${tag#v}"
-          vpk upload github \
-            --repoUrl "${{ env.REPO_URL }}" \
-            --token "$GITHUB_TOKEN" \
-            --outputDir releases/win-arm64 \
-            --channel win-arm64 \
-            --tag "$tag" \
-            --releaseName "$release_name" \
-            --merge
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload Linux x64 assets (draft)
-        run: |
-          export PATH="$HOME/.dotnet/tools:$PATH"
-          tag="${{ needs.version.outputs.tag }}"
-          release_name="OCR Arsip ${tag#v}"
-          vpk upload github \
-            --repoUrl "${{ env.REPO_URL }}" \
-            --token "$GITHUB_TOKEN" \
-            --outputDir releases/linux-x64 \
-            --channel linux-x64 \
-            --tag "$tag" \
-            --releaseName "$release_name" \
-            --merge
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload Linux ARM assets (draft, bila tersedia)
-        shell: bash
-        run: |
-          if [ ! -f releases/linux-arm64/releases.linux-arm64.json ]; then
-            echo "Lewati unggah linux-arm64: artefak tidak tersedia."
-            exit 0
-          fi
-          export PATH="$HOME/.dotnet/tools:$PATH"
-          tag="${{ needs.version.outputs.tag }}"
-          release_name="OCR Arsip ${tag#v}"
-          vpk upload github \
-            --repoUrl "${{ env.REPO_URL }}" \
-            --token "$GITHUB_TOKEN" \
-            --outputDir releases/linux-arm64 \
-            --channel linux-arm64 \
-            --tag "$tag" \
-            --releaseName "$release_name" \
-            --merge
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Kumpulkan paket .deb dan buat SHA256SUMS
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p release-debs
-          shopt -s nullglob
-          for f in releases/linux-x64/*.deb releases/linux-arm64/*.deb; do
-            cp "$f" release-debs/
-          done
-          shopt -u nullglob
-          ls release-debs/*_amd64.deb > /dev/null
-          (cd release-debs && sha256sum *.deb > SHA256SUMS)
-          cat release-debs/SHA256SUMS
-
-      - name: Upload paket .deb dan SHA256SUMS ke draft
+      - name: Create release draft if needed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           tag="${{ needs.version.outputs.tag }}"
-          gh release upload "$tag" release-debs/*.deb release-debs/SHA256SUMS --clobber
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" \
+              --title "OCR Arsip ${{ needs.version.outputs.version }}" \
+              --generate-notes \
+              --draft \
+              --verify-tag
+          fi
 
-      - name: Tambahkan catatan ARM ke release draft
+      - name: Download curated Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: ocr-arsip-release-win-x64-${{ needs.version.outputs.tag }}
+          path: release-assets
+
+      - name: Download curated Linux assets
+        uses: actions/download-artifact@v4
+        with:
+          name: ocr-arsip-release-linux-x64-${{ needs.version.outputs.tag }}
+          path: release-assets
+
+      - name: Kumpulkan paket .deb dan buat SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-debs
+          cp release-assets/ocr-arsip_*_amd64.deb release-debs/
+          (cd release-debs && sha256sum *.deb > ../release-assets/SHA256SUMS)
+          cat release-assets/SHA256SUMS
+
+      - name: Upload aset pengguna yang diizinkan ke draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ needs.version.outputs.tag }}"
+          version="${{ needs.version.outputs.version }}"
+          allowed="$(printf '%s\n' \
+            "OCRArsip-${version}-win-x64-Setup.exe" \
+            "OCRArsip-${version}-linux-x64.AppImage" \
+            "ocr-arsip_${version}_amd64.deb" \
+            "SHA256SUMS" | sort)"
+          while IFS= read -r asset; do
+            [ -n "$asset" ] || continue
+            if ! printf '%s\n' "$allowed" | grep -Fxq "$asset"; then
+              gh release delete-asset "$tag" "$asset" --yes
+            fi
+          done < <(gh release view "$tag" --json assets --jq '.assets[].name')
+          gh release upload "$tag" \
+            "release-assets/OCRArsip-${version}-win-x64-Setup.exe" \
+            "release-assets/OCRArsip-${version}-linux-x64.AppImage" \
+            "release-debs/ocr-arsip_${version}_amd64.deb" \
+            release-assets/SHA256SUMS \
+            --clobber
+          actual="$(gh release view "$tag" --json assets --jq '.assets[].name' | sort)"
+          if [ "$actual" != "$allowed" ]; then
+            echo "GAGAL: aset rilis tidak sesuai allowlist."
+            printf 'Diizinkan:\n%s\nDitemukan:\n%s\n' "$allowed" "$actual"
+            exit 1
+          fi
+
+      - name: Tambahkan catatan distribusi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -593,12 +500,12 @@ jobs:
             if [ -n "$existing" ]; then
               printf '%s\n\n' "$existing"
             fi
-            if ! printf '%s' "$existing" | grep -q "Catatan ARM (eksperimental)"; then
-              printf '%s\n' "## Catatan ARM (eksperimental)"
+            if ! printf '%s' "$existing" | grep -q "Distribusi dan pembaruan"; then
+              printf '%s\n' "## Distribusi dan pembaruan"
               printf '%s\n' ""
-              printf '%s\n' "- Paket **Windows ARM64** dan **Linux ARM64** (\`.deb\` arm64) bersifat eksperimental dan **belum diuji di perangkat asli**."
-              printf '%s\n' "- Paket **x64** tetap jalur utama dan wajib untuk rilis."
-              printf '%s\n' "- Pembaruan \`.deb\` memeriksa GitHub Releases, mengunduh sesuai arsitektur, memverifikasi checksum SHA-256, lalu memasang via \`pkexec\` + \`apt-get\` (tanpa Velopack)."
+              printf '%s\n' "- Unduhan publik berisi installer **Windows x64**, **Linux x64 AppImage**, dan paket **Linux x64 .deb**; build ARM eksperimental tidak dipublikasikan."
+              printf '%s\n' "- Pembaruan desktop memakai aset installer/AppImage versi terbaru dari GitHub Releases; paket \`.deb\` diverifikasi dengan checksum SHA-256 lalu dipasang via \`pkexec\` + \`apt-get\`."
+              printf '%s\n' "- Instalasi lama yang masih memakai feed Velopack perlu dipasang manual sekali dari aset rilis ini; pembaruan berikutnya memakai mekanisme aset publik."
             fi
           } > release-notes.md
           gh release edit "$tag" --notes-file release-notes.md

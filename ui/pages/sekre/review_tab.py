@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -43,6 +44,16 @@ KATEGORI_CHOICES = ["Intern", "Ekstern"]
 TINGKAT_CHOICES = ["Asli", "Copy", "Asli & Copy"]
 BENTUK_CHOICES = ["Pdf", "Fisik", "Pdf & Fisik"]
 TIPE_DOKUMEN_CHOICES = ["Disposisi", "Nota Dinas", "Surat Masuk", "Lainnya"]
+KK_2027_JENIS_SURAT_CHOICES = [
+    "Nota Dinas", "Surat", "Undangan", "Surat Perintah", "Surat Keputusan",
+    "Surat Edaran", "Surat Tugas",
+]
+KK_2027_TUJUAN_CHOICES = [
+    "Kasubag TU", "KPP Umum", "KPP Keuangan", "KPP Teknik", "KPP PU",
+    "KPP Promo", "KPP KMB", "KPP Program", "KPP Berita", "PPK 1", "PPK 2",
+]
+KK_2027_STATUS_CHOICES = ["Hadir", "Tidak Hadir", "Diwakilkan", "Reschedule"]
+KK_2027_METODE_CHOICES = ["Luring", "Daring"]
 
 
 class SekreReviewTab(QWidget):
@@ -63,6 +74,11 @@ class SekreReviewTab(QWidget):
         self._items: List[Dict[str, Any]] = []
         self._current_item = -1
         self._loading_item = False
+        self._loading_form = False
+        self._updating_year_from_date = False
+        self._format_year_overridden = False
+        self._extra_data: Dict[str, Any] = {}
+        self._year_fields: Dict[str, Any] = {}
         self._build_ui()
 
     # ------------------------------------------------------------------
@@ -212,7 +228,13 @@ class SekreReviewTab(QWidget):
         self.nomor_surat_edit = QLineEdit()
         self.hal_edit = QLineEdit()
         self.lampiran_edit = QLineEdit("-")
-        self.jenis_edit = QLineEdit()
+        self.jenis_edit = QComboBox()
+        self.jenis_edit.setEditable(True)
+        self.jenis_edit.addItems(KK_2027_JENIS_SURAT_CHOICES)
+        self.jenis_edit.setToolTip(
+            "Jenis Surat KK 2027 (pilih atau ketik nilai lain): "
+            + ", ".join(KK_2027_JENIS_SURAT_CHOICES)
+        )
         self.penerima_edit = QLineEdit()
         self.penerima_edit.setVisible(False)
         self.sifat_combo = QComboBox()
@@ -224,6 +246,9 @@ class SekreReviewTab(QWidget):
         self.tipe_dokumen_combo = QComboBox()
         self.tipe_dokumen_combo.addItems(TIPE_DOKUMEN_CHOICES)
         self.tipe_dokumen_combo.currentTextChanged.connect(self._on_tipe_dokumen_changed)
+        self.tipe_dokumen_lainnya_edit = QLineEdit()
+        self.tipe_dokumen_lainnya_edit.setPlaceholderText("Nama tipe dokumen")
+        self.tipe_dokumen_lainnya_edit.setVisible(False)
 
         add_field(identity, 0, 0, "Tanggal agenda", self.tgl_agenda_edit)
         add_field(identity, 0, 1, "Nomor agenda", self.agenda_edit)
@@ -264,11 +289,57 @@ class SekreReviewTab(QWidget):
         self.link_edit.setPlaceholderText("https://drive.google.com/...")
         add_field(kk_details, 0, 0, "Nomor surat tugas", self.nomor_surat_tugas_edit)
         add_field(kk_details, 0, 1, "Status digitalisasi", self.digitalisasi_check)
-        add_field(kk_details, 1, 0, "Tautan digitalisasi", self.link_edit)
+        add_field(kk_details, 1, 0, "Tautan digitalisasi / arsip", self.link_edit)
         self.tgl_surat_edit.setPlaceholderText("YYYY-MM-DD")
         add_field(kk_details, 1, 1, "Tanggal surat (DIB)", self.tgl_surat_edit)
         add_field(kk_details, 2, 0, "Tipe dokumen", self.tipe_dokumen_combo)
         add_field(kk_details, 2, 1, "Bentuk surat", self.bentuk_combo)
+        self.format_year_combo = QComboBox()
+        self.format_year_combo.addItems(["2026", "2027"])
+        self.format_year_combo.currentTextChanged.connect(self._on_format_year_changed)
+        add_field(kk_details, 3, 0, "Format KK", self.format_year_combo)
+        add_field(kk_details, 3, 1, "Nama tipe dokumen lainnya", self.tipe_dokumen_lainnya_edit)
+
+        self.tanggal_disposisi_edit = QLineEdit()
+        self.tujuan_edit = QComboBox()
+        self.tujuan_edit.setEditable(True)
+        self.tujuan_edit.addItems(KK_2027_TUJUAN_CHOICES)
+        self.arsip_check = QCheckBox("Sudah diarsipkan")
+        self.link_arsip_edit = QLineEdit()
+        self.tamu_edit = QLineEdit()
+        self.tanggal_pelaksanaan_edit = QLineEdit()
+        self.waktu_edit = QLineEdit()
+        self.tempat_edit = QLineEdit()
+        self.status_edit = QComboBox()
+        self.status_edit.setEditable(True)
+        self.status_edit.addItems(KK_2027_STATUS_CHOICES)
+        self.metode_edit = QComboBox()
+        self.metode_edit.setEditable(True)
+        self.metode_edit.addItems(KK_2027_METODE_CHOICES)
+        self.tgl_surat_edit.textChanged.connect(self._on_letter_date_changed)
+        year_field_widgets = {
+            "tanggal_disposisi": self.tanggal_disposisi_edit,
+            "tujuan": self.tujuan_edit,
+            "arsip": self.arsip_check,
+            "link_arsip": self.link_arsip_edit,
+            "tamu": self.tamu_edit,
+            "tanggal_pelaksanaan": self.tanggal_pelaksanaan_edit,
+            "waktu": self.waktu_edit,
+            "tempat": self.tempat_edit,
+            "status": self.status_edit,
+            "metode": self.metode_edit,
+        }
+        self._year_field_widgets = year_field_widgets
+        add_field(kk_details, 4, 0, "Tanggal disposisi", self.tanggal_disposisi_edit)
+        add_field(kk_details, 4, 1, "Tujuan (KK 2027)", self.tujuan_edit)
+        add_field(kk_details, 5, 0, "Arsip (KK 2026)", self.arsip_check)
+        add_field(kk_details, 5, 1, "Link arsip", self.link_arsip_edit)
+        add_field(kk_details, 6, 0, "Tamu", self.tamu_edit)
+        add_field(kk_details, 6, 1, "Tanggal pelaksanaan", self.tanggal_pelaksanaan_edit)
+        add_field(kk_details, 7, 0, "Waktu", self.waktu_edit)
+        add_field(kk_details, 7, 1, "Tempat", self.tempat_edit)
+        add_field(kk_details, 8, 0, "Status (KK 2027)", self.status_edit)
+        add_field(kk_details, 8, 1, "Metode (KK 2027)", self.metode_edit)
 
         archive, _archive_layout = make_card(
             dib_layout, "Klasifikasi & Indeks (DIB)"
@@ -388,7 +459,13 @@ class SekreReviewTab(QWidget):
             self._document_id = int(raw_doc) if raw_doc not in (None, "") else None
         except (TypeError, ValueError):
             self._document_id = None
-        self._set_form(bundle)
+        self._loading_form = True
+        self._format_year_overridden = False
+        try:
+            self._set_form(bundle)
+        finally:
+            self._loading_form = False
+        self._format_year_overridden = bool(bundle.get("format_year") or bundle.get("tahun_format"))
         self._update_save_button_label()
         self._set_status("", "")
 
@@ -625,8 +702,29 @@ class SekreReviewTab(QWidget):
 
     def _on_tipe_dokumen_changed(self, _tipe: str) -> None:
         """Handler perubahan tipe dokumen, perbarui uraian item pertama."""
+        self.tipe_dokumen_lainnya_edit.setVisible(_tipe == "Lainnya")
         if self._items:
             self._sync_first_item_uraian()
+
+    @staticmethod
+    def _format_year_for_date(value: str) -> str:
+        match = re.search(r"\b(20\d{2})\b", value or "")
+        return match.group(1) if match and match.group(1) in {"2026", "2027"} else "2026"
+
+    def _on_format_year_changed(self, _value: str) -> None:
+        if not self._loading_form and not self._updating_year_from_date:
+            self._format_year_overridden = True
+
+    def _on_letter_date_changed(self, value: str) -> None:
+        if self._loading_form or self._format_year_overridden:
+            return
+        year = self._format_year_for_date(value)
+        if self.format_year_combo.currentText() != year:
+            self._updating_year_from_date = True
+            try:
+                self.format_year_combo.setCurrentText(year)
+            finally:
+                self._updating_year_from_date = False
 
     def _sync_dib_index_from_hal(self, text: str) -> None:
         if self.dib_index_edit.text() != text:
@@ -806,6 +904,8 @@ class SekreReviewTab(QWidget):
 
     def _set_form(self, bundle: Dict[str, Any]) -> None:
         self._items.clear()
+        self._extra_data = dict(bundle.get("extra_data") or {})
+        self._year_fields = dict(bundle.get("year_fields") or {})
         self._current_item = -1
         self._refresh_item_selector()
         self._load_current_item()
@@ -817,7 +917,7 @@ class SekreReviewTab(QWidget):
         self.nomor_surat_edit.setText(str(bundle.get("nomor_surat") or ""))
         self.hal_edit.setText(str(bundle.get("hal") or ""))
         self.lampiran_edit.setText(str(bundle.get("lampiran") or "-"))
-        self.jenis_edit.setText(str(bundle.get("jenis_surat") or ""))
+        self.jenis_edit.setCurrentText(str(bundle.get("jenis_surat") or ""))
         self.kode_edit.setText(str(bundle.get("kode_klasifikasi") or ""))
         self.unit_edit.setText(str(bundle.get("unit_pengolah") or "Tata Usaha"))
         self.lokasi_edit.setText(str(bundle.get("lokasi_simpan") or "Drive Kesekretariatan"))
@@ -837,6 +937,24 @@ class SekreReviewTab(QWidget):
             str(bundle.get("tingkat_kk") or bundle.get("tingkat_perkembangan") or "Asli"),
         )
         self._set_combo(self.tipe_dokumen_combo, str(bundle.get("tipe_dokumen") or "Disposisi"))
+        self.tipe_dokumen_lainnya_edit.setText(
+            str(bundle.get("tipe_dokumen_lainnya") or self._extra_data.get("tipe_dokumen_lainnya") or "")
+        )
+        self.tipe_dokumen_lainnya_edit.setVisible(self.tipe_dokumen_combo.currentText() == "Lainnya")
+        format_year = str(
+            bundle.get("format_year")
+            or bundle.get("tahun_format")
+            or self._format_year_for_date(self.tgl_surat_edit.text() or self.tgl_agenda_edit.text())
+        )
+        self.format_year_combo.setCurrentText(format_year if format_year in {"2026", "2027"} else "2026")
+        for key, widget in self._year_field_widgets.items():
+            value = self._year_fields.get(key, "")
+            if isinstance(widget, QCheckBox):
+                widget.setChecked(bool(value))
+            elif isinstance(widget, QComboBox):
+                widget.setCurrentText(str(value or ""))
+            else:
+                widget.setText(str(value or ""))
 
         for item in bundle.get("items") or []:
             self.add_item_row(item)
@@ -887,6 +1005,26 @@ class SekreReviewTab(QWidget):
 
     def _collect_payload(self) -> Dict[str, Any]:
         self._commit_item_edits()
+        format_year = int(self.format_year_combo.currentText() or "2026")
+        year_fields = dict(self._year_fields)
+        for key, widget in self._year_field_widgets.items():
+            if isinstance(widget, QCheckBox):
+                year_fields[key] = widget.isChecked()
+            elif isinstance(widget, QComboBox):
+                year_fields[key] = widget.currentText().strip()
+            else:
+                year_fields[key] = widget.text().strip()
+        year_fields.update(
+            {
+                "nomor_surat_tugas": self.nomor_surat_tugas_edit.text().strip(),
+                "digitalisasi": self.digitalisasi_check.isChecked(),
+                "bentuk_surat": self.bentuk_combo.currentText(),
+            }
+        )
+        if format_year == 2026:
+            year_fields["link_digitalisasi"] = self.link_edit.text().strip()
+        else:
+            year_fields["link_arsip"] = self.link_edit.text().strip()
         common = {
             "agenda_number": self.agenda_edit.text().strip(),
             "no_berkas": self.no_berkas_edit.text().strip(),
@@ -896,7 +1034,7 @@ class SekreReviewTab(QWidget):
             "nomor_surat": self.nomor_surat_edit.text().strip(),
             "hal": self.hal_edit.text().strip(),
             "lampiran": self.lampiran_edit.text().strip() or "-",
-            "jenis_surat": self.jenis_edit.text().strip(),
+            "jenis_surat": self.jenis_edit.currentText().strip(),
             "sifat": self.sifat_combo.currentText(),
             "kategori": self.kategori_combo.currentText(),
             "tingkat_perkembangan": self.tingkat_combo.currentText(),
@@ -916,6 +1054,10 @@ class SekreReviewTab(QWidget):
             "source_name": self._source_name,
             "document_id": self._document_id,
             "tipe_dokumen": self.tipe_dokumen_combo.currentText(),
+            "tipe_dokumen_lainnya": self.tipe_dokumen_lainnya_edit.text().strip(),
+            "format_year": format_year,
+            "year_fields": year_fields,
+            "extra_data": dict(self._extra_data),
         }
         if self._bundle_id:
             common["id"] = self._bundle_id
@@ -928,6 +1070,7 @@ class SekreReviewTab(QWidget):
                 ).strip(),
                 "jumlah": item.get("jumlah") or 1,
                 "tingkat": common["tingkat_perkembangan"],
+                "extra_data": dict(item.get("extra_data") or {}),
             }
             for index, item in enumerate(self._items)
         ]

@@ -601,6 +601,46 @@ class SheetsWriterTests(unittest.TestCase):
             return key, value
         return None, None
 
+    def test_build_kk_row_uses_year_specific_disposisi_columns(self) -> None:
+        from modules.sekre.sheets_writer import build_kk_row
+
+        common = dict(self.BUNDLE["common"])
+        common.update({
+            "format_year": 2027,
+            "year_fields": {
+                "tanggal_disposisi": "2027-01-05",
+                "tujuan": "KPP Umum",
+                "link_arsip": "https://example.test/arsip",
+                "tamu": "Tamu",
+                "status": "Hadir",
+                "metode": "Daring",
+            },
+        })
+        row_2027 = build_kk_row(common, 10)
+        self.assertEqual(len(row_2027), 24)
+        self.assertEqual(row_2027[13], "KPP Umum")
+        self.assertEqual(row_2027[14], "ST-1")
+        self.assertEqual(row_2027[16], "https://example.test/arsip")
+        self.assertEqual(row_2027[21], "Hadir")
+        self.assertEqual(row_2027[22], "Daring")
+        common["format_year"] = None
+        common["tanggal_surat"] = "2027-01-04"
+        self.assertEqual(len(build_kk_row(common, 10)), 24)
+
+        common["format_year"] = 2026
+        common["year_fields"] = {
+            "link_digitalisasi": "https://example.test/digital",
+            "arsip": True,
+            "link_arsip": "https://example.test/arsip-2026",
+        }
+        row_2026 = build_kk_row(common, 10)
+        self.assertEqual(len(row_2026), 23)
+        self.assertEqual(row_2026[13], "ST-1")
+        self.assertTrue(row_2026[14])
+        self.assertEqual(row_2026[15], "https://example.test/digital")
+        self.assertTrue(row_2026[16])
+        self.assertEqual(row_2026[17], "https://example.test/arsip-2026")
+
     def test_tulis_bundle_satu_batch_update_dengan_id_dan_dropdown_tersalin(self) -> None:
         from datetime import date
 

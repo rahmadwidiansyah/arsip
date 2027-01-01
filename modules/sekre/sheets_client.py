@@ -151,6 +151,9 @@ def bundle_to_api_payload(bundle: Dict[str, Any]) -> Dict[str, Any]:
         "jenis_surat": bundle.get("jenis_surat", ""),
         "sifat": bundle.get("sifat", "Biasa"),
         "kategori": bundle.get("kategori", "Intern"),
+        "format_year": bundle.get("format_year", 2026),
+        "year_fields": bundle.get("year_fields") or {},
+        "extra_data": bundle.get("extra_data") or {},
         "tingkat_perkembangan": tingkat,
         "nomor_surat_tugas": bundle.get("nomor_surat_tugas", ""),
         "digitalisasi": bool(bundle.get("digitalisasi")),
@@ -164,6 +167,8 @@ def bundle_to_api_payload(bundle: Dict[str, Any]) -> Dict[str, Any]:
         "folder": bundle.get("folder", ""),
         "keterangan": bundle.get("keterangan", ""),
         "penerima": bundle.get("penerima", ""),
+        "tipe_dokumen": bundle.get("tipe_dokumen", "Disposisi"),
+        "tipe_dokumen_lainnya": bundle.get("tipe_dokumen_lainnya", ""),
     }
     items: List[Dict[str, Any]] = []
     for idx, it in enumerate(bundle.get("items") or []):
@@ -176,6 +181,7 @@ def bundle_to_api_payload(bundle: Dict[str, Any]) -> Dict[str, Any]:
                 "tanggal_surat": str(it.get("tanggal_surat") or common["tanggal_surat"]).strip(),
                 "tingkat": str(it.get("tingkat") or tingkat).strip(),
                 "jumlah": max(1, int(it.get("jumlah") or 1)),
+                "extra_data": it.get("extra_data") or {},
             }
         )
     return {"common": common, "items": items}
