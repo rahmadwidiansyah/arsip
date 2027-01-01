@@ -23,9 +23,9 @@ Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
 | 5 Google + Sheets | ✅ 214 test lulus | `d23e79b` |
 | 6 Pisahkan inti/UI | ✅ 227 test lulus | `4606c1a`, `6fea1ad`, `5b2ca16`, `ba91189`, `113bdd1` |
 | 7 Server dasar | ✅ 258 test lulus | `7b35601` |
-| 8 Server Sekre + service account | ✅ 287 test lulus | `b8745b2` |
-| 9 Deploy/backup/panduan | ⬜ | — |
-| Screenshot & PR | ⬜ | — |
+| 8 Server Sekre + service account | ✅ 293 test lulus | `b8745b2`, `df8901a` |
+| 9 Deploy/backup/panduan | ✅ 312 test lulus | `00d1ce5` |
+| Screenshot & PR | ✅ screenshot siap; PR menyusul | `d472499` |
 
 ## Referensi commit WIP (dipakai ulang selektif, bukan merge)
 
@@ -225,3 +225,8 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   `tests/test_fase9_{backup,deploy_artifacts}.py` (19 test). Suite: 312 lulus.
   BELUM TERVERIFIKASI: pg_dump/pg_restore nyata, systemd, nginx+HTTPS, dan
   Google Sheets — perlu uji di server kantor sesuai panduan deploy.
+- 2027-01-01 Screenshot akhir: UI Terang & Gelap diambil headless via
+  `tools/screenshots.py` (PySide6 offscreen, `init_db` dipanggil dulu agar
+  beranda bersih): `/tmp/opencode/screenshots-final/beranda-light.png` dan
+  `beranda-dark.png`. Tombol tema memakai siklus
+  terang→gelap→sistem (label berubah sesuai mode) — perilaku lama dipertahankan.
