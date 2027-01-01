@@ -2,6 +2,17 @@
 
 <!-- version list -->
 
+## v0.3.4 (2027-01-01)
+
+### Bug Fixes
+
+- Hapus mode tema sistem
+  ([`e372bc5`](https://github.com/rahmadwidiansyah/arsip/commit/e372bc522e94a148ebf78fba6832a5c35af313b5))
+
+- Jaga satu menu aktif dan selaraskan tema
+  ([`5f3a58a`](https://github.com/rahmadwidiansyah/arsip/commit/5f3a58aa80363ee8dce358bf754d57959a4f5573))
+
+
 ## v0.3.3 (2027-01-01)
 
 ### Bug Fixes
