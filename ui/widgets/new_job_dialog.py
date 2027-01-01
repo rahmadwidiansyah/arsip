@@ -542,9 +542,9 @@ class NewJobDialog(QDialog):
                 else:
                     labels.append(Path(str(item.get("source") or "")).name)
             self.duplicate_warning.setText(
-                "Ada tautan/berkas duplikat dalam batch: "
+                "Baris duplikat akan DILEWATI saat membuat tugas: "
                 + ", ".join(label for label in labels if label)
-                + ". Hapus baris duplikat sebelum membuat tugas."
+                + ". Baris lain tetap dibuat."
             )
             self.duplicate_warning.show()
         elif len(entries) > MAX_BATCH_ITEMS:
@@ -563,9 +563,10 @@ class NewJobDialog(QDialog):
 
         has_valid = any(item.get("valid") for item in validations)
         has_input = bool(entries)
+        # Baris duplikat tidak lagi memblokir: baris itu dilewati saat membuat
+        # tugas, baris valid lainnya tetap diproses.
         self._next_btn.setEnabled(
             has_input
-            and not duplicates
             and len(entries) <= MAX_BATCH_ITEMS
             and has_valid
         )
@@ -595,14 +596,10 @@ class NewJobDialog(QDialog):
         if len(entries) > MAX_BATCH_ITEMS:
             self._show_error(f"Maksimal {MAX_BATCH_ITEMS} file per batch.")
             return False
-        # Duplikat memblokir batch: tombol nonaktif saat validasi, dan di sini
-        # dijaga lagi agar create tidak pernah dipanggil dengan baris duplikat.
-        duplicates = [item for item in job_service.validate_entries(entries) if item.get("duplicate")]
-        if duplicates:
-            self._validate_entries()
-            if self.duplicate_warning.isVisibleTo(self):
-                self._show_error("Hapus baris duplikat sebelum membuat tugas.")
-                return False
+        # Duplikat tidak memblokir batch: baris duplikat dilewati oleh
+        # create_jobs_batch_detailed (sudah berlaku sejak Fase 2), sisanya
+        # tetap dibuat. Peringatan tetap ditampilkan agar pengguna tahu.
+        job_service.validate_entries(entries)
         service = _service_for_module(self.module)
         last_batch_result: Dict[str, Any] = {}
         service_state = getattr(service, "__dict__", {})
@@ -630,13 +627,24 @@ class NewJobDialog(QDialog):
         self._last_batch_result = last_batch_result
         if failed:
             # Sebagian baris gagal: job valid tetap dibuat, error baris ditampilkan.
-            error_lines = [
-                f"Baris {int(item.get('index', 0)) + 1}: {item.get('error') or 'gagal'}"
-                for item in failed[:4]
-            ]
-            self._show_error(
-                f"{len(jobs)} tugas dibuat, {len(failed)} baris gagal:\n" + "\n".join(error_lines)
-            )
+            # Baris duplikat disebut terpisah karena memang sengaja dilewati.
+            duplicates = [item for item in failed if item.get("duplicate")]
+            others = [item for item in failed if not item.get("duplicate")]
+            lines: List[str] = []
+            if duplicates:
+                skipped = ", ".join(
+                    f"baris {int(item.get('index', 0)) + 1}" for item in duplicates[:4]
+                )
+                lines.append(f"{len(duplicates)} baris duplikat dilewati ({skipped}).")
+            if others:
+                error_lines = [
+                    f"Baris {int(item.get('index', 0)) + 1}: {item.get('error') or 'gagal'}"
+                    for item in others[:4]
+                ]
+                lines.append(
+                    f"{len(others)} baris gagal:\n" + "\n".join(error_lines)
+                )
+            self._show_error(f"{len(jobs)} tugas dibuat.\n" + "\n".join(lines))
         return bool(jobs)
 
     # ------------------------------------------------------------------

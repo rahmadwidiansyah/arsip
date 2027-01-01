@@ -185,7 +185,8 @@ class TuUiHeadlessTests(unittest.TestCase):
         dialog._rows[1].url_edit.setText("https://drive.google.com/file/d/abc123DEF45ghij/view?usp=sharing")
         dialog._validate_entries()
         self.assertTrue(dialog.has_duplicate_warning())
-        self.assertFalse(dialog._next_btn.isEnabled())
+        self.assertIn("DILEWATI", dialog.duplicate_warning.text())
+        self.assertTrue(dialog._next_btn.isEnabled())
 
         # ubah baris kedua ke ID berbeda -> peringatan hilang
         dialog._rows[1].url_edit.setText("https://drive.google.com/file/d/xyz987XYZ65ghij/view")

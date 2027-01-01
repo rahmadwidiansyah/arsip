@@ -342,11 +342,12 @@ class SharedDialogTests(unittest.TestCase):
         self.assertIn("tidak", dialog._rows[1].error_label.text().lower())
         self.assertTrue(dialog._next_btn.isEnabled())
 
-        # Duplikat tautan terdeteksi pada baris lain.
+        # Duplikat tautan terdeteksi pada baris lain; peringatan tampil, tombol
+        # tetap aktif karena baris duplikat dilewati dan sisanya dibuat.
         dialog.paste_links(good_url)
         dialog._validate_entries()
         self.assertTrue(dialog.has_duplicate_warning())
-        self.assertFalse(dialog._next_btn.isEnabled())
+        self.assertTrue(dialog._next_btn.isEnabled())
 
         # Dialog Sekre memanggil layanan Sekre; campuran Drive + lokal.
         with tempfile.TemporaryDirectory() as td:

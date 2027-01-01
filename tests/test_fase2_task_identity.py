@@ -192,18 +192,16 @@ class BarisLokalDialogTests(unittest.TestCase):
             self.assertEqual(captured[0]["name"], "Nama Lokal F2")
             self.assertEqual(captured[0]["no_berkas_override"], "12")
 
-    def test_duplikat_ditandai_per_baris_dan_tetap_diblokir(self) -> None:
-        """Perilaku duplikat: ditandai per baris, tombol Buat Tugas nonaktif.
-
-        Perilaku ini masih menunggu konfirmasi pengguna (laporan Fase 0 3.3.4).
-        """
+    def test_duplikat_ditandai_per_baris_dan_dilewati(self) -> None:
+        """Perilaku baru (keputusan pengguna 2027-01-01): baris duplikat
+        ditandai per baris dan dilewati; baris valid lain tetap dibuat."""
         dialog = self._dialog()
         url = "https://drive.google.com/file/d/abc123DEF45ghij/view"
         dialog.paste_links(f"{url}\n{url}")
         dialog._validate_entries()
         self.assertTrue(dialog.has_duplicate_warning())
-        self.assertFalse(dialog._next_btn.isEnabled())
-        self.assertFalse(dialog._create_jobs())
+        self.assertIn("DILEWATI", dialog.duplicate_warning.text())
+        self.assertTrue(dialog._next_btn.isEnabled())
 
 
 if __name__ == "__main__":
