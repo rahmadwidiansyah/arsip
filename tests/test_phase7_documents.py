@@ -329,6 +329,8 @@ class DocumentAcceptanceTests(unittest.TestCase):
         # preview dari tab Review (dipakai Beranda/riwayat)
         tab = TuReviewTab()
         self.addCleanup(tab.deleteLater)
+        # Lepaskan handle PDF sebelum folder sementara dihapus (Windows).
+        self.addCleanup(tab.viewer.clear)
         tab.load_job(job["id"])
         self.assertEqual(tab.viewer.page_count(), 1)
 
@@ -337,6 +339,7 @@ class DocumentAcceptanceTests(unittest.TestCase):
 
         page = TuPage()
         self.addCleanup(page.deleteLater)
+        self.addCleanup(page.review_tab.viewer.clear)
         page.open_job_by_id(job["id"])
         self.assertEqual(page.current_tab_key(), "review")
         self.assertEqual(page.review_tab.viewer.page_count(), 1)
@@ -409,12 +412,14 @@ class DocumentAcceptanceTests(unittest.TestCase):
         # Review langsung via tab (dipakai Beranda/riwayat)
         tab = SekreReviewTab()
         self.addCleanup(tab.deleteLater)
+        self.addCleanup(tab.viewer.clear)
         tab.load_bundle(stored_bundle)
         self.assertEqual(tab.viewer.page_count(), 1)
 
         # Buka dari Data tab / Beranda Sekre
         page = SekrePage()
         self.addCleanup(page.deleteLater)
+        self.addCleanup(page.review_tab.viewer.clear)
         page.open_bundle(stored_bundle)
         self.assertEqual(page.current_tab_key(), "review")
         self.assertEqual(page.review_tab.viewer.page_count(), 1)
