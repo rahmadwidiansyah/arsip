@@ -292,6 +292,15 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   Compose+Caddy ditulis di `docs/fase-1-9-ringkasan-laporan.md`; tidak ada
   perubahan kode deploy.
 
+- 2027-01-01 CI PR #4 setelah revisi 4 poin (push `71ffe67`) lulus:
+  - CI run https://github.com/rahmadwidiansyah/arsip/actions/runs/53088938463
+    (lint, pr-title, Test ubuntu-22.04, Test windows-latest).
+  - Release PR mode build-only (publish di-skip) run
+    https://github.com/rahmadwidiansyah/arsip/actions/runs/53088938457 lulus;
+    artifact `ocr-arsip-win-x64-v0.2.0` (238 MB),
+    `ocr-arsip-linux-x64-v0.2.0` (701 MB),
+    `ocr-arsip-linux-arm64-v0.2.0` (637 MB); `win-arm64` eksperimental gagal
+    dan diabaikan (`continue-on-error`).
 - 2027-01-01 Revisi pengguna (4 poin terbaru):
   - `c07dc51` — form "Sumber dokumen PDF" lama di tab Tugas Sekre dihapus
     (tanpa `source_edit`/`process_btn`/drag-drop); satu pintu lewat tombol
@@ -324,13 +333,14 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   `QT_QPA_PLATFORM=offscreen .venv/bin/python -m tools.screenshots --out docs/screenshots`.
 - Branch di-push ke `origin`; PR **DRAFT**:
   https://github.com/rahmadwidiansyah/arsip/pull/4 (tidak di-merge).
-- CI PR: https://github.com/rahmadwidiansyah/arsip/actions/runs/53082717122
+- CI PR (revisi terbaru):
+  https://github.com/rahmadwidiansyah/arsip/actions/runs/53088938463
   (lint, pr-title, test Linux + Windows).
 - Build-only Windows/Linux (Release PR, publish di-skip):
-  https://github.com/rahmadwidiansyah/arsip/actions/runs/53082716891
-  - artifact `ocr-arsip-win-x64-v0.2.0` (250 MB)
-  - artifact `ocr-arsip-linux-x64-v0.2.0` (736 MB)
-  - artifact `ocr-arsip-linux-arm64-v0.2.0` (668 MB)
+  https://github.com/rahmadwidiansyah/arsip/actions/runs/53088938457
+  - artifact `ocr-arsip-win-x64-v0.2.0` (238 MB)
+  - artifact `ocr-arsip-linux-x64-v0.2.0` (701 MB)
+  - artifact `ocr-arsip-linux-arm64-v0.2.0` (637 MB)
   - `win-arm64` eksperimental gagal (diabaikan, `continue-on-error`).
 - Ringkasan TERVERIFIKASI vs BELUM TERVERIFIKASI ada di
   `docs/fase-1-9-ringkasan-laporan.md` dan `deploy/README.md`.
