@@ -145,9 +145,10 @@ class DebUpdaterTests(unittest.TestCase):
         self.assertEqual(current.read_bytes(), b"new")
         if os.name != "nt":
             self.assertTrue(current.stat().st_mode & 0o111)
+        resolved = current.resolve()
         popen.assert_called_once_with(
-            [str(current), "--open"],
-            cwd=str(current.parent),
+            [str(resolved), "--open"],
+            cwd=str(resolved.parent),
             close_fds=True,
         )
 
