@@ -253,7 +253,7 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertEqual(back_calls, [True])
 
     def test_apply_theme_supports_light_and_dark_palettes(self) -> None:
-        from ui.theme import PALETTES, apply_theme, resolve_system_mode
+        from ui.theme import PALETTES, apply_theme
 
         self.assertIn("light", PALETTES)
         self.assertIn("dark", PALETTES)
@@ -263,9 +263,8 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertEqual(PALETTES["dark"]["sidebar"], "#17213C")
         self.assertEqual(apply_theme(self.app, mode="dark"), "dark")
         self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
-        # Mode "Ikut sistem" diterima dan diresolusi ke terang/gelap.
-        self.assertEqual(apply_theme(self.app, mode="system"), "system")
-        self.assertIn(resolve_system_mode(), ("light", "dark"))
+        self.assertEqual(apply_theme(self.app, mode="sepia"), "light")
+        self.assertIn(PALETTES["light"]["paper"], self.app.styleSheet())
         self.assertEqual(apply_theme(self.app, mode="light"), "light")
 
     def test_settings_page_shows_accounts_models_routing_and_toggles_model(self) -> None:
@@ -483,6 +482,17 @@ class UiHeadlessTests(unittest.TestCase):
         )
         self.assertEqual(window.current_page_key(), "home")
         self.assertEqual(set(window.home_page.module_cards), {"tu", "sekre", "humas"})
+        def global_active() -> list[str]:
+            return [
+                key
+                for key, button in window._nav_buttons.items()
+                if button.isChecked()
+            ] + [
+                f"module:{key}"
+                for key, button in window._global_module_buttons.items()
+                if button.isChecked()
+            ]
+        self.assertEqual(global_active(), ["home"])
         # PR 3: peringatan master berscope modul TU; Beranda tidak memaksanya.
         self.assertTrue(window.warning_banner.isHidden())
         self.assertIn("config/master_reference.xlsx", window.warning_guidance.text())
@@ -499,13 +509,15 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertIsNot(window.stack.currentWidget(), window.home_page)
         tu_page = window.module_pages.get("tu")
         self.assertIsNotNone(tu_page)
+        self.assertEqual(global_active(), ["module:tu"])
         self.assertTrue(window.warning_banner.isVisible())
         window.show_home()
         self.app.processEvents()
         self.assertIs(window.stack.currentWidget(), window.home_page)
+        self.assertEqual(global_active(), ["home"])
         self.assertTrue(window.warning_banner.isHidden())
 
-        # Toggle tema: siklus Terang -> Gelap -> Sistem -> Terang (disimpan ke settings).
+        # Tombol sidebar beralih hanya antara terang dan gelap, selaras dengan Settings.
         with (
             patch("core.settings.load_public_settings", return_value={"theme": "light"}),
             patch("ui.main_window.load_public_settings", return_value={"theme": "light"}),
@@ -516,12 +528,21 @@ class UiHeadlessTests(unittest.TestCase):
                 window.toggle_theme()
                 self.assertEqual(window.current_theme(), "dark")
                 self.assertEqual(saved.get("theme"), "dark")
-                window.toggle_theme()
-                self.assertEqual(window.current_theme(), "system")
-                self.assertEqual(saved.get("theme"), "system")
+                self.assertEqual(window.settings_page.theme_combo.currentData(), "dark")
                 window.toggle_theme()
                 self.assertEqual(window.current_theme(), "light")
                 self.assertEqual(saved.get("theme"), "light")
+                with (
+                    patch("ui.pages.settings_global.apply_theme"),
+                    patch("ui.pages.settings_global.save_core_settings"),
+                ):
+                    dark_index = window.settings_page.theme_combo.findData("dark")
+                    window.settings_page.theme_combo.setCurrentIndex(dark_index)
+                    self.assertEqual(window.current_theme(), "dark")
+                    self.assertEqual(window.theme_button.text(), "Mode Terang")
+                    window.toggle_theme()
+                    self.assertEqual(window.current_theme(), "light")
+                    self.assertEqual(saved.get("theme"), "light")
 
         # Toggle sidebar collapse/expand (lebar 232 / 72 sesuai PR 3)
         self.assertFalse(window.is_sidebar_collapsed())
@@ -538,6 +559,7 @@ class UiHeadlessTests(unittest.TestCase):
 
         window.open_settings()
         self.assertIs(window.stack.currentWidget(), window.settings_page)
+        self.assertEqual(global_active(), ["settings"])
         window.close()
         self.app.processEvents()
 

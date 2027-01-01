@@ -65,7 +65,8 @@ class MainWindow(QMainWindow):
             master_status if master_status is not None else check_master_reference()
         )
         self._master_fixed = master_status is not None
-        self._theme = str(load_public_settings().get("theme") or "light")
+        stored_theme = str(load_public_settings().get("theme") or "light")
+        self._theme = stored_theme if stored_theme in {"light", "dark"} else "light"
         self._sidebar_collapsed = False
         self._sidebar_before_review: Optional[bool] = None
         self._in_review_mode = False
@@ -95,6 +96,9 @@ class MainWindow(QMainWindow):
         self._update_apply_started = False
         self._update_release_notes: str = ""
         self._build_ui()
+        self.settings_page.theme_combo.currentIndexChanged.connect(
+            self._sync_theme_from_settings
+        )
         self._sync_theme_button()
         self.set_sidebar_collapsed(False)
         self._refresh_master_status()
@@ -197,6 +201,7 @@ class MainWindow(QMainWindow):
             module_button.clicked.connect(
                 lambda _checked=False, mid=module.id: self.open_module(mid)
             )
+            self.nav_group.addButton(module_button)
             self._global_module_buttons[module.id] = module_button
             self._global_module_meta[module.id] = (label, icon_name)
             self._bind_nav_icon(module_button, icon_name)
@@ -465,6 +470,9 @@ class MainWindow(QMainWindow):
             self.module_pages[module_id] = page
 
         self._active_module_id = module_id
+        module_button = self._global_module_buttons.get(module_id)
+        if module_button is not None and not module_button.isChecked():
+            module_button.setChecked(True)
         # Halaman ber-shell (TU/Sekre) punya header & tab sendiri.
         has_shell = hasattr(page, "set_sidebar_hosted")
         self._header_bar.setVisible(not has_shell)
@@ -630,8 +638,7 @@ class MainWindow(QMainWindow):
         pal = active_palette()
         meta = {
             "light": ("Mode Gelap", "moon"),
-            "dark": ("Mode Sistem", "circle_half"),
-            "system": ("Mode Terang", "sun"),
+            "dark": ("Mode Terang", "sun"),
         }
         label, icon_name = meta.get(self._theme, ("Mode Gelap", "moon"))
         self.theme_button.setIcon(make_icon(icon_name, pal["sidebar_text"], 16))
@@ -639,9 +646,15 @@ class MainWindow(QMainWindow):
         self.theme_button.setText("" if self._sidebar_collapsed else label)
         self._refresh_nav_icons()
 
+    def _sync_theme_from_settings(self, _index: int) -> None:
+        mode = str(self.settings_page.theme_combo.currentData() or "")
+        if mode not in {"light", "dark"}:
+            return
+        self._theme = mode
+        self._sync_theme_button()
+
     def toggle_theme(self) -> None:
-        cycle = {"light": "dark", "dark": "system", "system": "light"}
-        new_mode = cycle.get(self._theme, "dark")
+        new_mode = "light" if self._theme == "dark" else "dark"
         from PySide6.QtWidgets import QApplication
 
         qapp = QApplication.instance()
@@ -649,6 +662,13 @@ class MainWindow(QMainWindow):
             apply_theme(qapp, mode=new_mode)
         self._theme = new_mode
         self._sync_theme_button()
+        theme_index = self.settings_page.theme_combo.findData(new_mode)
+        if theme_index >= 0:
+            self.settings_page.theme_combo.blockSignals(True)
+            try:
+                self.settings_page.theme_combo.setCurrentIndex(theme_index)
+            finally:
+                self.settings_page.theme_combo.blockSignals(False)
         if hasattr(self, "settings_page") and hasattr(self.settings_page, "refresh_accounts"):
             self.settings_page.refresh_accounts()
         settings = load_public_settings()

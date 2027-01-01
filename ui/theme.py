@@ -1215,39 +1215,21 @@ def app_font_family() -> str:
     return "Plus Jakarta Sans"
 
 
-def resolve_system_mode() -> str:
-    """Mode terang/gelap dari preferensi sistem (ikon 'Ikut sistem')."""
-    try:
-        from PySide6.QtGui import QGuiApplication
-
-        hints = QGuiApplication.styleHints()
-        scheme = hints.colorScheme()
-        name = str(getattr(scheme, "name", scheme) or "")
-        return "dark" if "dark" in name.lower() else "light"
-    except Exception:  # noqa: BLE001
-        return "light"
-
-
 def apply_theme(app: Any, mode: Optional[str] = None) -> str:
-    """Terapkan tema. ``mode``: 'light', 'dark', atau 'system' (ikuti sistem).
-
-    Nilai yang disimpan/dikembalikan adalah mode yang diminta; palet efektif
-    untuk 'system' diresolusi ke terang/gelap saat ini.
-    """
+    """Terapkan salah satu tema aplikasi: 'light' atau 'dark'."""
     global _ACTIVE_MODE
     from PySide6.QtGui import QFont
 
     raw_mode = mode if mode is not None else load_public_settings().get("theme", "light")
     normalized = str(raw_mode or "light").strip().lower()
-    if normalized not in ("light", "dark", "system"):
+    if normalized not in ("light", "dark"):
         normalized = "light"
 
     load_application_fonts()
-    effective = resolve_system_mode() if normalized == "system" else normalized
-    _ACTIVE_MODE = effective
+    _ACTIVE_MODE = normalized
 
     font = QFont(app_font_family(), 10)
     font.setStyleHint(QFont.StyleHint.SansSerif)
     app.setFont(font)
-    app.setStyleSheet(build_stylesheet(effective))
+    app.setStyleSheet(build_stylesheet(normalized))
     return normalized
