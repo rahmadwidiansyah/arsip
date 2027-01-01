@@ -145,3 +145,18 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   BELUM TERVERIFIKASI: tampilan pada perangkat asli 1366×768 skala 125%/150%
   (hanya render offscreen) dan persetujuan pengguna atas screenshot Terang &
   Gelap. Screenshot sementara: `/tmp/opencode/screenshots-fase4/beranda-{light,dark}.png`.
+- 2027-01-01 Fase 5: `d23e79b` — Google OAuth Desktop (PKCE S256, tanpa client
+  secret) + loopback `127.0.0.1` (`src/google_sheets.py`), scope `drive.file` +
+  `spreadsheets` dengan parameter `trigger_onepick`; token/refresh token hanya
+  di SecretStore (`src/google_credentials.py`), client ID & tautan spreadsheet
+  boleh di `settings.json`. Penulisan langsung ke Google Sheets API v4
+  (`modules/sekre/sheets_writer.py`): baris tujuan dihitung dari nomor terakhir,
+  rumus KK/DIB dari `modules/sekre/formulas.py`, semua teks PDF/AI disanitasi
+  (`src/sheet_sanitize.py`). `SekreService.sync_bundle_to_sheets` memakai API
+  langsung bila Google terhubung dan jatuh ke Apps Script legacy bila belum
+  (template tidak dihapus). Tab Pengaturan Sekre dapat Client ID, tautan
+  spreadsheet, Hubungkan/Putuskan, dan uji akses. Test baru
+  `tests/test_fase5_google_sheets.py` (11 test, transport HTTP palsu). Suite:
+  214 lulus, 1 warning.
+  BELUM TERVERIFIKASI: OAuth nyata ke Google, penulisan ke spreadsheet asli,
+  dan Picker file (hanya tempel URL/ID); semuanya menunggu kredensial pengguna.
