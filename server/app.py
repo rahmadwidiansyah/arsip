@@ -11,6 +11,7 @@ Batasan keamanan yang dipasang di sini:
 from __future__ import annotations
 
 import logging
+import time
 from typing import Optional
 
 from fastapi import FastAPI, Form, Request, UploadFile
@@ -20,6 +21,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from . import config, deps, policies, security, uploads
+from . import sekre_models as sekre
 from .db import get_session_factory, init_server_db
 from .models import Division, SessionToken
 
@@ -161,6 +163,204 @@ def create_app(*, init_db: bool = True) -> FastAPI:
             if session_row is None:
                 return RedirectResponse("/login", status_code=303)
             return _home(request, db, session_row)
+        finally:
+            db.close()
+
+    # ---- Antrean Sekre (Fase 8) -------------------------------------------
+
+    def _visible_jobs(db: Session, session_row: SessionToken):
+        user = session_row.user
+        if policies.is_admin(user):
+            return sekre.list_jobs(db)
+        return sekre.list_jobs(db, division_id=user.division_id)
+
+    @app.get("/sekre", response_class=HTMLResponse)
+    def sekre_list(request: Request) -> Response:
+        db = db_session()
+        try:
+            session_row = deps.current_session(db, request)
+            if session_row is None:
+                return RedirectResponse("/login", status_code=303)
+            jobs = _visible_jobs(db, session_row)
+            names = {d.id: d.name for d in db.query(Division).all()}
+            return _render(
+                request,
+                "sekre_list.html",
+                session_row=session_row,
+                jobs=jobs,
+                division_names=names,
+                is_admin=policies.is_admin(session_row.user),
+                can_upload=policies.can_upload(session_row.user),
+                max_upload_mb=config.MAX_UPLOAD_BYTES // (1024 * 1024),
+                max_pages=config.MAX_PDF_PAGES,
+            )
+        finally:
+            db.close()
+
+    @app.post("/sekre/jobs", response_class=HTMLResponse)
+    async def sekre_upload(
+        request: Request,
+        file: UploadFile,
+        csrf_token: str = Form(""),
+        division_id: str = Form(""),
+    ) -> Response:
+        db = db_session()
+        try:
+            session_row = deps.current_session(db, request)
+            if session_row is None:
+                return RedirectResponse("/login", status_code=303)
+            user = session_row.user
+            if not security.csrf_valid(session_row.csrf_token, csrf_token):
+                return _render(
+                    request, "sekre_list.html", status_code=400,
+                    session_row=session_row, jobs=_visible_jobs(db, session_row),
+                    division_names={d.id: d.name for d in db.query(Division).all()},
+                    is_admin=policies.is_admin(user), can_upload=policies.can_upload(user),
+                    max_upload_mb=config.MAX_UPLOAD_BYTES // (1024 * 1024),
+                    max_pages=config.MAX_PDF_PAGES,
+                    error="Token CSRF tidak valid. Muat ulang halaman lalu coba lagi.",
+                )
+            try:
+                policies.require_upload(user)
+            except policies.PermissionError403 as exc:
+                return _render(
+                    request, "sekre_list.html", status_code=403,
+                    session_row=session_row, jobs=_visible_jobs(db, session_row),
+                    division_names={d.id: d.name for d in db.query(Division).all()},
+                    is_admin=policies.is_admin(user), can_upload=policies.can_upload(user),
+                    max_upload_mb=config.MAX_UPLOAD_BYTES // (1024 * 1024),
+                    max_pages=config.MAX_PDF_PAGES,
+                    error=str(exc),
+                )
+
+            # Divisi: admin boleh memilih; pengguna lain terikat divisinya.
+            if policies.is_admin(user) and division_id.strip().isdigit():
+                target_division = int(division_id)
+            else:
+                target_division = int(user.division_id or 0)
+            if target_division <= 0:
+                return _render(
+                    request, "sekre_list.html", status_code=400,
+                    session_row=session_row, jobs=_visible_jobs(db, session_row),
+                    division_names={d.id: d.name for d in db.query(Division).all()},
+                    is_admin=policies.is_admin(user), can_upload=policies.can_upload(user),
+                    max_upload_mb=config.MAX_UPLOAD_BYTES // (1024 * 1024),
+                    max_pages=config.MAX_PDF_PAGES,
+                    error="Divisi pengguna belum diatur; minta admin mengaturnya.",
+                )
+
+            data = await file.read()
+            try:
+                info = uploads.validate_pdf(data)
+            except uploads.UploadError as exc:
+                return _render(
+                    request, "sekre_list.html", status_code=400,
+                    session_row=session_row, jobs=_visible_jobs(db, session_row),
+                    division_names={d.id: d.name for d in db.query(Division).all()},
+                    is_admin=policies.is_admin(user), can_upload=policies.can_upload(user),
+                    max_upload_mb=config.MAX_UPLOAD_BYTES // (1024 * 1024),
+                    max_pages=config.MAX_PDF_PAGES,
+                    error=str(exc),
+                )
+
+            import secrets as _secrets
+            from .storage import server_documents_dir, store_upload
+
+            stored_name = f"{int(time.time())}-{_secrets.token_hex(4)}-{uploads.safe_filename(file.filename or 'dokumen.pdf')}"
+            path = store_upload(server_documents_dir(), stored_name, data)
+
+            sekre.create_job(
+                db,
+                division_id=target_division,
+                uploaded_by=int(user.id),
+                original_name=file.filename or "dokumen.pdf",
+                stored_name=path.name,
+                size_bytes=info.bytes_size,
+                page_count=info.pages,
+            )
+            db.commit()
+            return RedirectResponse("/sekre", status_code=303)
+        finally:
+            db.close()
+
+    @app.get("/sekre/jobs/{job_id}", response_class=HTMLResponse)
+    def sekre_detail(request: Request, job_id: int) -> Response:
+        db = db_session()
+        try:
+            session_row = deps.current_session(db, request)
+            if session_row is None:
+                return RedirectResponse("/login", status_code=303)
+            job = sekre.get_job(db, job_id)
+            if job is None or not policies.can_view_division(
+                session_row.user, job.division_id
+            ):
+                from fastapi import HTTPException
+
+                raise HTTPException(status_code=404)
+            division = db.get(Division, job.division_id)
+            return _render(
+                request,
+                "sekre_detail.html",
+                session_row=session_row,
+                job=job,
+                bundle=sekre.bundle_of(job),
+                division_name=division.name if division else "—",
+                can_upload=policies.can_upload(session_row.user),
+            )
+        finally:
+            db.close()
+
+    @app.post("/sekre/jobs/{job_id}/review", response_class=HTMLResponse)
+    async def sekre_review(
+        request: Request,
+        job_id: int,
+        action: str = Form("save"),
+        csrf_token: str = Form(""),
+    ) -> Response:
+        db = db_session()
+        try:
+            session_row = deps.current_session(db, request)
+            if session_row is None:
+                return RedirectResponse("/login", status_code=303)
+            job = sekre.get_job(db, job_id)
+            if job is None or not policies.can_view_division(
+                session_row.user, job.division_id
+            ):
+                from fastapi import HTTPException
+
+                raise HTTPException(status_code=404)
+            try:
+                policies.require_upload(session_row.user)
+            except policies.PermissionError403 as exc:
+                return _render(
+                    request, "sekre_detail.html", status_code=403,
+                    session_row=session_row, job=job, bundle=sekre.bundle_of(job),
+                    division_name="—", can_upload=False, error=str(exc),
+                )
+            if not security.csrf_valid(session_row.csrf_token, csrf_token):
+                return _render(
+                    request, "sekre_detail.html", status_code=400,
+                    session_row=session_row, job=job, bundle=sekre.bundle_of(job),
+                    division_name="—", can_upload=True,
+                    error="Token CSRF tidak valid. Muat ulang halaman lalu coba lagi.",
+                )
+
+            form = dict(await request.form())
+            form.pop("csrf_token", None)
+            form.pop("action", None)
+            sekre.apply_review(db, job, form)
+            db.commit()
+
+            if action == "sync":
+                from . import sheets_sync
+
+                try:
+                    sheets_sync.write_bundle(sekre.bundle_of(job))
+                    sekre.mark_synced(db, job)
+                except (sheets_sync.ServerSheetsError, Exception) as exc:  # noqa: BLE001
+                    sekre.mark_synced(db, job, error=str(exc)[:300])
+                db.commit()
+            return RedirectResponse(f"/sekre/jobs/{job.id}", status_code=303)
         finally:
             db.close()
 

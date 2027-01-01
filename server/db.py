@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from core.server_schema import SERVER_SCHEMA_VERSION, migrate_schema
 
 from . import config
+from . import sekre_models  # noqa: F401 - daftarkan tabel Sekre ke metadata
 from .models import Division, LoginAttempt, ServerBase, SessionToken, User
 
 logger = logging.getLogger("ocr-arsip.server.db")
@@ -77,7 +78,11 @@ def session_scope(url: Optional[str] = None) -> Iterator[Session]:
 
 
 def _initial_migration(engine: Engine, current: int) -> int:
-    """Versi 1: tabel pengguna, divisi, sesi, dan percobaan login."""
+    """Versi 1: pengguna/divisi/sesi; versi 2: antrean Sekre.
+
+    ``create_all`` idempoten sehingga langkah ini juga menambahkan tabel baru
+    pada database yang sudah berjalan.
+    """
     ServerBase.metadata.create_all(bind=engine)
     with engine.begin() as conn:
         if conn.execute(select(Division.id).limit(1)).first() is None:

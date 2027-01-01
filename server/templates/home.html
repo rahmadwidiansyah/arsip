@@ -3,6 +3,7 @@
 {% block content %}
 <div class="card">
   <h1>Dokumen</h1>
+  <p class="hint"><a href="/sekre">Antrean Sekre &rarr;</a></p>
   <p>Divisi Anda{% if is_admin %} (admin: semua divisi){% endif %}.</p>
   {% if can_upload %}
   <form method="post" action="/uploads" enctype="multipart/form-data" class="stack upload-form" id="upload-form">

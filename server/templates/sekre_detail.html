@@ -1,0 +1,52 @@
+{% extends "_base.html" %}
+{% block title %}{{ job.original_name }} — OCR Arsip{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ job.original_name }}</h1>
+  <p class="hint">
+    {{ division_name }} · status <span class="pill pill-{{ job.state }}">{{ job.state }}</span>
+    · spreadsheet: {{ job.sheets_state }}
+    {% if job.sheets_error %} — {{ job.sheets_error }}{% endif %}
+  </p>
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+  {% if can_upload %}
+  <form method="post" action="/sekre/jobs/{{ job.id }}/review" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="agenda_number">Nomor agenda</label>
+    <input id="agenda_number" name="agenda_number" type="number" min="1" value="{{ bundle.agenda_number or "" }}">
+    <label for="nomor_surat">Nomor surat</label>
+    <input id="nomor_surat" name="nomor_surat" value="{{ bundle.nomor_surat or "" }}">
+    <label for="tanggal_surat">Tanggal surat (ISO)</label>
+    <input id="tanggal_surat" name="tanggal_surat" value="{{ bundle.tanggal_surat or "" }}">
+    <label for="hal">Hal</label>
+    <input id="hal" name="hal" value="{{ bundle.hal or "" }}">
+    <label for="kode_klasifikasi">Kode klasifikasi</label>
+    <input id="kode_klasifikasi" name="kode_klasifikasi" value="{{ bundle.kode_klasifikasi or "" }}">
+    <label for="indeks_1">Indeks 1</label>
+    <input id="indeks_1" name="indeks_1" value="{{ bundle.indeks_1 or "" }}">
+    <label for="indeks_2">Indeks 2</label>
+    <input id="indeks_2" name="indeks_2" value="{{ bundle.indeks_2 or "" }}">
+    <label for="jumlah_halaman">Jumlah halaman</label>
+    <input id="jumlah_halaman" name="jumlah_halaman" type="number" min="1" value="{{ bundle.jumlah_halaman or "" }}">
+    <label for="penerima">Penerima</label>
+    <input id="penerima" name="penerima" value="{{ bundle.penerima or "" }}">
+    <label for="uraian">Uraian</label>
+    <textarea id="uraian" name="uraian" rows="3">{{ bundle.uraian or "" }}</textarea>
+    <div class="row">
+      <button type="submit" name="action" value="save" class="btn btn-secondary">Simpan review</button>
+      <button type="submit" name="action" value="sync" class="btn btn-primary">Simpan &amp; tulis ke spreadsheet</button>
+    </div>
+  </form>
+  {% else %}
+  <ul class="kv">
+    <li>Nomor agenda: {{ bundle.agenda_number or "—" }}</li>
+    <li>Nomor surat: {{ bundle.nomor_surat or "—" }}</li>
+    <li>Tanggal: {{ bundle.tanggal_surat or "—" }}</li>
+    <li>Hal: {{ bundle.hal or "—" }}</li>
+    <li>Kode: {{ bundle.kode_klasifikasi or "—" }}</li>
+    <li>Indeks 1/2: {{ bundle.indeks_1 or "—" }} / {{ bundle.indeks_2 or "—" }}</li>
+  </ul>
+  {% endif %}
+</div>
+{% endblock %}

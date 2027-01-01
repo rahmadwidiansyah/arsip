@@ -18,7 +18,7 @@ from sqlalchemy.engine import Engine
 logger = logging.getLogger("ocr-arsip.server.schema")
 
 # Versi skema server saat ini. Naikkan 1 per perubahan struktur.
-SERVER_SCHEMA_VERSION = 1
+SERVER_SCHEMA_VERSION = 2
 
 _MIGRATIONS_TABLE_DDL = """
 CREATE TABLE IF NOT EXISTS schema_migrations (

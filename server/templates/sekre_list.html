@@ -1,0 +1,54 @@
+{% extends "_base.html" %}
+{% block title %}Antrean Sekre — OCR Arsip{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Antrean Sekre</h1>
+  <p class="hint">
+    Unggah PDF Sekretariat, periksa hasil ekstraksi, lalu simpan ke spreadsheet
+    lewat service account server.
+  </p>
+  {% if can_upload %}
+  <form method="post" action="/sekre/jobs" enctype="multipart/form-data" class="stack" id="upload-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if is_admin %}
+    <label for="division_id">Divisi</label>
+    <select id="division_id" name="division_id">
+      {% for d in divisions %}
+        <option value="{{ d.id }}" {% if d.id == current_user.division_id %}selected{% endif %}>{{ d.name }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <label for="file">Berkas PDF (maks {{ max_upload_mb }} MB, {{ max_pages }} halaman)</label>
+    <input id="file" name="file" type="file" accept="application/pdf" required>
+    <button type="submit" class="btn btn-primary">Unggah &amp; antrekan</button>
+    <p class="hint" id="upload-hint" hidden>Mengunggah…</p>
+  </form>
+  {% endif %}
+</div>
+<div class="card">
+  <h2>Daftar</h2>
+  {% if jobs %}
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>Berkas</th><th>Divisi</th><th>Status</th><th>Spreadsheet</th><th>Agenda</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for job in jobs %}
+      <tr>
+        <td>{{ job.original_name }}</td>
+        <td>{{ division_names.get(job.division_id, "—") }}</td>
+        <td><span class="pill pill-{{ job.state }}">{{ job.state }}</span></td>
+        <td>{{ job.sheets_state }}{% if job.sheets_error %} <span class="hint">{{ job.sheets_error }}</span>{% endif %}</td>
+        <td>{{ job.agenda_number or "—" }}</td>
+        <td><a href="/sekre/jobs/{{ job.id }}">Buka</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint">Belum ada berkas di antrean.</p>
+  {% endif %}
+</div>
+{% endblock %}
