@@ -230,3 +230,20 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   beranda bersih): `/tmp/opencode/screenshots-final/beranda-light.png` dan
   `beranda-dark.png`. Tombol tema memakai siklus
   terang→gelap→sistem (label berubah sesuai mode) — perilaku lama dipertahankan.
+
+## Status akhir sesi (2027-01-01)
+
+- Fase 1–9 selesai di branch `feat/fase-1-sampai-9` (38 commit, HEAD
+  `d594444`). Suite penuh: **312 test lulus**, `ruff check` bersih.
+- Semua commit masih **lokal**; belum di-push ke `origin` atas keputusan
+  pengguna. PR `feat:` akan dibuat setelah push disetujui:
+  ```bash
+  git push -u origin feat/fase-1-sampai-9
+  gh pr create --base main --head feat/fase-1-sampai-9 \
+    --title "feat: Fase 1-9 (dokumen, tugas, setup, UI, Sheets, inti/UI, server, Sekre server, deploy)" \
+    --body-file <isi PR>
+  ```
+- Screenshot akhir (Terang/Gelap): `/tmp/opencode/screenshots-final/beranda-{light,dark}.png`
+  — salin ke lokasi permanen sebelum hilang (folder /tmp).
+- Ringkasan TERVERIFIKASI vs BELUM TERVERIFIKASI ada di bagian akhir file ini
+  dan di `deploy/README.md`.
