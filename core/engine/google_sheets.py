@@ -1,7 +1,8 @@
 """Akses Google (OAuth Desktop + PKCE loopback) dan Google Sheets API v4.
 
 Kredensial:
-- ``client_id`` OAuth milik pengguna (tipe "Desktop app", PKCE tanpa secret).
+- ``client_id`` + ``client_secret`` OAuth Desktop. Keduanya dibaca dari
+  build (GitHub Secrets saat rilis) atau pengaturan lanjutan di SecretStore.
 - Access token & refresh token HANYA disimpan di SecretStore/keyring
   (``core.secrets``); tidak pernah ditulis ke berkas pengaturan, log, atau
   browser.
@@ -10,16 +11,15 @@ Scope:
 - ``drive.file``  : akses per-berkas yang dibuat/dibuka lewat aplikasi.
 - ``spreadsheets``: baca/tulis spreadsheet terpilih.
 
-Nama parameter pemilih file: ``trigger_onepick`` (keputusan pengguna, Fase 0).
-Pemilihan spreadsheet dilakukan sekali (one pick): pengguna menempel URL
-spreadsheet atau memakai Picker bila ``picker_api_key`` tersedia.
+Parameter ``trigger_onepick`` DIHAPUS: dokumentasi resmi OAuth 2.0 untuk
+Desktop/native app tidak mendefinisikannya dan tidak boleh digabung dengan
+scope ``spreadsheets``. Pemilihan spreadsheet dilakukan dengan menempel URL
+spreadsheet tujuan.
 """
 
 from __future__ import annotations
 
 import httpx
-
-TRIGGER_ONEPICK = "trigger_onepick"
 
 SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file"
 SCOPE_SPREADSHEETS = "https://www.googleapis.com/auth/spreadsheets"
@@ -67,7 +67,11 @@ def build_authorization_url(
     code_challenge: str,
     scopes: tuple[str, ...] = DEFAULT_SCOPES,
 ) -> str:
-    """URL persetujuan Google; PKCE wajib (S256) tanpa client secret."""
+    """URL persetujuan Google; PKCE wajib (S256).
+
+    Tidak menyertakan ``trigger_onepick`` (bukan parameter OAuth resmi dan
+    tidak boleh digabung dengan scope ``spreadsheets``).
+    """
     from urllib.parse import urlencode
 
     clean = _clean(client_id)
@@ -83,8 +87,6 @@ def build_authorization_url(
         "state": _clean(state),
         "code_challenge": _clean(code_challenge),
         "code_challenge_method": "S256",
-        # Pemilih file dipicu sekali: pengguna memilih akun & menyetujui akses.
-        TRIGGER_ONEPICK: "1",
         "prompt": "consent select_account",
         "access_type": "offline",
     }
@@ -96,10 +98,15 @@ def exchange_authorization_code(
     code: str,
     code_verifier: str,
     redirect_uri: str,
+    client_secret: str = "",
     timeout: float = 30.0,
     transport: httpx.BaseTransport | None = None,
 ) -> dict:
-    """Tukar kode otorisasi menjadi token; hasil dipakai pemanggil untuk disimpan."""
+    """Tukar kode otorisasi menjadi token; hasil dipakai pemanggil untuk disimpan.
+
+    ``client_secret`` wajib dikirim bila klien OAuth Google tersebut
+    mewajibkannya (tanpa itu Google membalas ``client_secret is missing``).
+    """
     payload = {
         "client_id": _clean(client_id),
         "code": _clean(code),
@@ -107,6 +114,9 @@ def exchange_authorization_code(
         "redirect_uri": _clean(redirect_uri),
         "grant_type": "authorization_code",
     }
+    secret = _clean(client_secret)
+    if secret:
+        payload["client_secret"] = secret
     try:
         with httpx.Client(timeout=timeout, transport=transport) as client:
             resp = client.post(TOKEN_ENDPOINT, data=payload)
@@ -123,15 +133,19 @@ def exchange_authorization_code(
 def refresh_access_token(
     client_id: str,
     refresh_token: str,
+    client_secret: str = "",
     timeout: float = 30.0,
     transport: httpx.BaseTransport | None = None,
 ) -> dict:
-    """Perbarui access token memakai refresh token (offline)."""
+    """Perbarui access token memakai refresh token (offline), sertakan secret."""
     payload = {
         "client_id": _clean(client_id),
         "refresh_token": _clean(refresh_token),
         "grant_type": "refresh_token",
     }
+    secret = _clean(client_secret)
+    if secret:
+        payload["client_secret"] = secret
     try:
         with httpx.Client(timeout=timeout, transport=transport) as client:
             resp = client.post(TOKEN_ENDPOINT, data=payload)

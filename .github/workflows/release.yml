@@ -232,6 +232,28 @@ jobs:
           $HOME/.dotnet/tools/vpk --help > /dev/null
         shell: bash
 
+      # Client ID/secret OAuth Google ditanam ke modul build yang di-ignore.
+      # Nilai tidak pernah dicetak; PR dari fork mendapat nilai kosong (fitur
+      # Google nonaktif) dan jalur Apps Script tetap bekerja.
+      - name: Embed Google OAuth client from GitHub Secrets
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: python packaging/embed_google_credentials.py
+        shell: bash
+
+      - name: Verify Google build config is not tracked by git
+        run: |
+          if git ls-files --error-unmatch core/engine/_google_build_config.py >/dev/null 2>&1; then
+            echo "ERROR: core/engine/_google_build_config.py tidak boleh di-commit"
+            exit 1
+          fi
+          git check-ignore -q core/engine/_google_build_config.py || {
+            echo "ERROR: core/engine/_google_build_config.py harus diabaikan .gitignore"
+            exit 1
+          }
+        shell: bash
+
       - name: Build with PyInstaller (onedir)
         run: |
           python -m PyInstaller packaging/ocr-arsip.spec --clean --noconfirm

@@ -30,6 +30,9 @@ fi
 pip_install -r requirements.txt pyinstaller
 mkdir -p data cache output
 
+# Opsional: tanam Client ID/secret Google dari env (tidak dicetak ke log).
+"$PYTHON" packaging/embed_google_credentials.py
+
 "$PYTHON" -m PyInstaller --noconfirm --clean packaging/ocr-arsip.spec
 
 echo "Selesai. Output ada di dist/OCRArsip/"

@@ -11,6 +11,9 @@
 # - data RapidOCR (model .onnx + YAML) dan pustaka native onnxruntime
 #
 # Jangan masukkan: referensi/, workbook kantor, PDF sampel, .env, atau token.
+# core/engine/_google_build_config.py dibuat saat build oleh
+# packaging/embed_google_credentials.py (diabaikan .gitignore) dan ikut
+# dianalisis PyInstaller karena diimpor google_credentials.py.
 
 from pathlib import Path
 

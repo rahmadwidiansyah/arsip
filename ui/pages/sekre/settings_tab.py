@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -273,10 +274,12 @@ class SekreSettingsTab(QWidget):
         google_layout.addWidget(google_title)
 
         google_guide = QLabel(
-            "Cara ini memakai OAuth Desktop (PKCE, tanpa client secret) dan menulis "
-            "langsung ke Google Sheets. Token hanya disimpan di SecretStore/keyring, "
-            "tidak pernah ke settings.json atau log. Apps Script di bawah tetap "
-            "tersedia sebagai cadangan."
+            "Cara ini memakai OAuth Desktop (PKCE) + Client secret dan menulis "
+            "langsung ke Google Sheets. Client ID & secret bawaan ditanam saat "
+            "build dari GitHub Secrets; isian di bawah opsional untuk menimpanya. "
+            "Semua kredensial & token hanya disimpan di SecretStore/keyring, tidak "
+            "pernah ke settings.json atau log. Bila kredensial kosong, fitur Google "
+            "nonaktif; Apps Script di bawah tetap tersedia sebagai cadangan."
         )
         google_guide.setProperty("helper", True)
         google_guide.setWordWrap(True)
@@ -291,6 +294,14 @@ class SekreSettingsTab(QWidget):
         google_layout.addWidget(client_lbl)
         google_layout.addWidget(self.google_client_edit)
 
+        secret_lbl = QLabel("OAuth Client secret (opsi lanjutan)")
+        secret_lbl.setProperty("fieldLabel", True)
+        self.google_secret_edit = QLineEdit()
+        self.google_secret_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.google_secret_edit.setPlaceholderText("Client secret OAuth Desktop")
+        google_layout.addWidget(secret_lbl)
+        google_layout.addWidget(self.google_secret_edit)
+
         sheet_lbl = QLabel("Tautan spreadsheet tujuan (pilih satu)")
         sheet_lbl.setProperty("fieldLabel", True)
         self.google_sheet_edit = QLineEdit()
@@ -304,8 +315,7 @@ class SekreSettingsTab(QWidget):
         self.google_connect_btn = QPushButton("Hubungkan Google")
         self.google_connect_btn.setProperty("role", "primary")
         self.google_connect_btn.setToolTip(
-            "Buka browser untuk menyetujui akses drive.file + spreadsheets sekali "
-            "(trigger_onepick)"
+            "Buka browser untuk menyetujui akses drive.file + spreadsheets"
         )
         self.google_connect_btn.clicked.connect(self.connect_google)
         google_actions.addWidget(self.google_connect_btn)
@@ -315,7 +325,7 @@ class SekreSettingsTab(QWidget):
         self.google_test_btn.clicked.connect(self.test_google_access)
         google_actions.addWidget(self.google_test_btn)
 
-        self.google_save_btn = QPushButton("Simpan Tautan & Client ID")
+        self.google_save_btn = QPushButton("Simpan Tautan & Kredensial")
         self.google_save_btn.setProperty("role", "secondary")
         self.google_save_btn.clicked.connect(self.save_google_config)
         google_actions.addWidget(self.google_save_btn)
@@ -484,14 +494,41 @@ class SekreSettingsTab(QWidget):
             google_cfg = google_credentials.load_config()
             self.google_client_edit.setText(google_cfg.get("client_id") or "")
             self.google_sheet_edit.setText(google_cfg.get("spreadsheet_url") or "")
+            if google_cfg.get("has_builtin_client_id"):
+                self.google_client_edit.setPlaceholderText(
+                    "Terpasang saat build (isi untuk menimpa)"
+                )
+            else:
+                self.google_client_edit.setPlaceholderText(
+                    "xxxxx.apps.googleusercontent.com"
+                )
+            self.google_secret_edit.clear()
+            if google_cfg.get("has_client_secret_override"):
+                self.google_secret_edit.setPlaceholderText(
+                    "Tersimpan di SecretStore (isi untuk mengganti)"
+                )
+            elif google_cfg.get("has_builtin_client_secret"):
+                self.google_secret_edit.setPlaceholderText(
+                    "Terpasang saat build (isi untuk menimpa)"
+                )
+            else:
+                self.google_secret_edit.setPlaceholderText(
+                    "Client secret OAuth Desktop"
+                )
             if google_cfg.get("configured"):
                 email = google_cfg.get("account_email") or ""
                 self.google_status.setText(
                     f"Terhubung{(' sebagai ' + email) if email else ''}. "
                     f"Spreadsheet: {google_cfg.get('spreadsheet_url')}"
                 )
-            elif google_cfg.get("has_client_id"):
-                self.google_status.setText("Client ID tersimpan; hubungkan akun Google.")
+            elif google_cfg.get("has_oauth_client"):
+                self.google_status.setText(
+                    "Kredensial OAuth siap; hubungkan akun Google."
+                )
+            elif google_cfg.get("has_client_id") or google_cfg.get("has_client_secret"):
+                self.google_status.setText(
+                    "Kredensial OAuth belum lengkap (Client ID dan Client secret)."
+                )
             else:
                 self.google_status.setText("Belum terhubung ke Google")
         except Exception as exc:  # noqa: BLE001
@@ -612,14 +649,24 @@ class SekreSettingsTab(QWidget):
             else "Tersimpan (lengkapi URL dan Token agar bisa terhubung)."
         )
 
+    def _effective_google_credentials(self) -> tuple[str, str]:
+        """Client ID + secret efektif dari isian, SecretStore, atau build."""
+        return google_credentials.resolve_client_credentials(
+            client_id=self.google_client_edit.text().strip(),
+            client_secret=self.google_secret_edit.text().strip(),
+        )
+
     def save_google_config(self) -> None:
-        """Simpan Client ID dan tautan spreadsheet (token menyusul lewat OAuth)."""
+        """Simpan Client ID/secret (opsi lanjutan) dan tautan spreadsheet."""
         client_id = self.google_client_edit.text().strip()
+        client_secret = self.google_secret_edit.text().strip()
         sheet_url = self.google_sheet_edit.text().strip()
         try:
             if sheet_url:
                 extract_spreadsheet_id(sheet_url)
             google_credentials.save_client_id(client_id)
+            if client_secret:
+                google_credentials.save_client_secret(client_secret)
             google_credentials.save_spreadsheet_url(sheet_url)
         except Exception as exc:  # noqa: BLE001
             self.google_status.setText(f"Gagal menyimpan: {exc}")
@@ -628,28 +675,28 @@ class SekreSettingsTab(QWidget):
         self.google_status.setText("Tersimpan. Klik 'Hubungkan Google' untuk otorisasi.")
 
     def _update_google_gating(self) -> None:
-        """Nonaktifkan Sheets API langsung bila OAuth Client ID belum diisi.
+        """Nonaktifkan Sheets API langsung bila Client ID/secret belum tersedia.
 
-        Tanpa ``client_id`` OAuth Desktop tidak mungkin berjalan, jadi tombol
-        Hubungkan/Uji dimatikan dengan penjelasan; jalur Apps Script (di bawah
-        kartu ini) tetap aktif dan menjadi cara tulis spreadsheet yang sah.
+        Tanpa OAuth Client ID + Client secret, Sheets API langsung tidak bisa
+        berjalan, jadi tombol Hubungkan/Uji dimatikan dengan penjelasan; jalur
+        Apps Script (di bawah kartu ini) tetap aktif.
         """
-        client_id = self.google_client_edit.text().strip()
-        enabled = bool(client_id)
+        client_id, client_secret = self._effective_google_credentials()
+        enabled = bool(client_id and client_secret)
         self.google_connect_btn.setEnabled(enabled)
         self.google_test_btn.setEnabled(enabled)
         if not enabled:
             self.google_connect_btn.setToolTip(
-                "Nonaktif: OAuth Client ID Desktop belum diisi. "
-                "Pakai jalur Apps Script di bawah, atau isi Client ID lalu simpan."
+                "Nonaktif: OAuth Client ID dan Client secret Desktop belum tersedia "
+                "(tidak ditanam saat build dan belum diisi). Pakai jalur Apps "
+                "Script di bawah, atau isi keduanya lalu simpan."
             )
             self.google_test_btn.setToolTip(
-                "Nonaktif: OAuth Client ID Desktop belum diisi."
+                "Nonaktif: OAuth Client ID dan Client secret Desktop belum tersedia."
             )
         else:
             self.google_connect_btn.setToolTip(
-                "Buka browser untuk menyetujui akses drive.file + spreadsheets sekali "
-                "(trigger_onepick)"
+                "Buka browser untuk menyetujui akses drive.file + spreadsheets"
             )
             self.google_test_btn.setToolTip("Baca metadata dan nilai uji spreadsheet.")
 
@@ -657,12 +704,12 @@ class SekreSettingsTab(QWidget):
         """OAuth Desktop + PKCE loopback; token disimpan ke SecretStore."""
         if self._google_busy:
             return
-        client_id = self.google_client_edit.text().strip()
+        client_id, client_secret = self._effective_google_credentials()
         sheet_url = self.google_sheet_edit.text().strip()
-        if not client_id:
+        if not (client_id and client_secret):
             self.google_status.setText(
-                "Sheets API langsung nonaktif: isi OAuth Client ID Desktop lebih dulu. "
-                "Sementara itu gunakan jalur Apps Script di bawah."
+                "Sheets API langsung nonaktif: Client ID dan Client secret OAuth "
+                "belum tersedia. Sementara itu gunakan jalur Apps Script di bawah."
             )
             return
         self._google_busy = True
@@ -673,15 +720,24 @@ class SekreSettingsTab(QWidget):
             server = LoopbackServer()
             server.start()
             url = build_authorization_url(client_id, server.redirect_uri(), "ocr-arsip", challenge)
-            QGuiApplication.openUrlExternally(url)
+            QDesktopServices.openUrl(QUrl(url))
             result = server.wait_result(timeout=180.0)
             server.stop()
             from core.engine.google_sheets import exchange_authorization_code
 
             tokens = exchange_authorization_code(
-                client_id, result["code"], verifier, server.redirect_uri()
+                client_id,
+                result["code"],
+                verifier,
+                server.redirect_uri(),
+                client_secret=client_secret,
             )
-            google_credentials.save_client_id(client_id)
+            entered_id = self.google_client_edit.text().strip()
+            entered_secret = self.google_secret_edit.text().strip()
+            if entered_id:
+                google_credentials.save_client_id(entered_id)
+            if entered_secret:
+                google_credentials.save_client_secret(entered_secret)
             if sheet_url:
                 google_credentials.save_spreadsheet_url(sheet_url)
             google_credentials.save_tokens(tokens)
@@ -697,9 +753,11 @@ class SekreSettingsTab(QWidget):
         """Percobaan kecil: baca metadata + nilai uji pada spreadsheet terpilih."""
         if self._google_busy:
             return
-        if not self.google_client_edit.text().strip():
+        client_id, client_secret = self._effective_google_credentials()
+        if not (client_id and client_secret):
             self.google_status.setText(
-                "Sheets API langsung nonaktif: isi OAuth Client ID Desktop lebih dulu."
+                "Sheets API langsung nonaktif: Client ID dan Client secret OAuth "
+                "belum tersedia."
             )
             return
         self._google_busy = True

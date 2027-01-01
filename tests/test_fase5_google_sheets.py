@@ -24,10 +24,9 @@ def _fake_transport(handler):
 
 
 class PkceAndUrlTests(unittest.TestCase):
-    def test_pkce_s256_dan_url_otorisasi_memakai_trigger_onepick(self) -> None:
+    def test_pkce_s256_dan_url_otorisasi_tanpa_trigger_onepick(self) -> None:
         from core.engine.google_sheets import (
             DEFAULT_SCOPES,
-            TRIGGER_ONEPICK,
             build_authorization_url,
             create_pkce_pair,
         )
@@ -50,21 +49,29 @@ class PkceAndUrlTests(unittest.TestCase):
             challenge,
         )
         self.assertIn("code_challenge_method=S256", url)
-        self.assertIn(f"{TRIGGER_ONEPICK}=1", url)
+        # trigger_onepick bukan parameter OAuth resmi dan tidak boleh digabung
+        # dengan scope spreadsheets; parameter sudah dihapus.
+        self.assertNotIn("trigger_onepick", url)
         self.assertNotIn("client_secret", url)
         from urllib.parse import urlparse, parse_qs
 
         query = parse_qs(urlparse(url).query)
         scopes_sent = query["scope"][0].split(" ")
         self.assertEqual(set(scopes_sent), set(DEFAULT_SCOPES))
+        self.assertNotIn("trigger_onepick", query)
+        # Parameter resmi OAuth 2.0 Desktop tetap lengkap.
+        self.assertEqual(query["response_type"], ["code"])
+        self.assertEqual(query["code_challenge_method"], ["S256"])
+        self.assertEqual(query["access_type"], ["offline"])
 
 
 class TokenExchangeTests(unittest.TestCase):
-    def test_tukar_kode_dan_refresh_token_lewat_transport_palsu(self) -> None:
+    def test_tukar_kode_dan_refresh_mengirim_client_secret(self) -> None:
         from core.engine.google_sheets import exchange_authorization_code, refresh_access_token
 
         def handler(request: httpx.Request) -> httpx.Response:
             body = dict(pair.split("=", 1) for pair in request.content.decode().split("&"))
+            assert body.get("client_secret") == "secret-rahasia-1"
             if body.get("grant_type") == "authorization_code":
                 assert body.get("code_verifier") == "verifier-1"
                 return httpx.Response(200, json={"access_token": "at-1", "expires_in": 3600})
@@ -74,10 +81,16 @@ class TokenExchangeTests(unittest.TestCase):
         transport = _fake_transport(handler)
         tokens = exchange_authorization_code(
             "client-1", "kode-1", "verifier-1", "http://127.0.0.1:8677/oauth/callback",
+            client_secret="secret-rahasia-1",
             transport=transport,
         )
         self.assertEqual(tokens["access_token"], "at-1")
-        refreshed = refresh_access_token("client-1", "rt-1", transport=transport)
+        refreshed = refresh_access_token(
+            "client-1",
+            "rt-1",
+            client_secret="secret-rahasia-1",
+            transport=transport,
+        )
         self.assertEqual(refreshed["access_token"], "at-2")
 
 
@@ -163,6 +176,195 @@ class CredentialsStoreTests(unittest.TestCase):
 
                 gc.disconnect(store=store)
                 self.assertEqual(gc.refresh_token(store=store), "")
+
+    def test_client_secret_di_secretstore_dan_dikirim_saat_refresh_token(self) -> None:
+        from core.secrets import SecretStore
+        from core.engine import google_credentials as gc
+
+        with tempfile.TemporaryDirectory() as td:
+            store = SecretStore(
+                key_path=Path(td) / "secret.key",
+                vault_path=Path(td) / "secrets.vault",
+                keyring_enabled=False,
+            )
+            seen: dict[str, str] = {}
+
+            def handler(request: httpx.Request) -> httpx.Response:
+                seen.update(
+                    dict(pair.split("=", 1) for pair in request.content.decode().split("&"))
+                )
+                return httpx.Response(
+                    200, json={"access_token": "at-baru", "expires_in": 3600}
+                )
+
+            with (
+                patch.object(gc, "_build_cfg", None),
+                patch.object(gc, "load_public_settings", return_value={}),
+            ):
+                gc.save_client_id("client-1.apps.googleusercontent.com", store=store)
+                gc.save_client_secret("secret-rahasia-1", store=store)
+                gc.save_tokens(
+                    {
+                        "access_token": "at-lama",
+                        "refresh_token": "rt-1",
+                        "expires_in": -10,
+                    },
+                    store=store,
+                )
+                cfg = gc.load_config(store=store)
+                self.assertTrue(cfg["has_client_secret"])
+                self.assertTrue(cfg["has_client_secret_override"])
+                self.assertNotIn("secret-rahasia-1", json.dumps(cfg))
+
+                token = gc.get_access_token(
+                    store=store, transport=_fake_transport(handler)
+                )
+
+            self.assertEqual(token, "at-baru")
+            self.assertEqual(seen.get("client_secret"), "secret-rahasia-1")
+            self.assertEqual(seen.get("client_id"), "client-1.apps.googleusercontent.com")
+            self.assertEqual(seen.get("refresh_token"), "rt-1")
+            # Secret tidak pernah ditulis ke settings.json (hanya SecretStore).
+            self.assertFalse((Path(td) / "settings.json").exists())
+
+    def test_kredensial_bawaan_build_dipakai_dan_isian_menimpanya(self) -> None:
+        from types import SimpleNamespace
+
+        from core.secrets import SecretStore
+        from core.engine import google_credentials as gc
+
+        build_cfg = SimpleNamespace(
+            GOOGLE_CLIENT_ID="build-id.apps.googleusercontent.com",
+            GOOGLE_CLIENT_SECRET="build-secret",
+        )
+        with tempfile.TemporaryDirectory() as td:
+            store = SecretStore(
+                key_path=Path(td) / "secret.key",
+                vault_path=Path(td) / "secrets.vault",
+                keyring_enabled=False,
+            )
+            with (
+                patch.object(gc, "_build_cfg", build_cfg),
+                patch.object(
+                    gc,
+                    "load_public_settings",
+                    return_value={gc.SETTING_SPREADSHEET: ""},
+                ),
+            ):
+                self.assertEqual(
+                    gc.resolve_client_credentials(store=store),
+                    ("build-id.apps.googleusercontent.com", "build-secret"),
+                )
+                cfg = gc.load_config(store=store)
+                self.assertTrue(cfg["has_oauth_client"])
+                self.assertTrue(cfg["has_builtin_client_id"])
+                self.assertTrue(cfg["has_builtin_client_secret"])
+                self.assertEqual(cfg["client_id"], "")  # bukan nilai build
+                self.assertNotIn("build-secret", json.dumps(cfg))
+
+                # Isian pengaturan (SecretStore) menimpa bawaan build.
+                gc.save_client_id("override-id.apps.googleusercontent.com", store=store)
+                gc.save_client_secret("override-secret", store=store)
+                self.assertEqual(
+                    gc.resolve_client_credentials(store=store),
+                    ("override-id.apps.googleusercontent.com", "override-secret"),
+                )
+                # Isian UI yang belum disimpan juga menimpa.
+                self.assertEqual(
+                    gc.resolve_client_credentials(
+                        store=store,
+                        client_id="ui-id",
+                        client_secret="ui-secret",
+                    ),
+                    ("ui-id", "ui-secret"),
+                )
+
+    def test_tanpa_kredensial_build_dan_isian_google_nonaktif(self) -> None:
+        from core.secrets import SecretStore
+        from core.engine import google_credentials as gc
+
+        with tempfile.TemporaryDirectory() as td:
+            store = SecretStore(
+                key_path=Path(td) / "secret.key",
+                vault_path=Path(td) / "secrets.vault",
+                keyring_enabled=False,
+            )
+            with (
+                patch.object(gc, "_build_cfg", None),
+                patch.object(gc, "load_public_settings", return_value={}),
+            ):
+                self.assertEqual(gc.resolve_client_credentials(store=store), ("", ""))
+                cfg = gc.load_config(store=store)
+                self.assertFalse(cfg["has_client_id"])
+                self.assertFalse(cfg["has_client_secret"])
+                self.assertFalse(cfg["has_oauth_client"])
+                self.assertFalse(cfg["configured"])
+
+
+class BuildConfigScriptTests(unittest.TestCase):
+    def test_skrip_build_menanam_kredensial_tanpa_mencetak_ke_log(self) -> None:
+        import subprocess
+        import sys
+
+        script = (
+            Path(__file__).resolve().parent.parent
+            / "packaging"
+            / "embed_google_credentials.py"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            output = Path(td) / "_google_build_config.py"
+            env = dict(os.environ)
+            env["GOOGLE_CLIENT_ID"] = "build-client-id-123"
+            env["GOOGLE_CLIENT_SECRET"] = "build-client-secret-456"
+            proc = subprocess.run(
+                [sys.executable, str(script), "--output", str(output)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            text = output.read_text(encoding="utf-8")
+            self.assertIn("build-client-id-123", text)
+            self.assertIn("build-client-secret-456", text)
+            logs = proc.stdout + proc.stderr
+            self.assertNotIn("build-client-id-123", logs)
+            self.assertNotIn("build-client-secret-456", logs)
+            namespace: dict[str, str] = {}
+            exec(compile(text, str(output), "exec"), namespace)
+            self.assertEqual(namespace["GOOGLE_CLIENT_ID"], "build-client-id-123")
+            self.assertEqual(namespace["GOOGLE_CLIENT_SECRET"], "build-client-secret-456")
+
+            # Tanpa env: nilai kosong -> fitur Google nonaktif.
+            empty_env = dict(os.environ)
+            empty_env.pop("GOOGLE_CLIENT_ID", None)
+            empty_env.pop("GOOGLE_CLIENT_SECRET", None)
+            subprocess.run(
+                [sys.executable, str(script), "--output", str(output)],
+                env=empty_env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            empty_ns: dict[str, str] = {}
+            exec(
+                compile(output.read_text(encoding="utf-8"), str(output), "exec"),
+                empty_ns,
+            )
+            self.assertEqual(empty_ns["GOOGLE_CLIENT_ID"], "")
+            self.assertEqual(empty_ns["GOOGLE_CLIENT_SECRET"], "")
+
+    def test_berkas_build_tidak_di_commit(self) -> None:
+        import subprocess
+
+        root = Path(__file__).resolve().parent.parent
+        gitignore = (root / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("core/engine/_google_build_config.py", gitignore)
+        proc = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", "core/engine/_google_build_config.py"],
+            cwd=root,
+            capture_output=True,
+        )
+        self.assertNotEqual(proc.returncode, 0)
 
 
 class SheetsApiTests(unittest.TestCase):
