@@ -72,6 +72,7 @@ exe = EXE(
     strip=False,
     upx=True,
     console=False,
+    icon=str(project_root / 'packaging' / 'ocr-arsip.ico'),
 )
 coll = COLLECT(
     exe,

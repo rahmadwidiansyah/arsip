@@ -4,7 +4,7 @@ Branch: `feat/fase-1-sampai-9` (dari `main`, commit `43a9222` updater fix
 disertakan sebagai `a0eb0d4`). Pull request dibuka sebagai **DRAFT**; tidak
 di-merge. PR: https://github.com/rahmadwidiansyah/arsip/pull/4
 
-Suite akhir: **331 test lulus** (Linux lokal), CI Windows + Linux lulus,
+Suite akhir: **344 test lulus** (Linux lokal), CI Windows + Linux lulus,
 1 warning (Starlette TestClient). `ruff check .` bersih.
 
 > **Status server (Fase 7–9): EKSPERIMENTAL, BELUM SIAP DIPAKAI.**
@@ -127,6 +127,23 @@ UI, `connect_google` meneruskan secret). Suite: **340 lulus**, 1 warning,
 ubuntu-22.04, Test windows-latest — run 53095528847), build-only Release
 juga lulus untuk x64 Linux/Windows + linux-arm64 (run 53095528841,
 `publish=skipped`; `win-arm64` eksperimental gagal dan diabaikan).
+
+## Ikon aplikasi baru
+
+Ikon aplikasi diganti memakai aset 512px pilihan pengguna (varian ukuran
+terbesar, `ready.png`; empat berkas lain hanya versi turunan ukuran sama dan
+tidak dipakai). Turunan yang dipakai:
+
+| Berkas | Ukuran | Dipakai oleh |
+|---|---|---|
+| `ui/assets/app-icon.png` | 512×512 | window icon/taskbar via `desktop/app.py` (`setWindowIcon`), ikut paket `ui/assets` |
+| `packaging/ocr-arsip.ico` | 16–256 multi-ukuran | `packaging/ocr-arsip.spec` (`icon=`) untuk exe Windows |
+| `packaging/ocr-arsip.png` | 256×256 | `packaging/nfpm.yaml.template` → `/usr/share/icons/hicolor/256x256/apps/ocr-arsip.png` |
+
+`packaging/ocr-arsip.svg` lama dihapus. Test baru
+`tests/test_fase4_app_icon.py` (aset + ukuran, isi `.ico`, spec/nfpm/desktop
+memakai ikon baru, `_apply_app_icon` dipanggil saat startup). Suite:
+**344 lulus**, 1 warning, `ruff check .` bersih.
 
 ## Hasil CI & build-only (PR #4)
 

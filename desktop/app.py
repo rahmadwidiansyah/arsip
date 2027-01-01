@@ -6,6 +6,7 @@ import logging
 import multiprocessing
 import os
 import sys
+from pathlib import Path
 from typing import Optional, Sequence
 
 logger = logging.getLogger("ocr-arsip.desktop")
@@ -23,6 +24,19 @@ def _run_smoke_test() -> int:
     ui_ok, ui_msg = ui_smoke()
     print(f"[smoke] UI: {'OK' if ui_ok else 'GAGAL'} ({ui_msg})")
     return 0 if (bootstrap_ok and worker_ok and ui_ok) else 1
+
+
+def _apply_app_icon(app) -> None:
+    """Pakai ikon aplikasi baru (ui/assets/app-icon.png) di jendela/taskbar."""
+    from PySide6.QtGui import QIcon
+
+    icon_path = Path(__file__).resolve().parent.parent / "ui" / "assets" / "app-icon.png"
+    if not icon_path.exists():
+        # Build frozen: bundle PyInstaller menempatkan ui/assets di root bundle.
+        meipass = getattr(sys, "_MEIPASS", "")
+        icon_path = Path(meipass) / "ui" / "assets" / "app-icon.png" if meipass else icon_path
+    if icon_path.exists():
+        app.setWindowIcon(QIcon(str(icon_path)))
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -55,6 +69,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     app = QApplication.instance() or QApplication(raw_args)
     app.setApplicationName("OCR Arsip")
     app.setOrganizationName("TVRI Jawa Tengah")
+    _apply_app_icon(app)
     apply_theme(app)
 
     try:

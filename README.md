@@ -100,6 +100,10 @@ yang diabaikan `.gitignore` dan tidak pernah mencetak nilai ke log. Bila
 keduanya kosong, fitur Google Sheets API langsung nonaktif dan jalur Apps
 Script tetap dipakai.
 
+Ikon aplikasi bersumber dari `ui/assets/app-icon.png`; turunan
+`packaging/ocr-arsip.ico` (exe Windows) dan `packaging/ocr-arsip.png` (paket
+`.deb`) dibuat dari berkas yang sama.
+
 Skrip Linux memakai `pip` dari interpreter (`.venv/bin/python` secara default) dan otomatis fallback ke `uv pip` bila pip tidak tersedia di venv. Output ada di `dist/OCRArsip/`.
 
 Paket `.deb` (nfpm) dapat dibangun setelah PyInstaller di host Linux dengan arsitektur yang sama:

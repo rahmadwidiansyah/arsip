@@ -367,6 +367,13 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
     kredensial, bawaan build, UI simpan secret, `connect_google` meneruskan
     secret). Suite: **340 lulus**, 1 warning, `ruff check .` bersih.
     Screenshot diperbarui.
+- 2027-01-01 Ikon aplikasi baru (`ready.png` 512px): satu sumber
+  `ui/assets/app-icon.png` (ikut paket PyInstaller lewat `ui/assets`), diturunkan
+  jadi `packaging/ocr-arsip.ico` (16/24/32/48/64/128/256 untuk exe Windows) dan
+  `packaging/ocr-arsip.png` (256px, hicolor Linux di nfpm). `desktop/app.py`
+  memasangnya sebagai window icon (`setWindowIcon`), `packaging/ocr-arsip.svg`
+  lama dihapus. Test baru `tests/test_fase4_app_icon.py` (4 test). Suite:
+  **344 lulus**, 1 warning, `ruff check .` bersih.
 
 ## Status akhir sesi (2027-01-01)
 
