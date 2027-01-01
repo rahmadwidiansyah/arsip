@@ -511,6 +511,9 @@ class SekreQueueUiTests(unittest.TestCase):
             for lbl in tab.tasks_table.cellWidget(0, 3).findChildren(QLabel)
         ]
         self.assertTrue(any("42%" in text for text in status_labels))
+        # Tahap berjalan memakai label pipeline bersama (OCR), bukan
+        # identifier mentah dari database.
+        self.assertTrue(any("OCR" in text for text in status_labels))
 
         emitted: list[dict] = []
         tab.open_bundle_requested.connect(lambda payload: emitted.append(payload))

@@ -762,6 +762,52 @@ class UiHeadlessTests(unittest.TestCase):
         dialog2._validate_and_accept()
         self.assertEqual(dialog2.payload()["api_key"], "sk-baru")
 
+    def test_account_dialog_api_key_field_matches_other_fields(self) -> None:
+        """Kolom API key setinggi kolom lain (termasuk skala 125%/150%)."""
+        dialog = AccountDialog()
+        self.addCleanup(dialog.close)
+        dialog.resize(470, 560)
+        dialog.show()
+        for _ in range(4):
+            self.app.processEvents()
+        self.assertEqual(
+            dialog.api_key_edit.height(),
+            dialog.alias_edit.height(),
+            "API key harus setinggi kolom teks lain",
+        )
+        self.assertGreater(dialog.api_key_edit.height(), 10)
+        # Checkbox "Tampilkan kunci" sejajar, bukan menumpuk kolom.
+        self.assertEqual(
+            dialog.show_key_check.parentWidget(),
+            dialog.api_key_edit.parentWidget(),
+        )
+        dialog.close()
+
+    def test_account_dialog_survives_scaled_display(self) -> None:
+        """Simulasi skala 125%/150%: tinggi kolom tetap sama antar kolom."""
+        from PySide6.QtGui import QFont
+
+        dialog = AccountDialog()
+        self.addCleanup(dialog.close)
+        base_font = QFont(self.app.font())
+        for factor in (1.25, 1.5):
+            font = QFont(base_font)
+            font.setPointSizeF(base_font.pointSizeF() * factor)
+            dialog.setFont(font)
+            dialog.resize(470, 560)
+            dialog.show()
+            for _ in range(3):
+                self.app.processEvents()
+            self.assertEqual(
+                dialog.api_key_edit.height(),
+                dialog.alias_edit.height(),
+                f"skala {factor}",
+            )
+            self.assertGreater(dialog.api_key_edit.height(), 10)
+            dialog.hide()
+        dialog.setFont(base_font)
+        dialog.close()
+
     def test_apply_theme_full_coverage(self) -> None:
         from unittest.mock import patch
         from ui.theme import PALETTE, PALETTES, apply_theme

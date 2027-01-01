@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+from html import escape
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import (
@@ -34,8 +35,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.engine import stages as stage_map
+from core.engine.stages import stage_label as _stage_text
 from modules.tu import service as tu_service
-from ui.theme import ROW_HEIGHT, active_palette, score_band_label, score_tone
+from ui.theme import ROW_HEIGHT, active_palette, log_level_color, score_band_label, score_tone
 from ui.widgets.flow_layout import FlowLayout
 from ui.widgets.row_hover import install_table_row_hover
 
@@ -70,48 +73,10 @@ _FILTER_CHOICES = (
     ("Dibatalkan", "neutral"),
 )
 
-_PIPELINE_STEPS = (
-    ("download", "Unduh"),
-    ("ocr", "OCR"),
-    ("extract", "AI"),
-    ("validate", "Validasi"),
-)
+# Langkah strip pipeline: dari pemetaan terpusat (sumber tunggal).
+_PIPELINE_STEPS = tuple(stage_map.STAGE_STEPS)
 
-# Label UI Bahasa Indonesia untuk identifier tahap internal (nilai DB tetap).
-STAGE_LABELS = {
-    "queued": "Antre",
-    "downloading": "Mengunduh",
-    "download": "Mengunduh",
-    "fetch": "Mengunduh",
-    "local": "Berkas lokal",
-    "ocr": "OCR",
-    "rapidocr": "OCR",
-    "scan": "Pindai",
-    "extracting": "Ekstraksi AI",
-    "extract": "Ekstraksi AI",
-    "ai": "Ekstraksi AI",
-    "llm": "Ekstraksi AI",
-    "classify": "Klasifikasi AI",
-    "validating": "Validasi",
-    "validation": "Validasi",
-    "validate": "Validasi",
-    "review": "Perlu review",
-    "saving": "Menyimpan",
-    "saved": "Selesai",
-    "completed": "Selesai",
-    "done": "Selesai",
-    "running": "Diproses",
-    "failed": "Gagal",
-    "cancelled": "Dibatalkan",
-}
-
-
-def _stage_text(stage: Any) -> str:
-    """Teks tahap untuk UI; identifier internal tidak diubah."""
-    key = str(stage or "").strip().lower()
-    if not key:
-        return "-"
-    return STAGE_LABELS.get(key, str(stage))
+# Label tahap & indeks langkah: sumber tunggal core.engine.stages.
 
 
 def _status_text(status: str) -> str:
@@ -139,19 +104,6 @@ def _fmt_time(value: Any) -> str:
         return _dt.datetime.fromtimestamp(ts).strftime("%d/%m %H:%M")
     except Exception:
         return "-"
-
-
-def _stage_index(stage: str) -> int:
-    s = (stage or "").strip().lower()
-    if s in {"download", "downloading", "fetch", "local"}:
-        return 0
-    if s in {"ocr", "rapidocr", "scan"}:
-        return 1
-    if s in {"extract", "ai", "llm", "classify"}:
-        return 2
-    if s in {"validate", "validation", "review", "saved", "completed", "done"}:
-        return 3
-    return -1
 
 
 def _dot_color(tone: str) -> str:
@@ -422,39 +374,39 @@ class TuTasksTab(QWidget):
         self.events_box.setPlaceholderText("Log peristiwa tugas tampil di sini")
         layout.addWidget(self.events_box, 1)
 
-        primary_actions = QHBoxLayout()
-        primary_actions.setSpacing(8)
-        self.review_btn = QPushButton("Tinjau")
-        self.review_btn.setProperty("role", "primary")
-        self.review_btn.clicked.connect(lambda: self.request_review(preview=False))
-        self.preview_btn = QPushButton("Pratinjau")
-        self.preview_btn.setProperty("role", "secondary")
-        self.preview_btn.clicked.connect(lambda: self.request_review(preview=True))
-        self.save_direct_btn = QPushButton("Simpan Langsung")
-        self.save_direct_btn.setProperty("role", "secondary")
-        self.save_direct_btn.clicked.connect(self.save_direct)
-        primary_actions.addWidget(self.review_btn)
-        primary_actions.addWidget(self.preview_btn)
-        primary_actions.addWidget(self.save_direct_btn)
-        primary_actions.addStretch(1)
-        layout.addLayout(primary_actions)
-
-        secondary_actions = QHBoxLayout()
-        secondary_actions.setSpacing(8)
-        self.cancel_btn = QPushButton("Batalkan")
-        self.cancel_btn.setProperty("role", "secondary")
-        self.cancel_btn.clicked.connect(self.cancel_selected)
-        self.retry_btn = QPushButton("Ulangi")
-        self.retry_btn.setProperty("role", "secondary")
-        self.retry_btn.clicked.connect(self.retry_selected)
+        # Satu baris aksi: "Hapus" terpisah di kiri, aksi utama paling kanan.
+        self.action_row = QHBoxLayout()
+        self.action_row.setSpacing(8)
         self.delete_btn = QPushButton("Hapus")
         self.delete_btn.setProperty("role", "danger")
         self.delete_btn.clicked.connect(self.delete_selected)
-        secondary_actions.addWidget(self.cancel_btn)
-        secondary_actions.addWidget(self.retry_btn)
-        secondary_actions.addStretch(1)
-        secondary_actions.addWidget(self.delete_btn)
-        layout.addLayout(secondary_actions)
+        self.cancel_btn = QPushButton("Batalkan")
+        self.cancel_btn.setProperty("role", "secondary")
+        self.cancel_btn.clicked.connect(self.cancel_selected)
+        self.review_btn = QPushButton("Tinjau")
+        self.review_btn.setProperty("role", "primary")
+        self.review_btn.clicked.connect(lambda: self.request_review(preview=False))
+        self.save_direct_btn = QPushButton("Simpan Langsung")
+        self.save_direct_btn.setProperty("role", "secondary")
+        self.save_direct_btn.clicked.connect(self.save_direct)
+        self.preview_btn = QPushButton("Pratinjau")
+        self.preview_btn.setProperty("role", "secondary")
+        self.preview_btn.clicked.connect(lambda: self.request_review(preview=True))
+        self.retry_btn = QPushButton("Ulangi")
+        self.retry_btn.setProperty("role", "secondary")
+        self.retry_btn.clicked.connect(self.retry_selected)
+
+        self._action_buttons = {
+            "cancel": self.cancel_btn,
+            "review": self.review_btn,
+            "save_direct": self.save_direct_btn,
+            "preview": self.preview_btn,
+            "retry": self.retry_btn,
+        }
+        self.action_row.addWidget(self.delete_btn)
+        self.action_row.addStretch(1)
+        layout.addLayout(self.action_row)
+        self._apply_action_row("queued")
         return drawer
 
     def _build_cleanup_panel(self) -> QFrame:
@@ -918,46 +870,59 @@ class TuTasksTab(QWidget):
         self._open_job_id(str(item.data(Qt.ItemDataRole.UserRole) or ""))
 
     def _update_stage_strip(self, status: str, stage: str) -> None:
-        idx = _stage_index(stage)
-        for i, badge in enumerate(self._stage_badges):
-            if status == "completed":
-                state = "done"
-            elif status == "failed":
-                state = "done" if (idx >= 0 and i < idx) else ("failed" if i == max(0, idx) else "pending")
-            elif status == "review":
-                state = "done" if i < 3 else "active"
-            elif status == "running":
-                state = "done" if (idx >= 0 and i < idx) else ("active" if i == max(0, idx) else "pending")
-            else:
-                state = "pending"
+        """Warnai strip tahap dari state semantik: selesai/berjalan/gagal."""
+        states = stage_map.stage_states(status, stage)
+        for badge, state in zip(self._stage_badges, states):
             badge.setProperty("state", state)
+            badge.setProperty("tone", stage_map.stage_tone(state))
+            badge.setToolTip(
+                f"{badge.text()}: {stage_map.STAGE_STATE_LABEL.get(state, state)}"
+            )
             _repolish(badge)
 
-    def _apply_button_highlights(self, status: str) -> None:
-        roles = {
-            self.review_btn: "secondary",
-            self.preview_btn: "secondary",
-            self.save_direct_btn: "secondary",
-            self.cancel_btn: "secondary",
-            self.retry_btn: "secondary",
-        }
-        if status == "review":
-            roles[self.review_btn] = "warnSolid"
-            roles[self.save_direct_btn] = "accentSoft"
-        elif status == "completed":
-            roles[self.preview_btn] = "successSolid"
-        elif status == "failed":
-            roles[self.retry_btn] = "dangerSolid"
-        elif status == "running":
-            roles[self.cancel_btn] = "dangerSoft"
-        elif status == "cancelled":
-            roles[self.retry_btn] = "accentSoft"
-        else:
-            roles[self.review_btn] = "primary"
+    # Aksi relevan per status. Urutan tuple = urutan tampil kiri→kanan, jadi
+    # tombol utama (aksi utama) selalu paling kanan.
+    _ACTION_PLAN: Dict[str, tuple[tuple[str, ...], str]] = {
+        "queued": (("cancel",), "cancel"),
+        "running": (("cancel",), "cancel"),
+        "review": (("retry", "save_direct", "review"), "review"),
+        "completed": (("retry", "preview"), "preview"),
+        "failed": (("retry",), "retry"),
+        "cancelled": (("retry",), "retry"),
+    }
 
-        for btn, role in roles.items():
-            btn.setProperty("role", role)
-            _repolish(btn)
+    # Role token untuk tombol utama tiap status.
+    _PRIMARY_ROLE: Dict[str, str] = {
+        "queued": "dangerSoft",
+        "running": "dangerSoft",
+        "review": "warnSolid",
+        "completed": "successSolid",
+        "failed": "dangerSolid",
+        "cancelled": "warnSolid",
+    }
+
+    def _apply_action_row(self, status: str) -> None:
+        """Satu baris aksi: hanya yang relevan, Hapus terpisah di kiri."""
+        plan, primary = self._ACTION_PLAN.get(status, ((), ""))
+        while self.action_row.count():
+            item = self.action_row.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
+        self.action_row.addWidget(self.delete_btn)
+        self.delete_btn.setVisible(True)
+        self.action_row.addStretch(1)
+        for key in plan:
+            button = self._action_buttons[key]
+            button.setProperty("role", "secondary")
+            button.setVisible(True)
+            self.action_row.addWidget(button)
+        for button in self._action_buttons.values():
+            _repolish(button)
+        main_button = self._action_buttons.get(primary)
+        if main_button is not None:
+            main_button.setProperty("role", self._PRIMARY_ROLE.get(status, "primary"))
+            _repolish(main_button)
 
     def _load_detail(self, job: Dict[str, Any]) -> None:
         name = str(job.get("label") or job.get("name") or "-")
@@ -985,7 +950,7 @@ class TuTasksTab(QWidget):
             self.queue_position_label.setVisible(False)
             self.queue_position_label.setText("")
         self._update_stage_strip(status, stage)
-        self._apply_button_highlights(status)
+        self._apply_action_row(status)
 
         error_text = str(job.get("error") or "").strip()
         self.error_banner.setVisible(bool(error_text))
@@ -1011,7 +976,10 @@ class TuTasksTab(QWidget):
         if isinstance(ocr_meta, dict) and ocr_meta.get("scan_pages") is not None:
             score_parts.append(f"{ocr_meta.get('scan_pages')} pindaian")
         self.score_label.setText("  •  ".join(score_parts) if score_parts else "Skor AI: -")
-        self.score_label.setProperty("tone", score_tone(confidence))
+        confidence_tone = score_tone(confidence)
+        if confidence_tone == "danger":
+            confidence_tone = "warn"
+        self.score_label.setProperty("tone", confidence_tone)
         _repolish(self.score_label)
 
         routing = job.get("routing") or {}
@@ -1033,16 +1001,32 @@ class TuTasksTab(QWidget):
             events or [],
             key=lambda e: (float(e.get("created_at") or 0.0), int(e.get("id") or 0)),
         )
-        lines = []
+        lines: List[tuple[str, str, str]] = []
         for event in events:
             time_txt = _fmt_time(event.get("created_at"))
             stage_txt = _stage_text(event.get("stage"))
-            status_txt = _status_text(str(event.get("status") or "-"))
+            event_status = str(event.get("status") or "-")
+            status_txt = _status_text(event_status)
             detail_txt = str(event.get("detail") or "")
+            level = stage_map.log_level(
+                event_status,
+                has_error=bool(str(event.get("error") or "").strip()),
+            )
             prefix = f"[{time_txt}]" if time_txt != "-" else ""
             body = detail_txt if stage_txt == status_txt else f"{stage_txt} {detail_txt}"
-            lines.append(f"{prefix} [{status_txt}] {body}".strip())
-        self.events_box.setPlainText("\n".join(lines))
+            text = f"{prefix} [{stage_map.log_level_label(level)}] {body}".strip()
+            lines.append((text, level, status_txt))
+        self._render_event_log(lines)
+
+    def _render_event_log(self, lines: List[tuple[str, str, str]]) -> None:
+        """Tampilkan log dengan warna token per tingkat (info/peringatan/gagal)."""
+        self.events_box.clear()
+        for text, level, _status_txt in lines:
+            color = log_level_color(level)
+            self.events_box.appendHtml(
+                "<span style='color:%s; white-space:pre-wrap'>%s</span>"
+                % (color, escape(text, quote=False))
+            )
 
     def copy_events_log(self) -> None:
         text = self.events_box.toPlainText()

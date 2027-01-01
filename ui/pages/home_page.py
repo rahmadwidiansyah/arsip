@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 
 from modules import get_module, list_modules
 from ui.icons import make_icon
+from core.engine import stages as stage_map
 from ui.widgets.row_hover import RowHoverController
 from ui.theme import active_palette
 
@@ -46,14 +47,18 @@ _ROLE_STATUS = Qt.ItemDataRole.UserRole + 3
 _KIND_JOB = "job"
 _KIND_GROUP = "group"
 
-# status -> (label chip, tone). tone memetakan ke token warna (lihat theme.py).
+# status -> (label chip, tone). Label dari core.engine.stages (satu sumber
+# dengan tab Tugas TU/Sekre); tone memetakan ke token warna (lihat theme.py).
+_STATUS_TONE: Dict[str, str] = {
+    "queued": "info",
+    "running": "info",
+    "review": "warn",
+    "completed": "ok",
+    "failed": "bad",
+    "cancelled": "neutral",
+}
 _STATUS_META: Dict[str, tuple[str, str]] = {
-    "queued": ("Antre", "info"),
-    "running": ("Diproses", "info"),
-    "review": ("Perlu review", "warn"),
-    "completed": ("Selesai", "ok"),
-    "failed": ("Gagal", "bad"),
-    "cancelled": ("Dibatalkan", "neutral"),
+    key: (stage_map.STATUS_LABELS[key], tone) for key, tone in _STATUS_TONE.items()
 }
 
 _MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
@@ -129,7 +134,12 @@ def _job_subtitle(job: Dict[str, Any]) -> str:
     if no_berkas:
         return f"Agenda {no_berkas}"
     detail = str(job.get("stage_detail") or "").strip()
-    return detail[:80] if detail else ""
+    if detail:
+        return detail[:80]
+    # Tanpa detail: tampilkan tahap berjalan dengan label pipeline bersama.
+    if str(job.get("status") or "") in {"queued", "running"}:
+        return stage_map.progress_text(job)
+    return ""
 
 
 def _status_label(job: Dict[str, Any]) -> str:
