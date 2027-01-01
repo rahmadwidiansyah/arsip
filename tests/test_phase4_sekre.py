@@ -180,6 +180,10 @@ class SekreAcceptanceTests(unittest.TestCase):
             # agenda/nomor surat
             self.assertIn(str(sample["common"]["agenda_number"]), kk.split("\t")[1])  # kolom B
             self.assertIn(sample["common"]["kode_klasifikasi"], dib)
+            # Placeholder "-" pada TSV tetap "-" (bukan "'-").
+            self.assertEqual(kk.split("\t")[6], "-")  # kolom G lampiran
+            self.assertNotIn("'-", kk)
+            self.assertNotIn("'-", dib)
 
             # nomor surat normalized (sample 1900 has spaces)
             if sample["name"] == "1900":
@@ -853,6 +857,43 @@ class SekreUiTests(unittest.TestCase):
         # Hapus bundle berjalan bersih.
         self.assertTrue(sekre_service.delete_bundle(first["bundle_id"]))
         self.assertEqual(sekre_service.list_bundles(), [])
+
+    def test_sekre_settings_tab_menyimpan_baris_contoh_dropdown(self) -> None:
+        from ui.pages.sekre.settings_tab import SekreSettingsTab
+
+        settings = {
+            "sekre_uraian_disposisi_nomor": "nomor_surat",
+            "sekre_sheet_kk_example_row": 4,
+            "sekre_sheet_dib_example_row": 20,
+        }
+        saved: Dict[str, Any] = {}
+        skill = {"name": "skill", "description": "uji", "content": "prompt"}
+        self._start_service_patches((
+            patch(
+                "ui.pages.sekre.settings_tab.load_settings",
+                return_value=settings,
+            ),
+            patch(
+                "ui.pages.sekre.settings_tab.save_settings",
+                side_effect=lambda s: saved.update(s) or True,
+            ),
+            patch("ui.pages.sekre.settings_tab.read_skill", return_value=skill),
+        ))
+        tab = SekreSettingsTab()
+        self.addCleanup(tab.deleteLater)
+        self.assertEqual(tab.sheet_kk_example_spin.value(), 4)
+        self.assertEqual(tab.sheet_dib_example_spin.value(), 20)
+        tab.sheet_kk_example_spin.setValue(5)
+        tab.sheet_dib_example_spin.setValue(22)
+        tab.save_defaults()
+        self.assertEqual(saved.get("sekre_sheet_kk_example_row"), 5)
+        self.assertEqual(saved.get("sekre_sheet_dib_example_row"), 22)
+        # Bawaan saat pengaturan lama belum punya kunci: baris 2 dan 17.
+        settings.clear()
+        settings["sekre_uraian_disposisi_nomor"] = "nomor_surat"
+        tab.refresh()
+        self.assertEqual(tab.sheet_kk_example_spin.value(), 2)
+        self.assertEqual(tab.sheet_dib_example_spin.value(), 17)
 
     def test_sekre_settings_tab_shows_and_saves_skill_prompt(self) -> None:
         from ui.pages.sekre.settings_tab import SekreSettingsTab

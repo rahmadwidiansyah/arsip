@@ -2,8 +2,9 @@
 
 Teks hasil OCR/AI tidak boleh dieksekusi sebagai rumus oleh spreadsheet.
 ``sanitize_sheet_value`` memberi awalan apostrof pada teks yang diawali
-karakter pemicu rumus dan membuang karakter kontrol ilegal; identik dengan
-aturan ``src/normalization.py`` agar semua jalur ekspor konsisten.
+karakter pemicu rumus dan membuang karakter kontrol ilegal; placeholder
+tunggal ``"-"`` dibiarkan apa adanya. Aturan ini sama dengan
+``core/engine/normalization.py`` agar semua jalur ekspor konsisten.
 """
 
 from __future__ import annotations

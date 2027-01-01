@@ -50,6 +50,7 @@ def write_bundle(
     untuk klien API.
     """
     from core.engine import google_credentials
+    from core.settings import load_settings
     from modules.sekre import sheets_writer
 
     config = google_credentials.load_config()
@@ -60,6 +61,9 @@ def write_bundle(
             "URL spreadsheet belum diatur. Atur di aplikasi desktop terlebih dahulu."
         )
 
+    kk_example_row, dib_example_row = sheets_writer.example_rows_from_settings(
+        load_settings()
+    )
     client = build_client(transport=transport, account=account)
     try:
         result = sheets_writer.write_bundle(
@@ -69,6 +73,8 @@ def write_bundle(
             transport=transport,
             client=client,
             request_id=request_id,
+            kk_example_row=kk_example_row,
+            dib_example_row=dib_example_row,
         )
     except sheets_writer.SheetsWriteError as exc:
         raise ServerSheetsError(str(exc)) from exc

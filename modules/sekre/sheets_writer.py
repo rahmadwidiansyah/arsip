@@ -15,8 +15,10 @@ Aturan keamanan:
   yang sudah ada (``deduplicated: True``) tanpa menulis baris baru.
 - Nomor agenda yang sudah ada di kolom B ``DISPOSISI`` ditolak (dengan ID
   permintaan berbeda) agar data tidak dobel.
-- Dropdown/validasi data dan format baris disalin dari baris data terakhir
-  (baris contoh) memakai ``copyPaste`` PASTE_DATA_VALIDATION/PASTE_FORMAT.
+- Dropdown/validasi data dan format baris disalin dari baris contoh tetap
+  (bawaan baris 2 ``DISPOSISI`` dan baris 17 ``Master DIB``, dapat diubah di
+  Pengaturan Sekre) memakai ``copyPaste``
+  PASTE_DATA_VALIDATION/PASTE_FORMAT.
 
 BELUM TERVERIFIKASI terhadap Google sungguhan: pengujian memakai transport
 HTTP palsu karena kredensial OAuth pengguna belum tersedia.
@@ -30,7 +32,7 @@ from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 from core.engine.google_sheets import SheetsApiClient, SheetsApiError, extract_spreadsheet_id
-from core.engine.sheet_sanitize import sanitize_sheet_value
+from core.engine.normalization import clean_sheet_text
 
 from .formulas import build_dib_formulas, build_kk_classification_formula
 
@@ -39,6 +41,10 @@ SHEET_DIB = "Master DIB"
 
 KK_COLUMNS = 23  # A..W
 DIB_COLUMNS = 20  # A..T
+
+# Baris contoh tetap untuk salin dropdown/format (bisa diubah di pengaturan).
+DEFAULT_KK_EXAMPLE_ROW = 2
+DEFAULT_DIB_EXAMPLE_ROW = 17
 
 KK_LAST_ROW_SCAN = 4000
 DIB_LAST_ROW_SCAN = 8000
@@ -64,6 +70,10 @@ class SheetsWriteError(RuntimeError):
     """Gagal menulis bundle ke Google Sheets."""
 
 
+class _SheetFormula(str):
+    """Penanda sel rumus buatan aplikasi (ditulis sebagai ``formulaValue``)."""
+
+
 def _clean(value: Any) -> str:
     if value is None:
         return ""
@@ -83,7 +93,29 @@ def _to_serial(iso_date: Any) -> Any:
 
 
 def sheet_safe_text(value: str) -> str:
-    return sanitize_sheet_value(value)
+    return clean_sheet_text(value)
+
+
+def resolve_example_row(value: Any, default: int) -> int:
+    """Baris contoh 1-based yang valid; nilai rusak/kosong kembali ke bawaan."""
+    try:
+        row = int(value)
+    except (TypeError, ValueError):
+        row = default
+    return row if row >= 1 else default
+
+
+def example_rows_from_settings(settings: Optional[Dict[str, Any]]) -> Tuple[int, int]:
+    """Ambil baris contoh KK & DIB dari pengaturan (bawaan 2 dan 17)."""
+    cfg = settings or {}
+    return (
+        resolve_example_row(
+            cfg.get("sekre_sheet_kk_example_row"), DEFAULT_KK_EXAMPLE_ROW
+        ),
+        resolve_example_row(
+            cfg.get("sekre_sheet_dib_example_row"), DEFAULT_DIB_EXAMPLE_ROW
+        ),
+    )
 
 
 def _normalize_header(value: Any) -> str:
@@ -190,17 +222,22 @@ def _derive_request_id(common: Dict[str, Any], items: List[Dict[str, Any]]) -> s
 
 
 def _cell_data(value: Any) -> Dict[str, Any]:
-    """Nilai Python -> CellData untuk ``updateCells`` (tanpa input USER_ENTERED)."""
+    """Nilai Python -> CellData untuk ``updateCells`` (tanpa input USER_ENTERED).
+
+    Teks biasa selalu memakai ``stringValue`` sehingga tidak dianggap rumus dan
+    tidak perlu apostrof pengaman (``"-"`` tetap ``"-"``). Hanya sel yang
+    ditandai :class:`_SheetFormula` (rumus buatan aplikasi) yang menjadi
+    ``formulaValue``.
+    """
     if value is None or (isinstance(value, str) and value == ""):
         return {}
+    if isinstance(value, _SheetFormula):
+        return {"userEnteredValue": {"formulaValue": str(value)}}
     if isinstance(value, bool):
         return {"userEnteredValue": {"boolValue": value}}
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return {"userEnteredValue": {"numberValue": value}}
-    text = str(value)
-    if text.startswith("="):
-        return {"userEnteredValue": {"formulaValue": text}}
-    return {"userEnteredValue": {"stringValue": text}}
+    return {"userEnteredValue": {"stringValue": str(value)}}
 
 
 def _grid_range(sheet_id: int, first_row: int, row_count: int, columns: int) -> Dict[str, Any]:
@@ -331,24 +368,26 @@ def build_kk_row(common: Dict[str, Any], row_number: int, separator: str = ",") 
     tingkat = _clean(common.get("tingkat_perkembangan")) or "Asli"
     row[0] = _to_serial(common.get("tanggal_agenda") or common.get("tanggal_surat"))
     row[1] = int(common.get("agenda_number") or 0) or ""
-    row[3] = sanitize_sheet_value(_clean(common.get("asal_surat")))
-    row[4] = sanitize_sheet_value(_clean(common.get("nomor_surat")))
-    row[5] = sanitize_sheet_value(_clean(common.get("hal")))
-    row[6] = sanitize_sheet_value(_clean(common.get("lampiran")) or "-")
-    row[7] = sanitize_sheet_value(_clean(common.get("jenis_surat")) or "Disposisi")
-    row[8] = sanitize_sheet_value(_clean(common.get("sifat")) or "Biasa")
-    row[9] = build_kk_classification_formula(row=row_number, separator=separator)
-    row[10] = "Asli" if tingkat == "Asli & Copy" else sanitize_sheet_value(tingkat)
-    row[11] = sanitize_sheet_value(_clean(common.get("kategori")) or "Intern")
+    row[3] = clean_sheet_text(_clean(common.get("asal_surat")))
+    row[4] = clean_sheet_text(_clean(common.get("nomor_surat")))
+    row[5] = clean_sheet_text(_clean(common.get("hal")))
+    row[6] = clean_sheet_text(_clean(common.get("lampiran")) or "-")
+    row[7] = clean_sheet_text(_clean(common.get("jenis_surat")) or "Disposisi")
+    row[8] = clean_sheet_text(_clean(common.get("sifat")) or "Biasa")
+    row[9] = _SheetFormula(
+        build_kk_classification_formula(row=row_number, separator=separator)
+    )
+    row[10] = "Asli" if tingkat == "Asli & Copy" else clean_sheet_text(tingkat)
+    row[11] = clean_sheet_text(_clean(common.get("kategori")) or "Intern")
     row[12] = _to_serial(common.get("tanggal_agenda") or common.get("tanggal_surat"))
-    row[13] = sanitize_sheet_value(_clean(common.get("nomor_surat_tugas")))
+    row[13] = clean_sheet_text(_clean(common.get("nomor_surat_tugas")))
     row[14] = bool(common.get("digitalisasi"))
-    row[15] = sanitize_sheet_value(
+    row[15] = clean_sheet_text(
         _clean(common.get("link_display")) or _clean(common.get("agenda_number"))
     )
     row[16] = False
     row[21] = ""
-    row[22] = sanitize_sheet_value(_clean(common.get("bentuk_surat")) or "Pdf")
+    row[22] = clean_sheet_text(_clean(common.get("bentuk_surat")) or "Pdf")
     return row
 
 
@@ -367,31 +406,31 @@ def build_dib_rows(
         row: List[Any] = [""] * DIB_COLUMNS
         if index == 0:
             row[0] = no_berkas
-        row[1] = sanitize_sheet_value(kode)
-        row[4] = sanitize_sheet_value(_clean(common.get("hal")))
+        row[1] = clean_sheet_text(kode)
+        row[4] = clean_sheet_text(_clean(common.get("hal")))
         row[5] = max(1, int(item.get("no_item") or (index + 1)))
-        row[6] = sanitize_sheet_value(_clean(item.get("uraian")))
+        row[6] = clean_sheet_text(_clean(item.get("uraian")))
         row[7] = _to_serial(
             item.get("tanggal_surat")
             or common.get("tanggal_surat")
             or common.get("tanggal_agenda")
         )
-        row[8] = sanitize_sheet_value(
+        row[8] = clean_sheet_text(
             _clean(item.get("tingkat")) or _clean(common.get("tingkat_perkembangan")) or "Asli"
         )
         row[9] = max(1, int(item.get("jumlah") or 1))
-        row[10] = sanitize_sheet_value(_clean(common.get("unit_pengolah")) or "Tata Usaha")
-        row[11] = sanitize_sheet_value(
+        row[10] = clean_sheet_text(_clean(common.get("unit_pengolah")) or "Tata Usaha")
+        row[11] = clean_sheet_text(
             _clean(common.get("lokasi_simpan")) or "Drive Kesekretariatan"
         )
-        row[16] = sanitize_sheet_value(_clean(common.get("rak")))
-        row[17] = sanitize_sheet_value(_clean(common.get("box")))
-        row[18] = sanitize_sheet_value(_clean(common.get("folder")))
-        row[19] = sanitize_sheet_value(_clean(common.get("keterangan")))
+        row[16] = clean_sheet_text(_clean(common.get("rak")))
+        row[17] = clean_sheet_text(_clean(common.get("box")))
+        row[18] = clean_sheet_text(_clean(common.get("folder")))
+        row[19] = clean_sheet_text(_clean(common.get("keterangan")))
 
         formulas = build_dib_formulas(row=row_number, separator=separator)
         for letter, column_index in (("C", 2), ("D", 3), ("M", 12), ("N", 13), ("O", 14), ("P", 15)):
-            row[column_index] = formulas[letter]
+            row[column_index] = _SheetFormula(formulas[letter])
         rows.append(row)
     return rows
 
@@ -405,6 +444,8 @@ def write_bundle(
     transport=None,
     client: Optional[SheetsApiClient] = None,
     request_id: Optional[str] = None,
+    kk_example_row: Any = DEFAULT_KK_EXAMPLE_ROW,
+    dib_example_row: Any = DEFAULT_DIB_EXAMPLE_ROW,
 ) -> Dict[str, Any]:
     """Tulis satu bundle (KK + DIB) dalam satu batchUpdate; kembalikan baris tertulis."""
     common = bundle.get("common") if isinstance(bundle.get("common"), dict) else bundle
@@ -496,7 +537,7 @@ def write_bundle(
     requests.extend(
         _copy_requests(
             kk_sheet_id,
-            kk_state["last_payload_row"] if kk_state["last_payload_row"] >= kk_state["first_data_row"] else None,
+            resolve_example_row(kk_example_row, DEFAULT_KK_EXAMPLE_ROW),
             kk_row_number,
             1,
             KK_COLUMNS,
@@ -505,7 +546,7 @@ def write_bundle(
     requests.extend(
         _copy_requests(
             dib_sheet_id,
-            dib_state["last_payload_row"] if dib_state["last_payload_row"] >= dib_state["first_data_row"] else None,
+            resolve_example_row(dib_example_row, DEFAULT_DIB_EXAMPLE_ROW),
             dib_row_number,
             len(dib_rows),
             DIB_COLUMNS,
@@ -532,6 +573,8 @@ def write_bundle(
 
 
 __all__ = [
+    "DEFAULT_DIB_EXAMPLE_ROW",
+    "DEFAULT_KK_EXAMPLE_ROW",
     "DIB_COLUMNS",
     "KK_COLUMNS",
     "METADATA_KEY",
@@ -540,5 +583,7 @@ __all__ = [
     "SheetsWriteError",
     "build_dib_rows",
     "build_kk_row",
+    "example_rows_from_settings",
+    "resolve_example_row",
     "write_bundle",
 ]

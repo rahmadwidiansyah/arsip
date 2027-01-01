@@ -646,17 +646,22 @@ class SekreService:
         direct = None
         try:
             from core.engine import google_credentials as google_creds
-            from .sheets_writer import write_bundle
+            from .sheets_writer import example_rows_from_settings, write_bundle
 
             config = google_creds.load_config()
             if config.get("configured"):
                 access = google_creds.get_access_token()
+                kk_example_row, dib_example_row = example_rows_from_settings(
+                    load_settings()
+                )
                 direct = write_bundle(
                     access,
                     config.get("spreadsheet_url") or "",
                     bundle_data,
                     separator=_separator_from_settings(),
                     request_id=request_id,
+                    kk_example_row=kk_example_row,
+                    dib_example_row=dib_example_row,
                 )
         except Exception as exc:  # noqa: BLE001 - OAuth gagal: fallback ke Apps Script
             logger.warning("Google Sheets API langsung gagal: %s", exc)

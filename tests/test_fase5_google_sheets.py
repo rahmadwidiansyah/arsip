@@ -251,6 +251,7 @@ class SanitizeTests(unittest.TestCase):
         self.assertEqual(sanitize_sheet_value("=IMPORTXML(\"x\",\"y\")"), "'=IMPORTXML(\"x\",\"y\")")
         self.assertEqual(sanitize_sheet_value("+1+1"), "'+1+1")
         self.assertEqual(sanitize_sheet_value("-2"), "'-2")
+        self.assertEqual(sanitize_sheet_value("-"), "-")
         self.assertEqual(sanitize_sheet_value("@x"), "'@x")
         self.assertEqual(sanitize_sheet_value(312), 312)
         self.assertEqual(sanitize_sheet_value("312"), "312")
@@ -448,9 +449,15 @@ class SheetsWriterTests(unittest.TestCase):
         first_dib = dib_rows[0]["values"]
         second_dib = dib_rows[1]["values"]
         self.assertEqual(len(first_dib), 20)
-        # Uraian berbahaya disanitasi menjadi teks, bukan formula.
-        self.assertEqual(self._cell(first_dib[6]), ("stringValue", "'=SUM(A1:A9)"))
+        # Nilai "-" dan teks berawalan "=" tetap teks apa adanya (stringValue
+        # tidak dianggap rumus, jadi tanpa apostrof pengaman).
+        self.assertEqual(self._cell(kk_values[6]), ("stringValue", "-"))
+        self.assertEqual(self._cell(first_dib[6]), ("stringValue", "=SUM(A1:A9)"))
         self.assertEqual(self._cell(second_dib[6]), ("stringValue", "Nota dinas"))
+        for cell in (kk_values + first_dib + second_dib):
+            kind, value = self._cell(cell)
+            if kind == "stringValue":
+                self.assertFalse(str(value).startswith("'"))
         # Rumus DIB menunjuk baris masing-masing.
         self.assertEqual(self._cell(first_dib[2])[0], "formulaValue")
         self.assertIn("B8", self._cell(first_dib[2])[1])
@@ -465,11 +472,11 @@ class SheetsWriterTests(unittest.TestCase):
         ]
         self.assertEqual(len(validation_copies), 3)  # 1 KK + 2 baris DIB
         kk_copy = next(c for c in validation_copies if c["source"]["sheetId"] == self.KK_SHEET_ID)
-        self.assertEqual(kk_copy["source"]["startRowIndex"], 5)  # baris contoh 6
+        self.assertEqual(kk_copy["source"]["startRowIndex"], 1)  # baris contoh tetap 2
         self.assertEqual(kk_copy["destination"]["startRowIndex"], 6)  # baris baru 7
         dib_copies = [c for c in validation_copies if c["source"]["sheetId"] == self.DIB_SHEET_ID]
         self.assertEqual([c["destination"]["startRowIndex"] for c in dib_copies], [7, 8])
-        self.assertTrue(all(c["source"]["startRowIndex"] == 6 for c in dib_copies))  # contoh baris 7
+        self.assertTrue(all(c["source"]["startRowIndex"] == 16 for c in dib_copies))  # contoh baris 17
         format_copies = [
             r["copyPaste"]
             for r in requests
@@ -491,6 +498,58 @@ class SheetsWriterTests(unittest.TestCase):
         dib_meta = next(m for m in metadata if m["location"]["dimensionRange"]["sheetId"] == self.DIB_SHEET_ID)
         self.assertEqual(dib_meta["location"]["dimensionRange"]["startIndex"], 7)
         self.assertEqual(dib_meta["location"]["dimensionRange"]["endIndex"], 9)
+
+    def test_baris_contoh_dropdown_bisa_diubah_dan_default_2_dan_17(self) -> None:
+        from modules.sekre.sheets_writer import write_bundle
+
+        state, transport = self._fake_google()
+        write_bundle(
+            "token-abc",
+            self.SPREADSHEET_URL,
+            self.BUNDLE,
+            transport=transport,
+            request_id="req-contoh-custom",
+            kk_example_row=4,
+            dib_example_row=20,
+        )
+        requests = state["batch"][0]["requests"]
+        copies = [
+            r["copyPaste"]
+            for r in requests
+            if "copyPaste" in r
+            and r["copyPaste"]["pasteType"] == "PASTE_DATA_VALIDATION"
+        ]
+        kk_copy = next(
+            c for c in copies if c["source"]["sheetId"] == self.KK_SHEET_ID
+        )
+        self.assertEqual(kk_copy["source"]["startRowIndex"], 3)  # baris 4
+        dib_copy = next(
+            c for c in copies if c["source"]["sheetId"] == self.DIB_SHEET_ID
+        )
+        self.assertEqual(dib_copy["source"]["startRowIndex"], 19)  # baris 20
+
+        # Nilai pengaturan tidak valid/kosong kembali ke bawaan 2 dan 17.
+        from modules.sekre.sheets_writer import example_rows_from_settings
+
+        self.assertEqual(example_rows_from_settings({}), (2, 17))
+        self.assertEqual(
+            example_rows_from_settings(
+                {
+                    "sekre_sheet_kk_example_row": 4,
+                    "sekre_sheet_dib_example_row": 20,
+                }
+            ),
+            (4, 20),
+        )
+        self.assertEqual(
+            example_rows_from_settings(
+                {
+                    "sekre_sheet_kk_example_row": "rusak",
+                    "sekre_sheet_dib_example_row": 0,
+                }
+            ),
+            (2, 17),
+        )
 
     def test_retry_id_sama_dideduplikasi_tanpa_tulis_ulang(self) -> None:
         from modules.sekre.sheets_writer import write_bundle
@@ -543,7 +602,12 @@ class SyncBackendTests(unittest.TestCase):
         import tests.test_phase4_sekre as helper_mod
 
         factory, _root = helper_mod._make_temp_db(self)
-        settings = {"sekre_no_berkas_terakhir": "0", "sekre_tsv_separator": ";"}
+        settings = {
+            "sekre_no_berkas_terakhir": "0",
+            "sekre_tsv_separator": ";",
+            "sekre_sheet_kk_example_row": 4,
+            "sekre_sheet_dib_example_row": 20,
+        }
         with (
             patch("modules.sekre.service.SessionLocal", factory),
             patch("modules.sekre.service.init_db", lambda: None),
@@ -612,6 +676,9 @@ class SyncBackendTests(unittest.TestCase):
             # request_id unik bundle diteruskan ke penulis untuk anti-dobel.
             self.assertTrue(written["kwargs"].get("request_id"))
             self.assertEqual(res["requestId"], written["kwargs"]["request_id"])
+            # Baris contoh dropdown dari pengaturan ikut diteruskan.
+            self.assertEqual(written["kwargs"].get("kk_example_row"), 4)
+            self.assertEqual(written["kwargs"].get("dib_example_row"), 20)
             updated = sekre_service.get_bundle(bundle_id)
             self.assertEqual(updated["sync_status"], "sent")
 

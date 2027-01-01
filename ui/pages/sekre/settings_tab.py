@@ -218,6 +218,20 @@ class SekreSettingsTab(QWidget):
         self.def_box_edit = QLineEdit()
         self.def_folder_edit = QLineEdit()
         self.def_ket_edit = QLineEdit()
+        self.sheet_kk_example_spin = QSpinBox()
+        self.sheet_kk_example_spin.setRange(1, 10000)
+        self.sheet_kk_example_spin.setValue(2)
+        self.sheet_kk_example_spin.setMaximumWidth(200)
+        self.sheet_kk_example_spin.setToolTip(
+            "Baris contoh DISPOSISI untuk menyalin dropdown & format ke baris baru."
+        )
+        self.sheet_dib_example_spin = QSpinBox()
+        self.sheet_dib_example_spin.setRange(1, 10000)
+        self.sheet_dib_example_spin.setValue(17)
+        self.sheet_dib_example_spin.setMaximumWidth(200)
+        self.sheet_dib_example_spin.setToolTip(
+            "Baris contoh Master DIB untuk menyalin dropdown & format ke baris baru."
+        )
 
         add_default_field(0, 0, "Unit pengolah bawaan", self.def_unit_edit)
         add_default_field(0, 1, "Lokasi simpan bawaan", self.def_lokasi_edit)
@@ -229,6 +243,12 @@ class SekreSettingsTab(QWidget):
         add_default_field(3, 1, "No. box bawaan", self.def_box_edit)
         add_default_field(4, 0, "No. folder bawaan", self.def_folder_edit)
         add_default_field(4, 1, "Keterangan bawaan", self.def_ket_edit)
+        add_default_field(
+            5, 0, "Baris contoh dropdown KK (DISPOSISI)", self.sheet_kk_example_spin
+        )
+        add_default_field(
+            5, 1, "Baris contoh dropdown DIB (Master DIB)", self.sheet_dib_example_spin
+        )
         defaults_layout.addLayout(grid)
 
         def_btn_row = QHBoxLayout()
@@ -436,6 +456,20 @@ class SekreSettingsTab(QWidget):
         self.def_box_edit.setText(str(settings.get("sekre_default_box", "") or ""))
         self.def_folder_edit.setText(str(settings.get("sekre_default_folder", "") or ""))
         self.def_ket_edit.setText(str(settings.get("sekre_default_keterangan", "") or ""))
+        try:
+            kk_example_row = max(
+                1, int(settings.get("sekre_sheet_kk_example_row", 2) or 2)
+            )
+        except (TypeError, ValueError):
+            kk_example_row = 2
+        try:
+            dib_example_row = max(
+                1, int(settings.get("sekre_sheet_dib_example_row", 17) or 17)
+            )
+        except (TypeError, ValueError):
+            dib_example_row = 17
+        self.sheet_kk_example_spin.setValue(kk_example_row)
+        self.sheet_dib_example_spin.setValue(dib_example_row)
         for combo, key, fallback in (
             (self.def_tingkat_combo, "sekre_default_tingkat", "Asli"),
             (self.def_bentuk_combo, "sekre_default_bentuk", "Pdf"),
@@ -534,6 +568,8 @@ class SekreSettingsTab(QWidget):
                 "sekre_default_box": self.def_box_edit.text().strip(),
                 "sekre_default_folder": self.def_folder_edit.text().strip(),
                 "sekre_default_keterangan": self.def_ket_edit.text().strip(),
+                "sekre_sheet_kk_example_row": self.sheet_kk_example_spin.value(),
+                "sekre_sheet_dib_example_row": self.sheet_dib_example_spin.value(),
             }
         )
         save_settings(settings)

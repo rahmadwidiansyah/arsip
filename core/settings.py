@@ -52,6 +52,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "sekre_default_box": "",
     "sekre_default_folder": "",
     "sekre_default_keterangan": "",
+    "sekre_sheet_kk_example_row": 2,
+    "sekre_sheet_dib_example_row": 17,
     "theme": "light",
     "first_run_completed": False,
     # Status setup per modul. Akun AI/model/routing tetap global sehingga
@@ -72,7 +74,11 @@ _BOOL_KEYS = {
     "tu_setup_completed",
     "sekre_setup_completed",
 }
-_INT_KEYS = {"llm_timeout"}
+_INT_KEYS = {
+    "llm_timeout",
+    "sekre_sheet_kk_example_row",
+    "sekre_sheet_dib_example_row",
+}
 _FLOAT_KEYS = {"confidence_threshold"}
 _SECRET_FIELDS = set(SECRET_SETTING_FIELDS)
 _DISPOSITION_NUMBER_CHOICES = {"nomor_surat", "nomor_agenda"}
@@ -97,6 +103,8 @@ def _coerce(key: str, value: Any) -> Any:
             return default
         if key == "llm_timeout":
             return max(1, min(3600, number))
+        if key in {"sekre_sheet_kk_example_row", "sekre_sheet_dib_example_row"}:
+            return max(1, number)
         return number
     if key in _FLOAT_KEYS:
         try:

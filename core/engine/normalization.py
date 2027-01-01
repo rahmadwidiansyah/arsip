@@ -47,25 +47,44 @@ def normalize_document_type(value: Any) -> str:
     return _text(value).upper()
 
 
+def clean_sheet_text(value: Any) -> Any:
+    """Buang karakter kontrol ilegal tanpa menambah apostrof pengaman."""
+    if value is None or not isinstance(value, str):
+        return value
+    return _XML_ILLEGAL_RE.sub("", value)
+
+
+def _needs_formula_guard(cleaned: str) -> bool:
+    stripped = cleaned.lstrip(" \t\r\n")
+    if not stripped or stripped == "-":
+        return False
+    return stripped[:1] in _FORMULA_PREFIXES
+
+
 def sanitize_spreadsheet_cell(value: Any) -> Any:
     """Cegah formula injection pada sel teks spreadsheet.
 
     Nilai non-teks (angka, tanggal) dibiarkan apa adanya. Teks yang diawali
-    karakter pemicu formula diberi awalan apostrof agar dibaca sebagai teks.
+    karakter pemicu formula diberi awalan apostrof agar dibaca sebagai teks;
+    tanda hubung tunggal ``"-"`` (placeholder lazim) dibiarkan apa adanya.
     """
     if value is None or not isinstance(value, str):
         return value
-    cleaned = _XML_ILLEGAL_RE.sub("", value)
-    if cleaned.lstrip(" \t\r\n")[:1] in _FORMULA_PREFIXES:
+    cleaned = clean_sheet_text(value)
+    if _needs_formula_guard(cleaned):
         return "'" + cleaned
     return cleaned
 
 
 def sanitize_xlsx_text(value: Any) -> Any:
-    """Bersihkan karakter kontrol dan formula injection untuk sel XLSX."""
+    """Bersihkan karakter kontrol dan formula injection untuk sel XLSX.
+
+    Sama seperti :func:`sanitize_spreadsheet_cell`, placeholder ``"-"`` tetap
+    ditulis sebagai ``"-"`` tanpa apostrof.
+    """
     if value is None or not isinstance(value, str):
         return value
-    cleaned = _XML_ILLEGAL_RE.sub("", value)
-    if cleaned.lstrip(" \t\r\n")[:1] in _FORMULA_PREFIXES:
+    cleaned = clean_sheet_text(value)
+    if _needs_formula_guard(cleaned):
         return "'" + cleaned
     return cleaned
