@@ -44,15 +44,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     raw_args = list(sys.argv if argv is None else argv)
     # Mode smoke test (dipakai CI): OCR, worker, dan jendela utama diuji lalu
-    # keluar. Dilewati sebelum startup Velopack agar tidak ada auto-update.
+    # keluar tanpa memicu pengecekan update.
     if "--smoke" in raw_args:
         return _run_smoke_test()
-
-    # Velopack: logika startup harus pertama (bisa restart proses untuk update).
-    # No-op saat dijalankan dari source, mode smoke, atau paket .deb.
-    from core.updater import run_velopack_startup
-
-    run_velopack_startup()
 
     from PySide6.QtWidgets import QApplication, QMessageBox
 

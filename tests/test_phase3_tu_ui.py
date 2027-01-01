@@ -457,7 +457,7 @@ class TuUiHeadlessTests(unittest.TestCase):
 
         tab.select_item(1)
         self.assertEqual(tab.viewer.current_page(), 3)
-        tab.item_list.setCurrentRow(0)
+        tab.item_selector.setCurrentIndex(0)
         self.assertEqual(tab.viewer.current_page(), 1)
 
         before = tab.item_field("uraian_informasi")
@@ -465,6 +465,7 @@ class TuUiHeadlessTests(unittest.TestCase):
         after = tab.item_field("uraian_informasi")
         self.assertIn("Perubahan Jadwal", after)
         self.assertNotEqual(before, after)
+        self.assertIn("Perubahan Jadwal", tab.item_selector.currentText())
 
         tab.set_item_field("uraian_informasi", "uraian manual")
         tab.set_item_field("perihal", "Hal Baru")

@@ -2,8 +2,8 @@
 # PyInstaller spec untuk OCR Arsip (desktop).
 #
 # Build di OS target (Windows untuk installer .exe, Linux untuk AppImage).
-# Output --onedir (COLLECT) WAJIB: Velopack mem-paket dan meng-update sebuah
-# folder, tidak kompatibel dengan --onefile.
+# Output --onedir (COLLECT) WAJIB: installer Velopack mem-paket sebuah folder,
+# tidak kompatibel dengan --onefile.
 #
 # Data termuat:
 # - pyproject.toml (sumber tunggal versi, dibaca core/version.py setelah dibekukan)
@@ -48,7 +48,6 @@ a = Analysis(
         'onnxruntime',
         'keyring.backends',
         'platformdirs',
-        'velopack',
         'core.version',
     ] + rapidocr_hiddenimports,
     hookspath=[],

@@ -1,8 +1,9 @@
-"""Integrasi pembaruan aplikasi: Velopack (Windows/AppImage) dan .deb Linux.
+"""Integrasi pembaruan aplikasi dengan aset unduhan pada GitHub Releases.
 
 Alur sesuai ketentuan rilis:
-- Build Windows/AppImage memakai Velopack ``GithubSource`` dari velopack PyPI,
-  tanpa token, tanpa prerelease.
+- Windows mengunduh installer Velopack versi terbaru, lalu menjalankannya
+  secara senyap setelah pemeriksaan versi di GitHub Releases.
+- AppImage Linux diganti secara atomik di lokasi asal setelah unduhan.
 - Build paket ``.deb`` (amd64/arm64) tidak memakai Velopack: pembaruan dicek
   dari GitHub Releases, diunduh sesuai arsitektur, diverifikasi checksum
   SHA-256 (``SHA256SUMS``), lalu dipasang melalui ``pkexec`` dengan
@@ -13,8 +14,8 @@ Alur sesuai ketentuan rilis:
 - Di luar build termuat (jalankan dari source) semua operasi dilewati dan
   dilaporkan ``supported=False``.
 
-Versi yang terpakai harus sama dengan paket ``velopack`` PyPI dan alat ``vpk``
-(CI memintanya dari NuGet, keduanya 1.2.161).
+Velopack hanya digunakan sebagai alat pembuat installer di CI; aset internal
+Velopack tidak dipublikasikan.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ import logging
 import os
 import platform
 import shutil
+import stat
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -32,13 +34,8 @@ from typing import Any, Callable, Optional
 
 logger = logging.getLogger("ocr-arsip.updater")
 
-# Identitas rilis. Harus sama di:
-# - ``GithubSource`` di modul ini,
-# - ``vpk pack --packId`` di CI,
-# - file rilis GitHub.
-GITHUB_REPO_URL = "https://github.com/rahmadwidiansyah/arsip"
+# API release untuk pembaruan aset publik.
 GITHUB_API_URL = "https://api.github.com/repos/rahmadwidiansyah/arsip"
-VELOPACK_PACK_ID = "TVRI.JawaTengah.OCR-Arsip"
 
 # Jeda minimal antar pengecekan otomatis (detik). 6 jam sesuai ketentuan.
 AUTO_CHECK_INTERVAL_SECONDS = 6 * 60 * 60
@@ -50,6 +47,7 @@ DEB_CHECKSUM_ASSET = "SHA256SUMS"
 
 # Path .deb yang sudah diunduh & diverifikasi, menunggu dipasang.
 _pending_deb_path: Optional[Path] = None
+_pending_installer_path: Optional[Path] = None
 
 _HTTP_HEADERS = {
     "User-Agent": "ocr-arsip-updater",
@@ -84,6 +82,17 @@ class _DebRelease:
     asset_name: str
     asset_url: str
     checksum_url: str
+
+
+@dataclass
+class _InstallerRelease:
+    """Installer atau AppImage terbaru yang dipublikasikan untuk pengguna."""
+
+    tag: str
+    version: str
+    release_notes: str
+    asset_name: str
+    asset_url: str
 
 
 def is_frozen() -> bool:
@@ -295,19 +304,78 @@ def _check_deb_for_updates() -> UpdateCheckResult:
     )
 
 
-def _build_update_manager() -> Any:
-    from velopack import GithubSource, UpdateManager
+def _installer_asset_name(version: str) -> Optional[str]:
+    if sys.platform == "win32":
+        return f"OCRArsip-{version}-win-x64-Setup.exe"
+    if sys.platform.startswith("linux") and os.environ.get("APPIMAGE"):
+        return f"OCRArsip-{version}-linux-x64.AppImage"
+    return None
 
-    source = GithubSource(GITHUB_REPO_URL, access_token=None, prerelease=False)
-    return UpdateManager(source)
+
+def _get_latest_installer_release() -> _InstallerRelease:
+    payload = _fetch_latest_release_payload()
+    tag = str(payload.get("tag_name") or "").strip()
+    version = tag.lstrip("vV")
+    if not version:
+        raise RuntimeError("Tag rilis terbaru tidak valid.")
+    expected_name = _installer_asset_name(version)
+    if expected_name is None:
+        raise RuntimeError("Pembaruan otomatis tidak didukung untuk instalasi ini.")
+    assets = [item for item in (payload.get("assets") or []) if isinstance(item, dict)]
+    asset = next(
+        (item for item in assets if str(item.get("name") or "") == expected_name),
+        None,
+    )
+    if asset is None:
+        raise RuntimeError(f"Aset {expected_name} tidak ditemukan di rilis {tag}.")
+    asset_url = str(asset.get("browser_download_url") or "")
+    if not asset_url:
+        raise RuntimeError(f"URL unduhan {expected_name} tidak tersedia.")
+    return _InstallerRelease(
+        tag=tag,
+        version=version,
+        release_notes=str(payload.get("body") or ""),
+        asset_name=expected_name,
+        asset_url=asset_url,
+    )
+
+
+def _check_installer_for_updates() -> UpdateCheckResult:
+    current = app_version()
+    try:
+        release = _get_latest_installer_release()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Pengecekan pembaruan gagal: %s", exc)
+        return UpdateCheckResult(
+            supported=True,
+            has_update=False,
+            current_version=current,
+            error=str(exc),
+            detail="Pengecekan gagal (mungkin offline).",
+        )
+    if _version_key(release.version) <= _version_key(current):
+        return UpdateCheckResult(
+            supported=True,
+            has_update=False,
+            current_version=current,
+            latest_version=release.version,
+            detail="Sudah versi terbaru.",
+        )
+    return UpdateCheckResult(
+        supported=True,
+        has_update=True,
+        current_version=current,
+        latest_version=release.version,
+        release_notes=release.release_notes,
+        detail="Versi baru tersedia.",
+    )
 
 
 def check_for_updates() -> UpdateCheckResult:
     """Cek ketersediaan versi baru.
 
-    Aman dipanggil dari thread mana pun. Di luar build termuat, atau bila
-    modul ``velopack`` tidak tersedia, mengembalikan ``supported=False``
-    tanpa memicu error — sesuai ketentuan "lewati bila dijalankan dari source".
+    Aman dipanggil dari thread mana pun. Di luar build termuat, mengembalikan
+    ``supported=False`` tanpa memicu error.
     """
     if not is_frozen():
         return UpdateCheckResult(
@@ -325,41 +393,14 @@ def check_for_updates() -> UpdateCheckResult:
         )
     if is_deb_installed():
         return _check_deb_for_updates()
-    try:
-        manager = _build_update_manager()
-        info = manager.check_for_updates()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Pengecekan pembaruan gagal: %s", exc)
+    if _installer_asset_name(app_version()) is None:
         return UpdateCheckResult(
-            supported=True,
+            supported=False,
             has_update=False,
             current_version=app_version(),
-            error=str(exc),
-            detail="Pengecekan gagal (mungkin offline).",
+            detail="Instalasi ini tidak mendukung pembaruan otomatis.",
         )
-    if info is None:
-        return UpdateCheckResult(
-            supported=True,
-            has_update=False,
-            current_version=app_version(),
-            detail="Sudah versi terbaru.",
-        )
-    latest = ""
-    try:
-        target = getattr(info, "TargetFullRelease", None)
-        if target is not None:
-            latest = str(getattr(target, "Version", "") or target)
-    except Exception:  # noqa: BLE001
-        latest = ""
-    notes = str(getattr(info, "ReleaseNotes", "") or "")
-    return UpdateCheckResult(
-        supported=True,
-        has_update=True,
-        current_version=app_version(),
-        latest_version=latest,
-        release_notes=notes,
-        detail="Versi baru tersedia.",
-    )
+    return _check_installer_for_updates()
 
 
 def _download_deb_update(
@@ -418,17 +459,37 @@ def download_updates(progress_callback: Optional[Callable[[int], None]] = None) 
     """
     if is_deb_installed():
         return _download_deb_update(progress_callback=progress_callback)
-    manager = _build_update_manager()
-    info = manager.check_for_updates()
-    if info is None:
+    release = _get_latest_installer_release()
+    if _version_key(release.version) <= _version_key(app_version()):
         raise RuntimeError("Tidak ada pembaruan untuk diunduh.")
+
+    from core.paths import CACHE_DIR
+
+    global _pending_installer_path
+    updates_dir = Path(CACHE_DIR) / "updates"
+    destination = updates_dir / release.asset_name
+    partial = destination.with_name(f"{destination.name}.part")
+    if partial.exists():
+        partial.unlink()
 
     def _report(percent: int) -> None:
         if progress_callback is not None:
             progress_callback(int(percent))
 
-    manager.download_updates(info, progress_callback=_report if progress_callback else None)
-    return info
+    try:
+        _download_file(release.asset_url, partial, progress_callback=_report)
+        partial.replace(destination)
+    except Exception:
+        if partial.exists():
+            partial.unlink()
+        raise
+    _pending_installer_path = destination
+    _report(100)
+    return {
+        "package_format": "windows-installer" if sys.platform == "win32" else "appimage",
+        "path": str(destination),
+        "version": release.version,
+    }
 
 
 def _deb_install_command(path: Path) -> list[str]:
@@ -479,45 +540,38 @@ def _apply_deb_and_restart(restart_args: Optional[list] = None) -> None:
 def apply_and_restart(restart_args: Optional[list] = None) -> None:
     """Pasang pembaruan yang sudah diunduh dan mulai ulang aplikasi.
 
-    Proses tidak kembali setelah fungsi ini (aplikasi di-restart). Dipanggil
-    dari thread utama UI setelah jendela ditutup/disembunyikan, bukan dari
-    thread latar, agar ``pkexec``/``os.execv`` dan penerapan Velopack berjalan
-    di alur utama.
+    Paket `.deb` memasang lalu mengganti proses. Installer Windows atau AppImage
+    baru diluncurkan lalu fungsi kembali agar UI dapat menutup dengan rapi.
+    Dipanggil dari thread utama setelah jendela disembunyikan.
     """
     if is_deb_installed():
         _apply_deb_and_restart(restart_args)
         return
-    manager = _build_update_manager()
-    info = manager.check_for_updates()
-    if info is None:
-        raise RuntimeError("Tidak ada pembaruan untuk dipasang.")
-    if restart_args:
-        manager.apply_updates_and_restart_with_args(info, restart_args)
-    else:
-        manager.apply_updates_and_restart(info)
-
-
-def run_velopack_startup() -> None:
-    """Jalankan logika startup Velopack di titik masuk (sebelum kode aplikasi).
-
-    Sesuai ketentuan: ``multiprocessing.freeze_support()`` →
-    ``velopack.App().run()`` → kode aplikasi. Di luar build termuat, mode smoke,
-    atau paket .deb (updater sendiri via pkexec), fungsi ini no-op.
-    """
-    if not is_frozen():
+    path = _pending_installer_path
+    if path is None or not path.is_file():
+        raise RuntimeError("Tidak ada pembaruan yang sudah diunduh.")
+    if sys.platform == "win32":
+        subprocess.Popen([str(path), "--silent"], close_fds=True)
         return
-    if os.environ.get("OCR_ARSIP_SMOKE") == "1":
+    if sys.platform.startswith("linux"):
+        appimage = os.environ.get("APPIMAGE")
+        if not appimage:
+            raise RuntimeError("Lokasi AppImage yang sedang berjalan tidak diketahui.")
+        current = Path(appimage).resolve()
+        if not current.is_file():
+            raise RuntimeError("Berkas AppImage yang sedang berjalan tidak ditemukan.")
+        candidate = current.with_name(f".{current.name}.update")
+        try:
+            if candidate.exists():
+                candidate.unlink()
+            shutil.copy2(path, candidate)
+            candidate.chmod(candidate.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            os.replace(candidate, current)
+            args = [str(current)] + list(restart_args if restart_args else sys.argv[1:])
+            subprocess.Popen(args, cwd=str(current.parent), close_fds=True)
+        except Exception:
+            if candidate.exists():
+                candidate.unlink()
+            raise
         return
-    if is_deb_installed():
-        return
-    try:
-        import velopack
-    except Exception:  # noqa: BLE001
-        logger.warning("Modul velopack tidak tersedia; lanjut tanpa Velopack.")
-        return
-    try:
-        app = velopack.App()
-        app.set_auto_apply_on_startup(True)
-        app.run()
-    except Exception:  # noqa: BLE001
-        logger.exception("Startup Velopack gagal; aplikasi tetap dijalankan.")
+    raise RuntimeError("Pembaruan otomatis tidak didukung untuk instalasi ini.")

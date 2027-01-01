@@ -28,13 +28,13 @@ class DependencySeparationTests(unittest.TestCase):
         self.assertNotIn("velopack", joined)
         self.assertTrue(core, "requirements-core.txt tidak boleh kosong")
 
-    def test_desktop_menambahkan_pyside_dan_velopack_di_atas_inti(self) -> None:
+    def test_desktop_menambahkan_pyside_di_atas_inti(self) -> None:
         text = (REPO_ROOT / "requirements-desktop.txt").read_text(encoding="utf-8")
         self.assertIn("-r requirements-core.txt", text)
         desktop = _requirements("requirements-desktop.txt")
         joined = " ".join(desktop)
         self.assertIn("PySide6", joined)
-        self.assertIn("velopack==", joined)
+        self.assertNotIn("velopack", joined)
 
     def test_pyproject_dependencies_inti_saja(self) -> None:
         data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -43,7 +43,7 @@ class DependencySeparationTests(unittest.TestCase):
         self.assertNotIn("velopack", deps)
         extra_desktop = " ".join(data["project"]["optional-dependencies"]["desktop"])
         self.assertIn("PySide6", extra_desktop)
-        self.assertIn("velopack==1.2.161", extra_desktop)
+        self.assertNotIn("velopack", extra_desktop)
 
     def test_server_dipisah_dari_pyside(self) -> None:
         server = _requirements("requirements-server.txt")

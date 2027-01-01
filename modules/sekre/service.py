@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -20,6 +21,57 @@ from core.sekre_models import SekreBundle, SekreItem
 
 logger = logging.getLogger("ocr-arsip.sekre.service")
 
+# Header/column maps taken from the supplied KK workbooks. Keep these maps
+# separate: columns N onward differ between the 2026 and 2027 templates.
+KK_YEAR_HEADERS = {
+    2026: (
+        "Tanggal", "Nomor Agenda", "Tanggal Surat", "Asal Surat", "Nomor Surat",
+        "Hal", "Lampiran", "Jenis Surat", "Sifat", "Klasifikasi Surat",
+        "Tingkat Perkembangan", "Kategori", "Tanggal Disposisi",
+        "Nomor Surat Tugas", "Digitalisai", "Link Digitalisai", "Arsip",
+        "Link Arsip", "Tamu", "Tanggal Pelaksanaan", "Waktu", "Tempat",
+        "Bentuk Surat",
+    ),
+    2027: (
+        "Tanggal", "Nomor Agenda", "Tanggal Surat", "Asal Surat", "Nomor Surat",
+        "Hal", "Lampiran", "Jenis Surat", "Sifat", "Klasifikasi Surat",
+        "Tingkat Perkembangan", "Kategori", "Tanggal Disposisi", "Tujuan",
+        "Nomor Surat Tugas", "Digitalisai", "Link Arsip", "Tamu",
+        "Tanggal Pelaksanaan", "Waktu", "Tempat", "Status", "Metode",
+        "Bentuk Surat",
+    ),
+}
+
+KK_YEAR_FIELD_COLUMNS = {
+    2026: {
+        "M": ("Tanggal Disposisi", "tanggal_disposisi"),
+        "N": ("Nomor Surat Tugas", "nomor_surat_tugas"),
+        "O": ("Digitalisai", "digitalisasi"),
+        "P": ("Link Digitalisai", "link_digitalisasi"),
+        "Q": ("Arsip", "arsip"),
+        "R": ("Link Arsip", "link_arsip"),
+        "S": ("Tamu", "tamu"),
+        "T": ("Tanggal Pelaksanaan", "tanggal_pelaksanaan"),
+        "U": ("Waktu", "waktu"),
+        "V": ("Tempat", "tempat"),
+        "W": ("Bentuk Surat", "bentuk_surat"),
+    },
+    2027: {
+        "M": ("Tanggal Disposisi", "tanggal_disposisi"),
+        "N": ("Tujuan", "tujuan"),
+        "O": ("Nomor Surat Tugas", "nomor_surat_tugas"),
+        "P": ("Digitalisai", "digitalisasi"),
+        "Q": ("Link Arsip", "link_arsip"),
+        "R": ("Tamu", "tamu"),
+        "S": ("Tanggal Pelaksanaan", "tanggal_pelaksanaan"),
+        "T": ("Waktu", "waktu"),
+        "U": ("Tempat", "tempat"),
+        "V": ("Status", "status"),
+        "W": ("Metode", "metode"),
+        "X": ("Bentuk Surat", "bentuk_surat"),
+    },
+}
+
 
 class SekreServiceError(RuntimeError):
     pass
@@ -36,6 +88,41 @@ def _safe_int(value: Any, default: int) -> int:
         return int(value)
     except (TypeError, ValueError):
         return default
+
+
+def _json_object(value: Any) -> Dict[str, Any]:
+    if isinstance(value, dict):
+        return dict(value)
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except (TypeError, ValueError):
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
+def _infer_format_year(*dates: Any) -> int:
+    for value in dates:
+        match = re.search(r"\b(20\d{2})\b", _clean(value))
+        if match:
+            year = int(match.group(1))
+            if year in KK_YEAR_HEADERS:
+                return year
+    return 2026
+
+
+def _year_fields_for(bundle: Dict[str, Any], year: int) -> Dict[str, Any]:
+    fields = _json_object(bundle.get("year_fields"))
+    fields.setdefault("tanggal_disposisi", bundle.get("tanggal_agenda", ""))
+    fields.setdefault("nomor_surat_tugas", bundle.get("nomor_surat_tugas", ""))
+    fields.setdefault("digitalisasi", bool(bundle.get("digitalisasi")))
+    if year == 2026:
+        fields.setdefault("link_digitalisasi", bundle.get("link_url", ""))
+    else:
+        fields.setdefault("link_arsip", bundle.get("link_url", ""))
+    fields.setdefault("bentuk_surat", bundle.get("bentuk_surat", "Pdf"))
+    return fields
 
 
 def _norm_date_iso(value: Any) -> str:
@@ -235,6 +322,28 @@ class SekreService:
         tingkat = _clean(common.get("tingkat_perkembangan") or settings.get("sekre_default_tingkat", "Asli")) or "Asli"
         bentuk = _clean(common.get("bentuk_surat") or settings.get("sekre_default_bentuk", "Pdf")) or "Pdf"
         kk_tingkat = "Asli" if tingkat == "Asli & Copy" else tingkat
+        format_year = _safe_int(
+            common.get("format_year") or common.get("tahun_format"),
+            _infer_format_year(tanggal_surat, tanggal_agenda),
+        )
+        if format_year not in KK_YEAR_HEADERS:
+            format_year = _infer_format_year(tanggal_surat, tanggal_agenda)
+        year_fields = _json_object(common.get("year_fields"))
+
+        known_common = {
+            "agenda_number", "no_berkas", "kode_klasifikasi", "tanggal_agenda",
+            "tanggal_surat", "asal_surat", "nomor_surat", "hal", "lampiran",
+            "jenis_surat", "sifat", "kategori", "tingkat_perkembangan", "tingkat_kk",
+            "nomor_surat_tugas", "digitalisasi", "link_display", "link_url",
+            "drive_url", "bentuk_surat", "unit_pengolah", "lokasi_simpan", "rak",
+            "box", "folder", "keterangan", "source_name", "document_id", "penerima",
+            "tipe_dokumen", "tipe_dokumen_lainnya", "format_year", "tahun_format",
+            "year_fields", "extra_data", "items", "id", "state", "sync_status",
+        }
+        extra_data = _json_object(common.get("extra_data"))
+        for key, value in common.items():
+            if key not in known_common:
+                extra_data.setdefault(key, value)
 
         items: List[Dict[str, Any]] = []
         for i, raw in enumerate(items_in):
@@ -244,6 +353,16 @@ class SekreService:
             if not uraian:
                 # fallback sederhana
                 uraian = _clean(raw.get("perihal"))
+            known_item = {
+                "row_index", "no_item", "uraian", "uraian_informasi", "perihal",
+                "tanggal_surat", "tingkat_perkembangan", "tingkat", "jumlah",
+                "jenis_dokumen", "nomor_surat", "dari", "kepada", "page_start",
+                "extra_data", "id", "bundle_id",
+            }
+            item_extra = _json_object(raw.get("extra_data"))
+            for key, value in raw.items():
+                if key not in known_item:
+                    item_extra.setdefault(key, value)
             items.append({
                 "row_index": i,
                 "no_item": _safe_int(raw.get("no_item"), i + 1),
@@ -257,6 +376,7 @@ class SekreService:
                 "kepada": _clean(raw.get("kepada")),
                 "perihal": _clean(raw.get("perihal")),
                 "page_start": _safe_int(raw.get("page_start"), 1),
+                "extra_data": item_extra,
             })
         if not items:
             raise SekreServiceError("Item dokumen tidak valid.")
@@ -294,14 +414,24 @@ class SekreService:
             "document_id": document_id,
             "penerima": format_penerima_list(parse_penerima_list(common.get("penerima") or "")),
             "tipe_dokumen": _clean(common.get("tipe_dokumen") or "Disposisi") or "Disposisi",
+            "tipe_dokumen_lainnya": _clean(common.get("tipe_dokumen_lainnya")),
+            "format_year": format_year,
+            "year_fields": year_fields,
+            "extra_data": extra_data,
             "items": items,
         }
         return bundle
 
     # ---------- build rows ----------
     def build_kk_row(self, bundle: Dict[str, Any]) -> Dict[str, Any]:
-        # 23 kolom A-W (index 1-based in Apps Script)
-        return {
+        year = _safe_int(
+            bundle.get("format_year") or bundle.get("tahun_format"),
+            _infer_format_year(bundle.get("tanggal_surat"), bundle.get("tanggal_agenda")),
+        )
+        if year not in KK_YEAR_HEADERS:
+            year = 2026
+        fields = _year_fields_for(bundle, year)
+        row = {
             "A": bundle["tanggal_agenda"],
             "B": bundle["agenda_number"],
             "C": bundle["tanggal_surat"],
@@ -314,19 +444,24 @@ class SekreService:
             "J_formula": True,  # formula
             "K": bundle["tingkat_kk"],
             "L": bundle["kategori"],
-            "M": bundle["tanggal_agenda"],
-            "N": bundle["nomor_surat_tugas"],
-            "O": bundle["digitalisasi"],
-            "P": bundle["link_display"],
-            "Q": False,
-            "R": "",
-            "S": "",
-            "T": "",
-            "U": "",
-            "V": "",
-            "W": bundle["bentuk_surat"],
-            "link_url": bundle["link_url"],
         }
+        source_keys = {
+            "tanggal_disposisi": "tanggal_agenda",
+            "nomor_surat_tugas": "nomor_surat_tugas",
+            "digitalisasi": "digitalisasi",
+            "link_digitalisasi": "link_url",
+            "bentuk_surat": "bentuk_surat",
+        }
+        if year == 2027:
+            source_keys["link_arsip"] = "link_url"
+        for column, (_header, key) in KK_YEAR_FIELD_COLUMNS[year].items():
+            value = fields.get(key, bundle.get(source_keys.get(key, key), ""))
+            if key == "arsip":
+                value = bool(value)
+            row[column] = value
+        row["link_url"] = bundle.get("link_url", "")
+        row["format_year"] = year
+        return row
 
     def build_dib_rows(self, bundle: Dict[str, Any]) -> List[Dict[str, Any]]:
         rows = []
@@ -363,27 +498,24 @@ class SekreService:
     ) -> str:
         sep = normalize_separator(separator)
         row = self.build_kk_row(bundle)
-        values: List[Any] = [
-            _display_date_ddmmyyyy(row["A"]),
-            row["B"],
-            _display_date_ddmmyyyy(row["C"]),
-            row["D"],
-            row["E"],
-            row["F"],
-            row["G"],
-            row["H"],
-            row["I"],
-            build_kk_classification_formula(row_number, sep),  # J formula
-            row["K"],
-            row["L"],
-            _display_date_ddmmyyyy(row["M"]),
-            row["N"],
-            "TRUE" if row["O"] else "FALSE",
-            row["P"],
-            "FALSE",
-            "", "", "", "", "",  # R..V
-            row["W"],
-        ]
+        year = row["format_year"]
+        columns = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[: len(KK_YEAR_HEADERS[year])]
+        date_columns = {"A", "C", "M"} | {
+            column
+            for column, (_header, key) in KK_YEAR_FIELD_COLUMNS[year].items()
+            if key == "tanggal_pelaksanaan"
+        }
+        values: List[Any] = []
+        for index, column in enumerate(columns, start=1):
+            if index == 10:
+                values.append(build_kk_classification_formula(row_number, sep))
+                continue
+            value = row.get(column, "")
+            if column in date_columns and value:
+                value = _display_date_ddmmyyyy(str(value))
+            if isinstance(value, bool):
+                value = "TRUE" if value else "FALSE"
+            values.append(value)
         cells: List[str] = []
         for idx, value in enumerate(values, start=1):
             allow_formula = idx == 10  # J
@@ -489,6 +621,10 @@ class SekreService:
                     row.document_id = bundle["document_id"]
                 row.penerima = bundle["penerima"]
                 row.tipe_dokumen = bundle["tipe_dokumen"]
+                row.tipe_dokumen_lainnya = bundle["tipe_dokumen_lainnya"]
+                row.format_year = bundle["format_year"]
+                row.year_fields = json.dumps(bundle["year_fields"], ensure_ascii=False, default=str)
+                row.extra_data = json.dumps(bundle["extra_data"], ensure_ascii=False, default=str)
                 row.state = state
                 # Ganti daftar item lama dengan item terbaru.
                 old_items = session.scalars(
@@ -527,6 +663,10 @@ class SekreService:
                     document_id=bundle.get("document_id"),
                     penerima=bundle["penerima"],
                     tipe_dokumen=bundle["tipe_dokumen"],
+                    tipe_dokumen_lainnya=bundle["tipe_dokumen_lainnya"],
+                    format_year=bundle["format_year"],
+                    year_fields=json.dumps(bundle["year_fields"], ensure_ascii=False, default=str),
+                    extra_data=json.dumps(bundle["extra_data"], ensure_ascii=False, default=str),
                     sync_status="local",
                     state=state,
                     created_at=now,
@@ -543,6 +683,7 @@ class SekreService:
                     tanggal_surat=item["tanggal_surat"],
                     tingkat=item["tingkat"],
                     jumlah=item["jumlah"],
+                    extra_data=json.dumps(item["extra_data"], ensure_ascii=False, default=str),
                 ))
             saved_id = row.id
 
@@ -1062,6 +1203,7 @@ class SekreService:
                     "kepada": penerima_text,
                     "perihal": _clean(it.get("perihal") or hal),
                     "page_start": _safe_int(it.get("page_start"), 1),
+                    "extra_data": dict(it),
                 })
                 continue
             uraian_item = _clean(it.get("uraian_informasi") or it.get("perihal"))
@@ -1085,6 +1227,7 @@ class SekreService:
                 "kepada": _clean(it.get("kepada")),
                 "perihal": _clean(it.get("perihal") or hal),
                 "page_start": _safe_int(it.get("page_start"), 1),
+                "extra_data": dict(it),
             })
         if not bundle_items:
             bundle_items = [{
@@ -1099,6 +1242,7 @@ class SekreService:
                 "kepada": "",
                 "perihal": hal,
                 "page_start": 1,
+                "extra_data": {},
             }]
 
         clean_drive_url = _clean(drive_url)
@@ -1129,6 +1273,7 @@ class SekreService:
             "folder": settings.get("sekre_default_folder", ""),
             "keterangan": settings.get("sekre_default_keterangan", ""),
             "source_name": source_name,
+            "ocr_data": extraction,
         }
         return self.normalize_bundle({"common": common, "items": bundle_items})
 

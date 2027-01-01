@@ -1,7 +1,7 @@
 """Penulisan langsung ke Google Sheets API v4 (pengganti Apps Script legacy).
 
 Alur ini menulis satu bundle Sekre ke dua sheet pada spreadsheet terpilih:
-- KK  : sheet ``DISPOSISI`` (23 kolom A..W)
+- KK  : sheet ``DISPOSISI`` (23 kolom A..W untuk 2026, 24 kolom A..X untuk 2027)
 - DIB : sheet ``Master DIB`` (20 kolom A..T)
 
 Aturan keamanan:
@@ -35,11 +35,12 @@ from core.engine.google_sheets import SheetsApiClient, SheetsApiError, extract_s
 from core.engine.normalization import clean_sheet_text
 
 from .formulas import build_dib_formulas, build_kk_classification_formula
+from .service import KK_YEAR_FIELD_COLUMNS, KK_YEAR_HEADERS, _infer_format_year
 
 SHEET_KK = "DISPOSISI"
 SHEET_DIB = "Master DIB"
 
-KK_COLUMNS = 23  # A..W
+KK_COLUMNS = 24  # A..X (2027); 2026 rows are written as A..W.
 DIB_COLUMNS = 20  # A..T
 
 # Baris contoh tetap untuk salin dropdown/format (bisa diubah di pengaturan).
@@ -363,8 +364,14 @@ def _matched_rows(
 
 
 def build_kk_row(common: Dict[str, Any], row_number: int, separator: str = ",") -> List[Any]:
-    """Susun satu baris KK (23 kolom) sesuai pemetaan template Apps Script."""
-    row: List[Any] = [""] * KK_COLUMNS
+    """Susun baris KK memakai kolom eksplisit dari template tahun terpilih."""
+    try:
+        year = int(common.get("format_year") or common.get("tahun_format") or 0)
+    except (TypeError, ValueError):
+        year = 0
+    if year not in KK_YEAR_HEADERS:
+        year = _infer_format_year(common.get("tanggal_surat"), common.get("tanggal_agenda"))
+    row: List[Any] = [""] * len(KK_YEAR_HEADERS[year])
     tingkat = _clean(common.get("tingkat_perkembangan")) or "Asli"
     row[0] = _to_serial(common.get("tanggal_agenda") or common.get("tanggal_surat"))
     row[1] = int(common.get("agenda_number") or 0) or ""
@@ -379,15 +386,34 @@ def build_kk_row(common: Dict[str, Any], row_number: int, separator: str = ",") 
     )
     row[10] = "Asli" if tingkat == "Asli & Copy" else clean_sheet_text(tingkat)
     row[11] = clean_sheet_text(_clean(common.get("kategori")) or "Intern")
-    row[12] = _to_serial(common.get("tanggal_agenda") or common.get("tanggal_surat"))
-    row[13] = clean_sheet_text(_clean(common.get("nomor_surat_tugas")))
-    row[14] = bool(common.get("digitalisasi"))
-    row[15] = clean_sheet_text(
-        _clean(common.get("link_display")) or _clean(common.get("agenda_number"))
-    )
-    row[16] = False
-    row[21] = ""
-    row[22] = clean_sheet_text(_clean(common.get("bentuk_surat")) or "Pdf")
+    fields = common.get("year_fields")
+    if isinstance(fields, str):
+        try:
+            fields = json.loads(fields)
+        except (TypeError, ValueError):
+            fields = {}
+    if not isinstance(fields, dict):
+        fields = {}
+    defaults = {
+        "tanggal_disposisi": common.get("tanggal_agenda") or common.get("tanggal_surat"),
+        "nomor_surat_tugas": common.get("nomor_surat_tugas", ""),
+        "digitalisasi": bool(common.get("digitalisasi")),
+        "bentuk_surat": common.get("bentuk_surat") or "Pdf",
+    }
+    if year == 2026:
+        defaults["link_digitalisasi"] = common.get("link_url", "")
+    else:
+        defaults["link_arsip"] = common.get("link_url", "")
+    for column, (_header, key) in KK_YEAR_FIELD_COLUMNS[year].items():
+        value = fields.get(key, defaults.get(key, ""))
+        index = ord(column) - ord("A")
+        if key in {"tanggal_disposisi", "tanggal_pelaksanaan"}:
+            value = _to_serial(value)
+        elif key == "digitalisasi":
+            value = bool(value)
+        else:
+            value = clean_sheet_text(_clean(value))
+        row[index] = value
     return row
 
 
@@ -489,7 +515,7 @@ def write_bundle(
     try:
         kk_values = sheets.get_values(
             spreadsheet_id,
-            f"'{SHEET_KK}'!A1:W{KK_LAST_ROW_SCAN}",
+            f"'{SHEET_KK}'!A1:X{KK_LAST_ROW_SCAN}",
             transport=transport,
         )
         dib_values = sheets.get_values(
@@ -528,10 +554,11 @@ def write_bundle(
     dib_row_number = dib_state["next_row"]
     kk_row = build_kk_row(common, kk_row_number, separator=separator)
     dib_rows = build_dib_rows(common, items, dib_row_number, separator=separator)
+    kk_columns = len(kk_row)
 
     # 3) Satu batchUpdate atomik: KK + DIB + dropdown/format + metadata ID unik.
     requests: List[Dict[str, Any]] = [
-        _update_cells_request(kk_sheet_id, kk_row_number, [kk_row], KK_COLUMNS),
+        _update_cells_request(kk_sheet_id, kk_row_number, [kk_row], kk_columns),
         _update_cells_request(dib_sheet_id, dib_row_number, dib_rows, DIB_COLUMNS),
     ]
     requests.extend(
@@ -540,7 +567,7 @@ def write_bundle(
             resolve_example_row(kk_example_row, DEFAULT_KK_EXAMPLE_ROW),
             kk_row_number,
             1,
-            KK_COLUMNS,
+            kk_columns,
         )
     )
     requests.extend(

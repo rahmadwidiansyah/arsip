@@ -33,6 +33,14 @@ SEKRE_BUNDLE_COLUMNS = {
     "kk_row": "INTEGER",
     "dib_rows": "TEXT NOT NULL DEFAULT ''",
     "document_id": "INTEGER",
+    "tipe_dokumen_lainnya": "TEXT NOT NULL DEFAULT ''",
+    "format_year": "INTEGER",
+    "year_fields": "TEXT NOT NULL DEFAULT '{}'",
+    "extra_data": "TEXT NOT NULL DEFAULT '{}'",
+}
+
+SEKRE_ITEM_COLUMNS = {
+    "extra_data": "TEXT NOT NULL DEFAULT '{}'",
 }
 
 
@@ -51,11 +59,19 @@ def ensure_sekre_tables(engine_: Optional[Engine] = None) -> None:
     missing = {
         name: ddl for name, ddl in SEKRE_BUNDLE_COLUMNS.items() if name not in existing
     }
-    if not missing:
+    item_existing = {
+        col["name"] for col in inspector.get_columns("sekre_items")
+    } if "sekre_items" in inspector.get_table_names() else set()
+    item_missing = {
+        name: ddl for name, ddl in SEKRE_ITEM_COLUMNS.items() if name not in item_existing
+    }
+    if not missing and not item_missing:
         return
     with target.begin() as conn:
         for name, ddl in missing.items():
             conn.execute(text(f"ALTER TABLE sekre_bundles ADD COLUMN {name} {ddl}"))
+        for name, ddl in item_missing.items():
+            conn.execute(text(f"ALTER TABLE sekre_items ADD COLUMN {name} {ddl}"))
 
 
 __all__ = ["SEKRE_BUNDLE_COLUMNS", "ensure_sekre_tables"]

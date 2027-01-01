@@ -919,9 +919,13 @@ class MainWindow(QMainWindow):
 
     def _apply_update_now(self) -> None:
         from core.updater import apply_and_restart
+        from PySide6.QtWidgets import QApplication
 
         try:
             apply_and_restart()
+            app = QApplication.instance()
+            if app is not None:
+                app.quit()
         except Exception as exc:  # noqa: BLE001
             self._update_apply_started = False
             self._update_timer.start()

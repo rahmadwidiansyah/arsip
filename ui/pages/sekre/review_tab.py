@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -14,7 +15,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -22,8 +22,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSplitter,
-    QTableWidget,
-    QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -45,6 +44,16 @@ KATEGORI_CHOICES = ["Intern", "Ekstern"]
 TINGKAT_CHOICES = ["Asli", "Copy", "Asli & Copy"]
 BENTUK_CHOICES = ["Pdf", "Fisik", "Pdf & Fisik"]
 TIPE_DOKUMEN_CHOICES = ["Disposisi", "Nota Dinas", "Surat Masuk", "Lainnya"]
+KK_2027_JENIS_SURAT_CHOICES = [
+    "Nota Dinas", "Surat", "Undangan", "Surat Perintah", "Surat Keputusan",
+    "Surat Edaran", "Surat Tugas",
+]
+KK_2027_TUJUAN_CHOICES = [
+    "Kasubag TU", "KPP Umum", "KPP Keuangan", "KPP Teknik", "KPP PU",
+    "KPP Promo", "KPP KMB", "KPP Program", "KPP Berita", "PPK 1", "PPK 2",
+]
+KK_2027_STATUS_CHOICES = ["Hadir", "Tidak Hadir", "Diwakilkan", "Reschedule"]
+KK_2027_METODE_CHOICES = ["Luring", "Daring"]
 
 
 class SekreReviewTab(QWidget):
@@ -62,6 +71,14 @@ class SekreReviewTab(QWidget):
         self._extra_penerima: List[str] = []
         self._penerima_checks: Dict[str, QCheckBox] = {}
         self._updating_penerima = False
+        self._items: List[Dict[str, Any]] = []
+        self._current_item = -1
+        self._loading_item = False
+        self._loading_form = False
+        self._updating_year_from_date = False
+        self._format_year_overridden = False
+        self._extra_data: Dict[str, Any] = {}
+        self._year_fields: Dict[str, Any] = {}
         self._build_ui()
 
     # ------------------------------------------------------------------
@@ -148,13 +165,21 @@ class SekreReviewTab(QWidget):
         save_shortcut = QShortcut(QKeySequence("Ctrl+S"), self)
         save_shortcut.activated.connect(self.save)
 
-    def _build_form_scroll(self) -> QWidget:
-        host = QWidget()
-        layout = QVBoxLayout(host)
-        layout.setContentsMargins(8, 4, 8, 8)
-        layout.setSpacing(8)
+    def _build_form_scroll(self) -> QTabWidget:
+        tabs = QTabWidget()
+        tabs.setObjectName("sekreReviewDataTabs")
+        tabs.setDocumentMode(True)
 
-        def make_card(title_text: str):
+        kk_host = QWidget()
+        kk_layout = QVBoxLayout(kk_host)
+        kk_layout.setContentsMargins(8, 4, 8, 8)
+        kk_layout.setSpacing(8)
+        dib_host = QWidget()
+        dib_layout = QVBoxLayout(dib_host)
+        dib_layout.setContentsMargins(8, 4, 8, 8)
+        dib_layout.setSpacing(8)
+
+        def make_card(target_layout: QVBoxLayout, title_text: str):
             card = QFrame()
             card.setProperty("card", True)
             card_layout = QVBoxLayout(card)
@@ -169,7 +194,7 @@ class SekreReviewTab(QWidget):
             grid.setColumnStretch(0, 1)
             grid.setColumnStretch(1, 1)
             card_layout.addLayout(grid)
-            layout.addWidget(card)
+            target_layout.addWidget(card)
             return grid, card_layout
 
         def add_field(
@@ -191,7 +216,9 @@ class SekreReviewTab(QWidget):
             field_layout.addWidget(widget)
             grid.addWidget(field, row, column, 1, span)
 
-        identity, _identity_layout = make_card("Identitas Surat & Agenda (KK)")
+        identity, _identity_layout = make_card(
+            kk_layout, "Identitas Surat & Agenda (KK)"
+        )
         self.agenda_edit = QLineEdit()
         self.tgl_agenda_edit = QLineEdit()
         self.tgl_agenda_edit.setPlaceholderText("YYYY-MM-DD")
@@ -201,28 +228,40 @@ class SekreReviewTab(QWidget):
         self.nomor_surat_edit = QLineEdit()
         self.hal_edit = QLineEdit()
         self.lampiran_edit = QLineEdit("-")
-        self.jenis_edit = QLineEdit()
+        self.jenis_edit = QComboBox()
+        self.jenis_edit.setEditable(True)
+        self.jenis_edit.addItems(KK_2027_JENIS_SURAT_CHOICES)
+        self.jenis_edit.setToolTip(
+            "Jenis Surat KK 2027 (pilih atau ketik nilai lain): "
+            + ", ".join(KK_2027_JENIS_SURAT_CHOICES)
+        )
         self.penerima_edit = QLineEdit()
         self.penerima_edit.setVisible(False)
         self.sifat_combo = QComboBox()
         self.sifat_combo.addItems(SIFAT_CHOICES)
         self.kategori_combo = QComboBox()
         self.kategori_combo.addItems(KATEGORI_CHOICES)
+        self.tingkat_combo = QComboBox()
+        self.tingkat_combo.addItems(TINGKAT_CHOICES)
         self.tipe_dokumen_combo = QComboBox()
         self.tipe_dokumen_combo.addItems(TIPE_DOKUMEN_CHOICES)
         self.tipe_dokumen_combo.currentTextChanged.connect(self._on_tipe_dokumen_changed)
+        self.tipe_dokumen_lainnya_edit = QLineEdit()
+        self.tipe_dokumen_lainnya_edit.setPlaceholderText("Nama tipe dokumen")
+        self.tipe_dokumen_lainnya_edit.setVisible(False)
 
-        add_field(identity, 0, 0, "Nomor agenda", self.agenda_edit)
-        add_field(identity, 0, 1, "Tanggal agenda", self.tgl_agenda_edit)
-        add_field(identity, 1, 0, "Nomor surat", self.nomor_surat_edit)
-        add_field(identity, 1, 1, "Tanggal surat", self.tgl_surat_edit)
-        add_field(identity, 2, 0, "Dari / asal surat", self.asal_edit, 2)
-        add_field(identity, 3, 0, "Hal / perihal", self.hal_edit, 2)
-        add_field(identity, 4, 0, "Lampiran", self.lampiran_edit)
-        add_field(identity, 4, 1, "Jenis surat", self.jenis_edit)
-        add_field(identity, 5, 0, "Sifat", self.sifat_combo)
-        add_field(identity, 5, 1, "Kategori", self.kategori_combo)
-        add_field(identity, 6, 0, "Tipe dokumen", self.tipe_dokumen_combo, 2)
+        add_field(identity, 0, 0, "Tanggal agenda", self.tgl_agenda_edit)
+        add_field(identity, 0, 1, "Nomor agenda", self.agenda_edit)
+        add_field(identity, 1, 0, "Dari / asal surat", self.asal_edit)
+        add_field(identity, 1, 1, "Nomor surat", self.nomor_surat_edit)
+        add_field(identity, 2, 0, "Hal / perihal", self.hal_edit)
+        add_field(identity, 2, 1, "Lampiran", self.lampiran_edit)
+        add_field(identity, 3, 0, "Jenis surat", self.jenis_edit)
+        add_field(identity, 3, 1, "Sifat", self.sifat_combo)
+        add_field(
+            identity, 4, 0, "Tingkat perkembangan (KK & DIB)", self.tingkat_combo
+        )
+        add_field(identity, 4, 1, "Kategori", self.kategori_combo)
 
         penerima_box = QWidget()
         p_grid = QGridLayout(penerima_box)
@@ -236,93 +275,170 @@ class SekreReviewTab(QWidget):
             cb.toggled.connect(self._on_penerima_toggled)
             self._penerima_checks[name] = cb
             p_grid.addWidget(cb, idx // 2, idx % 2)
-        add_field(identity, 7, 0, "Kepada / Penerima disposisi", penerima_box, 2)
-        identity.addWidget(self.penerima_edit, 8, 0, 1, 2)
+        add_field(identity, 5, 0, "Kepada / Penerima disposisi", penerima_box, 2)
+        identity.addWidget(self.penerima_edit, 6, 0, 1, 2)
 
-        archive, archive_layout = make_card("Klasifikasi & Arsip (DIB)")
-        self.no_berkas_edit = QLineEdit()
-        self.no_berkas_edit.setPlaceholderText("Auto jika kosong")
-        self.tingkat_combo = QComboBox()
-        self.tingkat_combo.addItems(TINGKAT_CHOICES)
-        self.kode_edit = QLineEdit()
-        self.unit_edit = QLineEdit("Tata Usaha")
-        self.lokasi_edit = QLineEdit("Drive Kesekretariatan")
-        self.link_edit = QLineEdit()
-        self.link_edit.setPlaceholderText("https://drive.google.com/...")
+        kk_details, _kk_details_layout = make_card(
+            kk_layout, "Detail Disposisi & Digitalisasi (KK)"
+        )
         self.nomor_surat_tugas_edit = QLineEdit()
         self.bentuk_combo = QComboBox()
         self.bentuk_combo.addItems(BENTUK_CHOICES)
-        self.rak_edit = QLineEdit()
-        self.box_edit = QLineEdit()
-        self.folder_edit = QLineEdit()
         self.digitalisasi_check = QCheckBox("Dokumen sudah didigitalisasi")
-        self.keterangan_edit = QPlainTextEdit()
-        self.keterangan_edit.setFixedHeight(52)
+        self.link_edit = QLineEdit()
+        self.link_edit.setPlaceholderText("https://drive.google.com/...")
+        add_field(kk_details, 0, 0, "Nomor surat tugas", self.nomor_surat_tugas_edit)
+        add_field(kk_details, 0, 1, "Status digitalisasi", self.digitalisasi_check)
+        add_field(kk_details, 1, 0, "Tautan digitalisasi / arsip", self.link_edit)
+        self.tgl_surat_edit.setPlaceholderText("YYYY-MM-DD")
+        add_field(kk_details, 1, 1, "Tanggal surat (DIB)", self.tgl_surat_edit)
+        add_field(kk_details, 2, 0, "Tipe dokumen", self.tipe_dokumen_combo)
+        add_field(kk_details, 2, 1, "Bentuk surat", self.bentuk_combo)
+        self.format_year_combo = QComboBox()
+        self.format_year_combo.addItems(["2026", "2027"])
+        self.format_year_combo.currentTextChanged.connect(self._on_format_year_changed)
+        add_field(kk_details, 3, 0, "Format KK", self.format_year_combo)
+        add_field(kk_details, 3, 1, "Nama tipe dokumen lainnya", self.tipe_dokumen_lainnya_edit)
+
+        self.tanggal_disposisi_edit = QLineEdit()
+        self.tujuan_edit = QComboBox()
+        self.tujuan_edit.setEditable(True)
+        self.tujuan_edit.addItems(KK_2027_TUJUAN_CHOICES)
+        self.arsip_check = QCheckBox("Sudah diarsipkan")
+        self.link_arsip_edit = QLineEdit()
+        self.tamu_edit = QLineEdit()
+        self.tanggal_pelaksanaan_edit = QLineEdit()
+        self.waktu_edit = QLineEdit()
+        self.tempat_edit = QLineEdit()
+        self.status_edit = QComboBox()
+        self.status_edit.setEditable(True)
+        self.status_edit.addItems(KK_2027_STATUS_CHOICES)
+        self.metode_edit = QComboBox()
+        self.metode_edit.setEditable(True)
+        self.metode_edit.addItems(KK_2027_METODE_CHOICES)
+        self.tgl_surat_edit.textChanged.connect(self._on_letter_date_changed)
+        year_field_widgets = {
+            "tanggal_disposisi": self.tanggal_disposisi_edit,
+            "tujuan": self.tujuan_edit,
+            "arsip": self.arsip_check,
+            "link_arsip": self.link_arsip_edit,
+            "tamu": self.tamu_edit,
+            "tanggal_pelaksanaan": self.tanggal_pelaksanaan_edit,
+            "waktu": self.waktu_edit,
+            "tempat": self.tempat_edit,
+            "status": self.status_edit,
+            "metode": self.metode_edit,
+        }
+        self._year_field_widgets = year_field_widgets
+        add_field(kk_details, 4, 0, "Tanggal disposisi", self.tanggal_disposisi_edit)
+        add_field(kk_details, 4, 1, "Tujuan (KK 2027)", self.tujuan_edit)
+        add_field(kk_details, 5, 0, "Arsip (KK 2026)", self.arsip_check)
+        add_field(kk_details, 5, 1, "Link arsip", self.link_arsip_edit)
+        add_field(kk_details, 6, 0, "Tamu", self.tamu_edit)
+        add_field(kk_details, 6, 1, "Tanggal pelaksanaan", self.tanggal_pelaksanaan_edit)
+        add_field(kk_details, 7, 0, "Waktu", self.waktu_edit)
+        add_field(kk_details, 7, 1, "Tempat", self.tempat_edit)
+        add_field(kk_details, 8, 0, "Status (KK 2027)", self.status_edit)
+        add_field(kk_details, 8, 1, "Metode (KK 2027)", self.metode_edit)
+
+        archive, _archive_layout = make_card(
+            dib_layout, "Klasifikasi & Indeks (DIB)"
+        )
+        self.no_berkas_edit = QLineEdit()
+        self.no_berkas_edit.setPlaceholderText("Auto jika kosong")
+        self.kode_edit = QLineEdit()
+        self.dib_index_edit = QLineEdit()
+        self.dib_index_edit.textChanged.connect(self._sync_hal_from_dib_index)
+        self.hal_edit.textChanged.connect(self._sync_dib_index_from_hal)
+        self.dib_tingkat_combo = QComboBox()
+        self.dib_tingkat_combo.addItems(TINGKAT_CHOICES)
+        self.tingkat_combo.currentTextChanged.connect(self._sync_tingkat_combos)
+        self.dib_tingkat_combo.currentTextChanged.connect(self._sync_tingkat_combos)
         add_field(archive, 0, 0, "No. berkas", self.no_berkas_edit)
         add_field(archive, 0, 1, "Kode klasifikasi", self.kode_edit)
-        add_field(archive, 1, 0, "Tingkat perkembangan", self.tingkat_combo)
-        add_field(archive, 1, 1, "Unit pengolah", self.unit_edit)
-        add_field(archive, 2, 0, "Lokasi simpan", self.lokasi_edit)
-        add_field(archive, 2, 1, "Bentuk surat", self.bentuk_combo)
-        add_field(archive, 3, 0, "No. rak", self.rak_edit)
-        add_field(archive, 3, 1, "No. box", self.box_edit)
-        add_field(archive, 4, 0, "No. folder", self.folder_edit)
-        add_field(archive, 4, 1, "Nomor surat tugas", self.nomor_surat_tugas_edit)
-        add_field(archive, 5, 0, "Tautan digitalisasi", self.link_edit, 2)
-        archive_layout.addWidget(self.digitalisasi_check)
-        add_field(archive, 6, 0, "Keterangan", self.keterangan_edit, 2)
+        add_field(archive, 1, 0, "Indeks 2 / hal", self.dib_index_edit)
+        add_field(
+            archive, 1, 1, "Tingkat perkembangan (KK & DIB)", self.dib_tingkat_combo
+        )
 
-        _items_grid, items_layout = make_card("Item Dokumen")
-        
+        items_grid, items_layout = make_card(dib_layout, "Item Arsip (DIB)")
         nav_header = QHBoxLayout()
         nav_header.setSpacing(8)
         self.prev_item_btn = QPushButton("<")
         self.prev_item_btn.setProperty("role", "secondary")
-        self.prev_item_btn.setFixedWidth(40)
+        self.prev_item_btn.setFixedSize(32, 28)
         self.prev_item_btn.clicked.connect(self._navigate_prev_item)
         self.next_item_btn = QPushButton(">")
         self.next_item_btn.setProperty("role", "secondary")
-        self.next_item_btn.setFixedWidth(40)
+        self.next_item_btn.setFixedSize(32, 28)
         self.next_item_btn.clicked.connect(self._navigate_next_item)
-        self.item_index_label = QLabel("Item 1 dari 1")
-        self.item_index_label.setProperty("fieldLabel", True)
+        self.item_selector = QComboBox()
+        self.item_selector.setMinimumWidth(140)
+        self.item_selector.currentIndexChanged.connect(self._select_item)
+        self.add_item_btn = QPushButton("Tambah item")
+        self.add_item_btn.setProperty("role", "secondary")
+        self.add_item_btn.clicked.connect(lambda: self.add_item_row())
+        self.remove_item_btn = QPushButton("Hapus item")
+        self.remove_item_btn.setProperty("role", "secondary")
+        self.remove_item_btn.clicked.connect(self.remove_item_row)
         nav_header.addWidget(self.prev_item_btn)
-        nav_header.addWidget(self.item_index_label)
+        nav_header.addWidget(self.item_selector, 1)
         nav_header.addWidget(self.next_item_btn)
-        nav_header.addStretch(1)
-        items_layout.addLayout(nav_header)
-        
-        self.items_table = QTableWidget(0, 4)
-        self.items_table.setHorizontalHeaderLabels(["No.", "Uraian informasi", "Tanggal", "Jml"])
-        self.items_table.verticalHeader().setVisible(False)
-        self.items_table.setAlternatingRowColors(True)
-        self.items_table.setShowGrid(False)
-        self.items_table.setWordWrap(True)
-        self.items_table.setMinimumHeight(140)
-        hh = self.items_table.horizontalHeader()
-        hh.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        hh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        hh.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        items_layout.addWidget(self.items_table, 1)
+        nav_header.addWidget(self.add_item_btn)
+        nav_header.addWidget(self.remove_item_btn)
+        items_layout.insertLayout(1, nav_header)
 
-        actions = QHBoxLayout()
-        actions.setSpacing(8)
-        add_row_btn = QPushButton("Tambah item")
-        add_row_btn.setProperty("role", "secondary")
-        add_row_btn.clicked.connect(lambda: self.add_item_row())
-        actions.addWidget(add_row_btn)
-        remove_row_btn = QPushButton("Hapus item")
-        remove_row_btn.setProperty("role", "secondary")
-        remove_row_btn.clicked.connect(self.remove_item_row)
-        actions.addWidget(remove_row_btn)
-        actions.addStretch(1)
-        items_layout.addLayout(actions)
+        self.item_no_edit = QLineEdit()
+        self.item_uraian_edit = QPlainTextEdit()
+        self.item_uraian_edit.setFixedHeight(68)
+        self.item_tanggal_edit = QLineEdit()
+        self.item_jumlah_edit = QLineEdit()
+        add_field(items_grid, 0, 0, "No. item", self.item_no_edit)
+        add_field(items_grid, 0, 1, "Uraian informasi", self.item_uraian_edit)
+        add_field(items_grid, 1, 0, "Tanggal", self.item_tanggal_edit)
+        add_field(items_grid, 1, 1, "Jumlah", self.item_jumlah_edit)
+        self.item_no_edit.textChanged.connect(
+            lambda value: self._update_current_item("no_item", value)
+        )
+        self.item_uraian_edit.textChanged.connect(
+            lambda: self._update_current_item(
+                "uraian", self.item_uraian_edit.toPlainText()
+            )
+        )
+        self.item_tanggal_edit.textChanged.connect(
+            lambda value: self._update_current_item("tanggal_surat", value)
+        )
+        self.item_jumlah_edit.textChanged.connect(
+            lambda value: self._update_current_item("jumlah", value)
+        )
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(host)
-        return scroll
+        archive_details, _archive_details_layout = make_card(
+            dib_layout, "Unit & Lokasi Simpan (DIB)"
+        )
+        self.unit_edit = QLineEdit("Tata Usaha")
+        self.lokasi_edit = QLineEdit("Drive Kesekretariatan")
+        self.rak_edit = QLineEdit()
+        self.box_edit = QLineEdit()
+        self.folder_edit = QLineEdit()
+        self.keterangan_edit = QPlainTextEdit()
+        self.keterangan_edit.setFixedHeight(52)
+        add_field(archive_details, 0, 0, "Unit pengolah arsip", self.unit_edit)
+        add_field(archive_details, 0, 1, "Lokasi simpan", self.lokasi_edit)
+        add_field(archive_details, 1, 0, "No. rak", self.rak_edit)
+        add_field(archive_details, 1, 1, "No. box", self.box_edit)
+        add_field(archive_details, 2, 0, "No. folder", self.folder_edit)
+        add_field(archive_details, 2, 1, "Keterangan", self.keterangan_edit)
+
+        kk_scroll = QScrollArea()
+        kk_scroll.setWidgetResizable(True)
+        kk_scroll.setWidget(kk_host)
+        dib_scroll = QScrollArea()
+        dib_scroll.setWidgetResizable(True)
+        dib_scroll.setWidget(dib_host)
+        tabs.addTab(kk_scroll, "KK")
+        tabs.addTab(dib_scroll, "DIB")
+        self.form_tabs = tabs
+        return tabs
 
     # ------------------------------------------------------------------
     # API publik
@@ -343,7 +459,13 @@ class SekreReviewTab(QWidget):
             self._document_id = int(raw_doc) if raw_doc not in (None, "") else None
         except (TypeError, ValueError):
             self._document_id = None
-        self._set_form(bundle)
+        self._loading_form = True
+        self._format_year_overridden = False
+        try:
+            self._set_form(bundle)
+        finally:
+            self._loading_form = False
+        self._format_year_overridden = bool(bundle.get("format_year") or bundle.get("tahun_format"))
         self._update_save_button_label()
         self._set_status("", "")
 
@@ -373,7 +495,7 @@ class SekreReviewTab(QWidget):
 
     def save(self) -> Optional[Dict[str, Any]]:
         """Simpan atau perbarui payload form ke DB lokal (sekre_bundles)."""
-        self._commit_table_edits()
+        self._commit_item_edits()
         try:
             payload = self._collect_payload()
             res = sekre_service.save_bundle(payload, bundle_id=self._bundle_id)
@@ -440,7 +562,7 @@ class SekreReviewTab(QWidget):
 
     def copy_tsv(self, kind: str, separator: Optional[str] = None) -> str:
         """Bangun TSV (KK atau DIB) rumus fleksibel dan salin ke clipboard."""
-        self._commit_table_edits()
+        self._commit_item_edits()
         sep = separator or self.sep_combo.currentText() or ";"
         try:
             export = sekre_service.build_export(self._collect_payload(), separator=sep)
@@ -456,67 +578,166 @@ class SekreReviewTab(QWidget):
         return text
 
     def add_item_row(self, item: Optional[Dict[str, Any]] = None) -> None:
+        self._commit_item_edits()
         item = item or {}
-        row = self.items_table.rowCount()
-        self.items_table.insertRow(row)
-        self.items_table.setItem(
-            row, 0, QTableWidgetItem(str(item.get("no_item") or row + 1))
+        row = len(self._items)
+        self._items.append(
+            {
+                "no_item": str(item.get("no_item") or row + 1),
+                "uraian": str(item.get("uraian") or ""),
+                "tanggal_surat": str(
+                    item.get("tanggal_surat") or self.tgl_surat_edit.text().strip()
+                ),
+                "jumlah": str(item.get("jumlah") or 1),
+            }
         )
-        self.items_table.setItem(row, 1, QTableWidgetItem(str(item.get("uraian") or "")))
-        self.items_table.setItem(
-            row,
-            2,
-            QTableWidgetItem(str(item.get("tanggal_surat") or self.tgl_surat_edit.text().strip())),
-        )
-        self.items_table.setItem(row, 3, QTableWidgetItem(str(item.get("jumlah") or 1)))
-        self.items_table.resizeRowToContents(row)
+        self._current_item = row
+        self._refresh_item_selector()
+        self._load_current_item()
         self._update_item_nav()
 
     def remove_item_row(self) -> None:
-        row = self.items_table.currentRow()
-        if row >= 0:
-            self.items_table.removeRow(row)
-            self._update_item_nav()
+        self._commit_item_edits()
+        if self._current_item < 0:
+            return
+        del self._items[self._current_item]
+        self._current_item = min(self._current_item, len(self._items) - 1)
+        self._refresh_item_selector()
+        self._load_current_item()
+        self._update_item_nav()
 
     def _navigate_prev_item(self) -> None:
-        """Navigasi ke item sebelumnya di tabel."""
-        if self.items_table.rowCount() == 0:
+        """Navigasi ke item sebelumnya."""
+        if not self._items:
             return
-        current = self.items_table.currentRow()
-        if current <= 0:
-            self.items_table.selectRow(self.items_table.rowCount() - 1)
-        else:
-            self.items_table.selectRow(current - 1)
-        self._update_item_nav()
+        self.item_selector.setCurrentIndex((self._current_item - 1) % len(self._items))
 
     def _navigate_next_item(self) -> None:
-        """Navigasi ke item berikutnya di tabel."""
-        if self.items_table.rowCount() == 0:
+        """Navigasi ke item berikutnya."""
+        if not self._items:
             return
-        current = self.items_table.currentRow()
-        if current < 0 or current >= self.items_table.rowCount() - 1:
-            self.items_table.selectRow(0)
-        else:
-            self.items_table.selectRow(current + 1)
-        self._update_item_nav()
+        self.item_selector.setCurrentIndex((self._current_item + 1) % len(self._items))
 
     def _update_item_nav(self) -> None:
-        """Update label dan enable state tombol navigasi item."""
-        count = self.items_table.rowCount()
-        current = self.items_table.currentRow()
-        if count == 0:
-            self.item_index_label.setText("Tidak ada item")
-            self.prev_item_btn.setEnabled(False)
-            self.next_item_btn.setEnabled(False)
-        else:
-            self.item_index_label.setText(f"Item {current + 1} dari {count}")
-            self.prev_item_btn.setEnabled(True)
-            self.next_item_btn.setEnabled(True)
+        count = len(self._items)
+        self.prev_item_btn.setEnabled(count > 1)
+        self.next_item_btn.setEnabled(count > 1)
+        self.remove_item_btn.setEnabled(count > 0)
+        self.item_selector.setEnabled(count > 0)
+
+    def _select_item(self, index: int) -> None:
+        if self._loading_item or index < 0 or index >= len(self._items):
+            return
+        if index == self._current_item:
+            return
+        self._commit_item_edits()
+        self._current_item = index
+        self._load_current_item()
+        self._update_item_nav()
+
+    def _load_current_item(self) -> None:
+        item = self._items[self._current_item] if self._current_item >= 0 else {}
+        self._loading_item = True
+        try:
+            self.item_no_edit.setText(str(item.get("no_item") or ""))
+            self.item_uraian_edit.setPlainText(str(item.get("uraian") or ""))
+            self.item_tanggal_edit.setText(str(item.get("tanggal_surat") or ""))
+            self.item_jumlah_edit.setText(str(item.get("jumlah") or ""))
+        finally:
+            self._loading_item = False
+
+    def _commit_item_edits(self) -> None:
+        if self._current_item < 0 or self._current_item >= len(self._items):
+            return
+        self._items[self._current_item].update(
+            {
+                "no_item": self.item_no_edit.text().strip(),
+                "uraian": self.item_uraian_edit.toPlainText().strip(),
+                "tanggal_surat": self.item_tanggal_edit.text().strip(),
+                "jumlah": self.item_jumlah_edit.text().strip() or "1",
+            }
+        )
+        self._update_item_selector_label(self._current_item)
+
+    def _update_current_item(self, field: str, value: str) -> None:
+        if self._loading_item or self._current_item < 0:
+            return
+        self._items[self._current_item][field] = value
+        if field in {"no_item", "uraian"}:
+            self._update_item_selector_label(self._current_item)
+
+    def _item_label(self, index: int) -> str:
+        uraian = " ".join(str(self._items[index].get("uraian") or "").split())
+        if not uraian:
+            uraian = f"Item {index + 1}"
+        if len(uraian) > 56:
+            uraian = uraian[:53].rstrip() + "..."
+        return f"{index + 1}. {uraian}"
+
+    def _update_item_selector_label(self, index: int) -> None:
+        if 0 <= index < self.item_selector.count():
+            label = self._item_label(index)
+            self.item_selector.setItemText(index, label)
+            self.item_selector.setItemData(
+                index,
+                str(self._items[index].get("uraian") or label),
+                Qt.ItemDataRole.ToolTipRole,
+            )
+
+    def _refresh_item_selector(self) -> None:
+        self.item_selector.blockSignals(True)
+        try:
+            self.item_selector.clear()
+            for index, item in enumerate(self._items):
+                label = self._item_label(index)
+                self.item_selector.addItem(label)
+                self.item_selector.setItemData(
+                    index,
+                    str(item.get("uraian") or label),
+                    Qt.ItemDataRole.ToolTipRole,
+                )
+            self.item_selector.setCurrentIndex(self._current_item)
+        finally:
+            self.item_selector.blockSignals(False)
 
     def _on_tipe_dokumen_changed(self, _tipe: str) -> None:
         """Handler perubahan tipe dokumen, perbarui uraian item pertama."""
-        if self.items_table.rowCount() > 0:
+        self.tipe_dokumen_lainnya_edit.setVisible(_tipe == "Lainnya")
+        if self._items:
             self._sync_first_item_uraian()
+
+    @staticmethod
+    def _format_year_for_date(value: str) -> str:
+        match = re.search(r"\b(20\d{2})\b", value or "")
+        return match.group(1) if match and match.group(1) in {"2026", "2027"} else "2026"
+
+    def _on_format_year_changed(self, _value: str) -> None:
+        if not self._loading_form and not self._updating_year_from_date:
+            self._format_year_overridden = True
+
+    def _on_letter_date_changed(self, value: str) -> None:
+        if self._loading_form or self._format_year_overridden:
+            return
+        year = self._format_year_for_date(value)
+        if self.format_year_combo.currentText() != year:
+            self._updating_year_from_date = True
+            try:
+                self.format_year_combo.setCurrentText(year)
+            finally:
+                self._updating_year_from_date = False
+
+    def _sync_dib_index_from_hal(self, text: str) -> None:
+        if self.dib_index_edit.text() != text:
+            self.dib_index_edit.setText(text)
+
+    def _sync_hal_from_dib_index(self, text: str) -> None:
+        if self.hal_edit.text() != text:
+            self.hal_edit.setText(text)
+
+    def _sync_tingkat_combos(self, value: str) -> None:
+        for combo in (self.tingkat_combo, self.dib_tingkat_combo):
+            if combo.currentText() != value:
+                combo.setCurrentText(value)
 
     def _build_current_uraian(self, penerima_text: str) -> str:
         """Bangun uraian berdasarkan tipe dokumen aktif dan field form saat ini."""
@@ -549,24 +770,22 @@ class SekreReviewTab(QWidget):
 
     def _sync_first_item_uraian(self) -> None:
         """Perbarui uraian item pertama berdasarkan tipe dokumen yang dipilih."""
-        if self.items_table.rowCount() == 0:
+        if not self._items:
             return
         uraian = self._build_current_uraian(self.penerima_edit.text().strip())
         if uraian:
-            self.items_table.setItem(0, 1, QTableWidgetItem(uraian))
-            self.items_table.resizeRowToContents(0)
+            self._items[0]["uraian"] = uraian
+            self._update_item_selector_label(0)
+            if self._current_item == 0:
+                self._loading_item = True
+                try:
+                    self.item_uraian_edit.setPlainText(uraian)
+                finally:
+                    self._loading_item = False
 
     # ------------------------------------------------------------------
     # Internal
     # ------------------------------------------------------------------
-    def _commit_table_edits(self) -> None:
-        """Pastikan sel QTableWidget yang sedang diedit tersimpan sebelum dibaca."""
-        current = self.items_table.currentItem()
-        if current is not None:
-            self.items_table.closePersistentEditor(current)
-        if self.items_table.hasFocus() or self.items_table.state() == QTableWidget.State.EditingState:
-            self.save_btn.setFocus()
-
     def _update_save_button_label(self) -> None:
         if self._bundle_id:
             self.save_btn.setText("Simpan Perubahan")
@@ -658,7 +877,7 @@ class SekreReviewTab(QWidget):
 
     def _sync_disposisi_uraian_row(self, penerima_text: str) -> None:
         """Perbarui uraian seluruh baris Disposisi/Nota Dinas agar sinkron dengan penerima."""
-        if self.items_table.rowCount() == 0:
+        if not self._items:
             return
         tipe = self.tipe_dokumen_combo.currentText()
         uraian = self._build_current_uraian(penerima_text)
@@ -667,18 +886,29 @@ class SekreReviewTab(QWidget):
         prefix = "disposisi" if tipe == "Disposisi" else (
             "nota dinas" if tipe == "Nota Dinas" else ""
         )
-        updated = False
-        for row in range(self.items_table.rowCount()):
-            cell = self.items_table.item(row, 1)
-            current = cell.text().strip() if cell is not None else ""
+        updated_indices = []
+        for index, item in enumerate(self._items):
+            current = str(item.get("uraian") or "").strip()
             if prefix and current.lower().startswith(prefix):
-                self.items_table.setItem(row, 1, QTableWidgetItem(uraian))
-                self.items_table.resizeRowToContents(row)
-                updated = True
-        if not updated:
+                item["uraian"] = uraian
+                updated_indices.append(index)
+                self._update_item_selector_label(index)
+        if self._current_item in updated_indices:
+            self._loading_item = True
+            try:
+                self.item_uraian_edit.setPlainText(uraian)
+            finally:
+                self._loading_item = False
+        if not updated_indices:
             self._sync_first_item_uraian()
 
     def _set_form(self, bundle: Dict[str, Any]) -> None:
+        self._items.clear()
+        self._extra_data = dict(bundle.get("extra_data") or {})
+        self._year_fields = dict(bundle.get("year_fields") or {})
+        self._current_item = -1
+        self._refresh_item_selector()
+        self._load_current_item()
         self.agenda_edit.setText(str(bundle.get("agenda_number") or ""))
         self.no_berkas_edit.setText(str(bundle.get("no_berkas") or ""))
         self.tgl_agenda_edit.setText(str(bundle.get("tanggal_agenda") or ""))
@@ -687,7 +917,7 @@ class SekreReviewTab(QWidget):
         self.nomor_surat_edit.setText(str(bundle.get("nomor_surat") or ""))
         self.hal_edit.setText(str(bundle.get("hal") or ""))
         self.lampiran_edit.setText(str(bundle.get("lampiran") or "-"))
-        self.jenis_edit.setText(str(bundle.get("jenis_surat") or ""))
+        self.jenis_edit.setCurrentText(str(bundle.get("jenis_surat") or ""))
         self.kode_edit.setText(str(bundle.get("kode_klasifikasi") or ""))
         self.unit_edit.setText(str(bundle.get("unit_pengolah") or "Tata Usaha"))
         self.lokasi_edit.setText(str(bundle.get("lokasi_simpan") or "Drive Kesekretariatan"))
@@ -707,8 +937,25 @@ class SekreReviewTab(QWidget):
             str(bundle.get("tingkat_kk") or bundle.get("tingkat_perkembangan") or "Asli"),
         )
         self._set_combo(self.tipe_dokumen_combo, str(bundle.get("tipe_dokumen") or "Disposisi"))
+        self.tipe_dokumen_lainnya_edit.setText(
+            str(bundle.get("tipe_dokumen_lainnya") or self._extra_data.get("tipe_dokumen_lainnya") or "")
+        )
+        self.tipe_dokumen_lainnya_edit.setVisible(self.tipe_dokumen_combo.currentText() == "Lainnya")
+        format_year = str(
+            bundle.get("format_year")
+            or bundle.get("tahun_format")
+            or self._format_year_for_date(self.tgl_surat_edit.text() or self.tgl_agenda_edit.text())
+        )
+        self.format_year_combo.setCurrentText(format_year if format_year in {"2026", "2027"} else "2026")
+        for key, widget in self._year_field_widgets.items():
+            value = self._year_fields.get(key, "")
+            if isinstance(widget, QCheckBox):
+                widget.setChecked(bool(value))
+            elif isinstance(widget, QComboBox):
+                widget.setCurrentText(str(value or ""))
+            else:
+                widget.setText(str(value or ""))
 
-        self.items_table.setRowCount(0)
         for item in bundle.get("items") or []:
             self.add_item_row(item)
         self._update_item_nav()
@@ -757,6 +1004,27 @@ class SekreReviewTab(QWidget):
         self._refresh_document_preview()
 
     def _collect_payload(self) -> Dict[str, Any]:
+        self._commit_item_edits()
+        format_year = int(self.format_year_combo.currentText() or "2026")
+        year_fields = dict(self._year_fields)
+        for key, widget in self._year_field_widgets.items():
+            if isinstance(widget, QCheckBox):
+                year_fields[key] = widget.isChecked()
+            elif isinstance(widget, QComboBox):
+                year_fields[key] = widget.currentText().strip()
+            else:
+                year_fields[key] = widget.text().strip()
+        year_fields.update(
+            {
+                "nomor_surat_tugas": self.nomor_surat_tugas_edit.text().strip(),
+                "digitalisasi": self.digitalisasi_check.isChecked(),
+                "bentuk_surat": self.bentuk_combo.currentText(),
+            }
+        )
+        if format_year == 2026:
+            year_fields["link_digitalisasi"] = self.link_edit.text().strip()
+        else:
+            year_fields["link_arsip"] = self.link_edit.text().strip()
         common = {
             "agenda_number": self.agenda_edit.text().strip(),
             "no_berkas": self.no_berkas_edit.text().strip(),
@@ -766,7 +1034,7 @@ class SekreReviewTab(QWidget):
             "nomor_surat": self.nomor_surat_edit.text().strip(),
             "hal": self.hal_edit.text().strip(),
             "lampiran": self.lampiran_edit.text().strip() or "-",
-            "jenis_surat": self.jenis_edit.text().strip(),
+            "jenis_surat": self.jenis_edit.currentText().strip(),
             "sifat": self.sifat_combo.currentText(),
             "kategori": self.kategori_combo.currentText(),
             "tingkat_perkembangan": self.tingkat_combo.currentText(),
@@ -786,28 +1054,26 @@ class SekreReviewTab(QWidget):
             "source_name": self._source_name,
             "document_id": self._document_id,
             "tipe_dokumen": self.tipe_dokumen_combo.currentText(),
+            "tipe_dokumen_lainnya": self.tipe_dokumen_lainnya_edit.text().strip(),
+            "format_year": format_year,
+            "year_fields": year_fields,
+            "extra_data": dict(self._extra_data),
         }
         if self._bundle_id:
             common["id"] = self._bundle_id
-        items = []
-        for row in range(self.items_table.rowCount()):
-            items.append(
-                {
-                    "no_item": self.items_table.item(row, 0).text().strip()
-                    if self.items_table.item(row, 0)
-                    else row + 1,
-                    "uraian": self.items_table.item(row, 1).text().strip()
-                    if self.items_table.item(row, 1)
-                    else "",
-                    "tanggal_surat": self.items_table.item(row, 2).text().strip()
-                    if self.items_table.item(row, 2)
-                    else common["tanggal_surat"],
-                    "jumlah": self.items_table.item(row, 3).text().strip()
-                    if self.items_table.item(row, 3)
-                    else 1,
-                    "tingkat": common["tingkat_perkembangan"],
-                }
-            )
+        items = [
+            {
+                "no_item": item.get("no_item") or index + 1,
+                "uraian": str(item.get("uraian") or "").strip(),
+                "tanggal_surat": str(
+                    item.get("tanggal_surat") or common["tanggal_surat"]
+                ).strip(),
+                "jumlah": item.get("jumlah") or 1,
+                "tingkat": common["tingkat_perkembangan"],
+                "extra_data": dict(item.get("extra_data") or {}),
+            }
+            for index, item in enumerate(self._items)
+        ]
         if not items:
             items = [
                 {

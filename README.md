@@ -2,6 +2,22 @@
 
 Aplikasi desktop lokal (PySide6) untuk membantu pengarsipan dokumen TVRI. Aplikasi mengekstrak teks PDF (text layer / RapidOCR untuk halaman scan), menjalankan ekstraksi AI, lalu menyiapkan hasil arsip per modul.
 
+<p>
+  <a href="https://github.com/rahmadwidiansyah/arsip/releases/latest" aria-label="Download OCR Arsip terbaru untuk Windows" title="Buka rilis OCR Arsip terbaru">
+    <strong>⬇ Download untuk Windows</strong>
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/rahmadwidiansyah/arsip/releases/latest" aria-label="Download OCR Arsip terbaru untuk Linux" title="Buka rilis OCR Arsip terbaru">
+    <strong>⬇ Download untuk Linux</strong>
+  </a>
+</p>
+
+Kedua tombol membuka halaman rilis terbaru; pilih installer Windows `.exe`
+atau paket Linux yang sesuai di bagian **Assets**.
+Jika aplikasi lama tidak menampilkan pembaruan setelah perpindahan dari feed
+Velopack, pasang versi terbaru secara manual sekali dari halaman tersebut.
+Setelah itu, pemeriksaan dan pemasangan pembaruan memakai aset publik terbaru.
+
 ## Status fitur
 
 - **Desktop (Fase 1–6)** — jalur utama yang dipakai operator. Google OAuth/Sheets API langsung dibangun dengan transport palsu dan **BELUM TERVERIFIKASI** dengan kredensial Google nyata; template Apps Script legacy tetap dipertahankan sebagai fallback.
@@ -65,21 +81,30 @@ Arsip backup memuat data permanen (settings, master, skill, DB, vault rahasia). 
 
 ## Instalasi paket rilis
 
-Unduh artefak dari halaman [GitHub Releases](https://github.com/rahmadwidiansyah/arsip/releases).
+Unduh artefak versi terbaru dari halaman
+[GitHub Releases](https://github.com/rahmadwidiansyah/arsip/releases/latest).
+Installer Windows bernama `OCRArsip-<versi>-win-x64-Setup.exe`; Linux x64
+menyediakan `OCRArsip-<versi>-linux-x64.AppImage` dan
+`ocr-arsip_<versi>_amd64.deb`.
 
 ### Linux (.deb)
 
-Tersedia paket Debian untuk arsitektur `amd64` (x86_64) dan `arm64`:
+Tersedia paket Debian untuk arsitektur `amd64` (x86_64):
 
 ```bash
-sudo apt install ./ocr-arsip_<versi>_amd64.deb   # atau _arm64.deb
+sudo apt install ./ocr-arsip_<versi>_amd64.deb
 ```
 
 Pembaruan aplikasi `.deb` tidak memakai Velopack: aplikasi memeriksa GitHub Releases, mengunduh `.deb` sesuai arsitektur, memverifikasi checksum SHA-256 (`SHA256SUMS`), lalu memasangnya melalui `pkexec` dengan `apt-get install` agar dependensi ikut terpasang (fallback `dpkg -i` bila `apt-get` tidak tersedia).
 
+Pembaruan Windows mengunduh dan menjalankan installer versi terbaru. AppImage
+Linux mengganti berkas yang sedang digunakan secara atomik, lalu membuka versi
+baru; keduanya hanya memakai installer/AppImage publik, bukan paket internal
+Velopack.
+
 ### Catatan ARM64 (eksperimental)
 
-Build **Windows ARM64** (`win-arm64`) dan **Linux ARM64** (`linux-arm64`, `.deb arm64`) bersifat eksperimental dan opsional. Keduanya **belum diuji di perangkat asli**. Build x64 (`win-x64`, `linux-x64`, `.deb amd64`) adalah jalur utama dan wajib sukses untuk rilis. Pada Windows ARM64, `pyclipper` dikompilasi dari source.
+Build **Windows ARM64** (`win-arm64`) dan **Linux ARM64** (`linux-arm64`, `.deb arm64`) bersifat eksperimental dan opsional; keduanya **belum diuji di perangkat asli** dan tidak disertakan dalam aset rilis publik. Rilis publik mendukung jalur x64 (`win-x64`, `linux-x64`, `.deb amd64`). Pada Windows ARM64, `pyclipper` dikompilasi dari source.
 
 ## Build paket
 
@@ -111,3 +136,6 @@ Paket `.deb` (nfpm) dapat dibangun setelah PyInstaller di host Linux dengan arsi
 ```bash
 ./packaging/build_deb.sh <versi> amd64 releases   # atau arm64
 ```
+
+Arsip sistem dan alur kerja terdahulu tersedia di
+[`docs/DOKUMENTASI-ALUR-DAN-SISTEM.md`](docs/DOKUMENTASI-ALUR-DAN-SISTEM.md).

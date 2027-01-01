@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
@@ -274,10 +273,6 @@ class TuReviewTab(QWidget):
         # --- Item ---
         item_header = QHBoxLayout()
         item_header.setSpacing(8)
-        item_title = QLabel("Item Dokumen")
-        item_title.setProperty("sectionTitle", True)
-        self.item_count_label = QLabel("0 item")
-        self.item_count_label.setProperty("helper", True)
         self.prev_item_btn = QPushButton("<")
         self.prev_item_btn.setProperty("role", "secondary")
         self.prev_item_btn.setFixedSize(30, 28)
@@ -288,27 +283,22 @@ class TuReviewTab(QWidget):
         self.next_item_btn.setToolTip("Item berikutnya (Alt+Kanan)")
         self.prev_item_btn.clicked.connect(self._prev_item)
         self.next_item_btn.clicked.connect(self._next_item)
-        item_header.addWidget(item_title)
-        item_header.addWidget(self.item_count_label)
+        self.item_selector = QComboBox()
+        self.item_selector.setMinimumWidth(140)
+        self.item_selector.currentIndexChanged.connect(self._on_item_selector_changed)
+        self.add_item_btn = QPushButton("Tambah item")
+        self.add_item_btn.setProperty("role", "secondary")
+        self.add_item_btn.clicked.connect(self.add_item)
         item_header.addStretch(1)
         item_header.addWidget(self.prev_item_btn)
+        item_header.addWidget(self.item_selector, 1)
         item_header.addWidget(self.next_item_btn)
+        item_header.addWidget(self.add_item_btn)
         item_layout.addLayout(item_header)
-
-        self.item_list = QListWidget()
-        self.item_list.setUniformItemSizes(True)
-        self.item_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.item_list.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.item_list.setMinimumHeight(88)
-        self.item_list.setMaximumHeight(180)
-        self.item_list.currentRowChanged.connect(self._on_item_list_row_changed)
-        item_layout.addWidget(self.item_list)
 
         item_actions = QGridLayout()
         item_actions.setHorizontalSpacing(8)
         item_actions.setVerticalSpacing(8)
-        self.add_item_btn = QPushButton("Tambah Item")
-        self.add_item_btn.setProperty("role", "secondary")
         self.remove_item_btn = QPushButton("Hapus Item")
         self.remove_item_btn.setProperty("role", "secondary")
         self.merge_item_btn = QPushButton("Gabung")
@@ -319,13 +309,11 @@ class TuReviewTab(QWidget):
         self.rebuild_uraian_btn = QPushButton("Susun Ulang Uraian")
         self.rebuild_uraian_btn.setProperty("role", "secondary")
         self.rebuild_uraian_btn.clicked.connect(self.rebuild_uraian)
-        item_actions.addWidget(self.add_item_btn, 0, 0)
-        item_actions.addWidget(self.remove_item_btn, 0, 1)
-        item_actions.addWidget(self.merge_item_btn, 0, 2)
-        item_actions.addWidget(self.split_item_btn, 1, 0)
-        item_actions.addWidget(self.rebuild_uraian_btn, 1, 1, 1, 2)
+        item_actions.addWidget(self.remove_item_btn, 0, 0)
+        item_actions.addWidget(self.merge_item_btn, 0, 1)
+        item_actions.addWidget(self.split_item_btn, 0, 2)
+        item_actions.addWidget(self.rebuild_uraian_btn, 1, 0, 1, 3)
         item_layout.addLayout(item_actions)
-        self.add_item_btn.clicked.connect(self.add_item)
         self.remove_item_btn.clicked.connect(self.remove_item)
         self.merge_item_btn.clicked.connect(self.merge_item)
         self.split_item_btn.clicked.connect(self.split_item)
@@ -550,7 +538,7 @@ class TuReviewTab(QWidget):
             suggested = result.get("suggested_codes")
         self._populate_suggested_codes(list(suggested or []))
 
-        self._rebuild_item_list()
+        self._rebuild_item_selector()
         self._populate_item_widgets()
 
         file_id = str(self._job.get("file_id") or "")
@@ -664,11 +652,11 @@ class TuReviewTab(QWidget):
         self._populate_item_widgets()
         item = self._items[index]
         self.viewer.set_page(int(item.get("page_start") or 1))
-        self.item_list.blockSignals(True)
+        self.item_selector.blockSignals(True)
         try:
-            self.item_list.setCurrentRow(index)
+            self.item_selector.setCurrentIndex(index)
         finally:
-            self.item_list.blockSignals(False)
+            self.item_selector.blockSignals(False)
         self._refresh_preview()
 
     def item_field(self, field: str) -> Any:
@@ -685,6 +673,7 @@ class TuReviewTab(QWidget):
             self._manual_uraian = True
         elif field in _DETAIL_FIELDS and not self._manual_uraian:
             self._rebuild_current_uraian()
+        self._update_item_selector_label()
         self._populate_item_widgets()
         self._refresh_preview()
 
@@ -716,7 +705,7 @@ class TuReviewTab(QWidget):
         }
         self._items.append(new_item)
         self._manual_uraian = False
-        self._rebuild_item_list()
+        self._rebuild_item_selector()
         self.select_item(len(self._items) - 1)
 
     def remove_item(self) -> None:
@@ -725,7 +714,7 @@ class TuReviewTab(QWidget):
         del self._items[self._current]
         self._current = max(0, min(self._current, len(self._items) - 1))
         self._manual_uraian = False
-        self._rebuild_item_list()
+        self._rebuild_item_selector()
         self.select_item(self._current)
 
     def merge_item(self) -> bool:
@@ -742,7 +731,7 @@ class TuReviewTab(QWidget):
         del self._items[self._current]
         self._current -= 1
         self._manual_uraian = False
-        self._rebuild_item_list()
+        self._rebuild_item_selector()
         self.select_item(self._current)
         return True
 
@@ -767,7 +756,7 @@ class TuReviewTab(QWidget):
         self._items[self._current + 1 : self._current + 1] = [second]
         item.update(first)
         self._manual_uraian = False
-        self._rebuild_item_list()
+        self._rebuild_item_selector()
         self.select_item(self._current)
         return True
 
@@ -932,6 +921,7 @@ class TuReviewTab(QWidget):
         self._sync_widgets_to_model()
         if not self._manual_uraian:
             self._rebuild_current_uraian()
+        self._update_item_selector_label()
         self._populate_item_widgets()
         self._refresh_preview()
 
@@ -942,41 +932,47 @@ class TuReviewTab(QWidget):
         self._sync_widgets_to_model()
         self._refresh_preview()
 
-    def _on_item_list_row_changed(self, row: int) -> None:
+    def _on_item_selector_changed(self, row: int) -> None:
         if self._updating or row < 0 or row == self._current:
             return
         self.select_item(row)
 
-    def _rebuild_item_list(self) -> None:
-        self.item_list.blockSignals(True)
+    def _rebuild_item_selector(self) -> None:
+        self.item_selector.blockSignals(True)
         try:
-            self.item_list.clear()
+            self.item_selector.clear()
             for index, item in enumerate(self._items):
-                start = str(item.get("page_start") or "-")
-                end = str(item.get("page_end") or start)
-                page_text = f"Hal {start}" if start == end else f"Hal {start}-{end}"
-                jenis = str(item.get("jenis_dokumen") or "Dokumen").replace("_", " ").title()
-                perihal = " ".join(str(item.get("perihal") or "").split())
-                label = f"{index + 1}. {jenis}  •  {page_text}"
-                if perihal:
-                    label = f"{label}  —  {perihal}"
-                self.item_list.addItem(label)
-                list_item = self.item_list.item(index)
-                if list_item is not None:
-                    list_item.setToolTip(label)
+                label = self._format_item_selector_label(index, item)
+                self.item_selector.addItem(label)
+                self.item_selector.setItemData(index, label, Qt.ItemDataRole.ToolTipRole)
             count = len(self._items)
-            self.item_count_label.setText(f"{count} item")
             if count:
-                row_h = max(32, self.item_list.sizeHintForRow(0))
-                target_h = min(180, max(44, count * row_h + 12))
-                self.item_list.setMinimumHeight(target_h)
-                self.item_list.setMaximumHeight(max(target_h, 120))
-                self.item_list.setCurrentRow(min(self._current, count - 1))
-            else:
-                self.item_list.setMinimumHeight(64)
-                self.item_list.setMaximumHeight(120)
+                self.item_selector.setCurrentIndex(min(self._current, count - 1))
         finally:
-            self.item_list.blockSignals(False)
+            self.item_selector.blockSignals(False)
+        self.prev_item_btn.setEnabled(self._current > 0)
+        self.next_item_btn.setEnabled(self._current < len(self._items) - 1)
+        self.remove_item_btn.setEnabled(len(self._items) > 1)
+
+    def _format_item_selector_label(
+        self, index: int, item: Dict[str, Any]
+    ) -> str:
+        name = " ".join(
+            str(item.get("perihal") or item.get("nama_jenis_surat") or "").split()
+        )
+        if not name:
+            name = str(item.get("jenis_dokumen") or "Dokumen").replace("_", " ").title()
+        return f"{index + 1}. {name}"
+
+    def _update_item_selector_label(self) -> None:
+        if 0 <= self._current < len(self._items):
+            label = self._format_item_selector_label(
+                self._current, self._items[self._current]
+            )
+            self.item_selector.setItemText(self._current, label)
+            self.item_selector.setItemData(
+                self._current, label, Qt.ItemDataRole.ToolTipRole
+            )
 
     def _refresh_preview(self) -> None:
         if not self._preview_requested:

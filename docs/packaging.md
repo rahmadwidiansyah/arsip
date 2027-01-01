@@ -35,6 +35,20 @@ Setelah PyInstaller menghasilkan `dist/OCRArsip/`, bangun paket di host Linux de
 - Hanya arsitektur `amd64` dan `arm64`; tidak ada build 32-bit.
 - CI menguji `.deb` dengan memasang paket via `apt-get install` di runner arsitektur masing-masing lalu menjalankan `--smoke`.
 - Pembaruan `.deb` tidak memakai Velopack: cek GitHub Releases, unduh sesuai arsitektur, verifikasi `SHA256SUMS` (SHA-256), lalu pasang via `pkexec` + `apt-get install` (dependensi ikut terpasang; fallback `dpkg -i` bila `apt-get` tidak tersedia).
+- Rilis publik saat ini hanya memuat `.deb` `amd64`; build ARM64 tetap eksperimental dan tidak diunggah.
+
+### Aset rilis dan pembaruan
+
+Rilis publik memuat installer Windows x64, AppImage Linux x64, paket `.deb`
+Linux x64, dan `SHA256SUMS`. Installer Velopack (`vpk`) dibangun di CI, tetapi
+paket internalnya (`.nupkg`, `RELEASES`, dan manifest channel) sengaja tidak
+diunggah. Pembaruan Windows mengunduh installer versi terbaru lalu menjalankannya
+secara senyap; AppImage mengganti berkas yang sedang digunakan secara atomik
+dan membuka versi baru. Karena feed Velopack lama bergantung pada aset internal
+tersebut, aplikasi kini memeriksa GitHub Releases dan memakai installer/AppImage
+publik sebagai jalur pembaruan. Instalasi dari versi lama yang masih memakai feed
+Velopack perlu dipasang manual sekali dari halaman rilis terbaru; setelahnya
+pembaruan beralih ke mekanisme aset publik.
 
 ### ARM64 eksperimental
 
