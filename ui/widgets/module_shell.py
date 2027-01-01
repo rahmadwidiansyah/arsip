@@ -221,6 +221,8 @@ class ModuleWorkspaceShell(QWidget):
         self.stack.setCurrentIndex(index)
         self._sync_header()
         self.tab_changed.emit(key)
+        # Sinkronkan sorotan menu sidebar host dengan tab yang aktif.
+        self.nav_changed.emit()
 
     def tab_keys(self) -> List[str]:
         return list(self._tab_keys)
@@ -246,6 +248,8 @@ class ModuleWorkspaceShell(QWidget):
             self.stack.setCurrentIndex(index)
             self._sync_header()
             self.tab_changed.emit(key)
+            # Sinkronkan sorotan menu sidebar host dengan tab yang aktif.
+            self.nav_changed.emit()
 
     def _sync_header(self) -> None:
         key = self.current_tab_key()
