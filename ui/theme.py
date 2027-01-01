@@ -1116,6 +1116,27 @@ def active_palette() -> Dict[str, str]:
     return PALETTES.get(_ACTIVE_MODE, PALETTES["light"])
 
 
+def stage_state_color(state: str) -> str:
+    """Warna token untuk satu state langkah pipeline (selesai/berjalan/gagal)."""
+    pal = active_palette()
+    return {
+        "done": pal["success"],
+        "active": pal["accent"],
+        "failed": pal["danger"],
+        "pending": pal["subtle"],
+    }.get(str(state or ""), pal["muted"])
+
+
+def log_level_color(level: str) -> str:
+    """Warna token untuk tingkat baris log (info/peringatan/gagal)."""
+    pal = active_palette()
+    return {
+        "info": pal["ink"],
+        "peringatan": pal["warn_text"],
+        "gagal": pal["danger"],
+    }.get(str(level or ""), pal["ink"])
+
+
 def score_tone(score: Any, threshold: float = 0.85) -> str:
     """Pita warna skor: hijau (tinggi), kuning (sedang), merah (rendah)."""
     if score is None:

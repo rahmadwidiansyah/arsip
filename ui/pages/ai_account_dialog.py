@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QSpinBox,
@@ -28,6 +29,9 @@ class AccountDialog(QDialog):
         self.setWindowTitle("Ubah akun AI" if account else "Tambah akun AI")
         self.setModal(True)
         self.setMinimumWidth(470)
+        # Ukuran mengikuti isi (sizeHint) agar tidak ada baris yang dipampatkan
+        # saat skala tampilan 125%/150%.
+        self.setSizeGripEnabled(True)
 
         self._build_ui()
         self._apply_initial_values()
@@ -82,6 +86,10 @@ class AccountDialog(QDialog):
         alias_field, _ = self._make_field("Nama akun", self.alias_edit, "Nama yang tampil di daftar akun.")
         layout.addWidget(alias_field)
 
+        # Kolom API key memakai baris yang sama dengan kolom lain: QLineEdit di
+        # kiri (mengisi sisa lebar) dan checkbox sejajar di kanan. Dulu checkbox
+        # ditumpuk di bawah tanpa stretch sehingga pada skala 125%/150% Qt
+        # memampatkan QLineEdit-nya sampai lebih pendek dari kolom lain.
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.api_key_edit.setPlaceholderText("Masukkan API key")
@@ -90,22 +98,16 @@ class AccountDialog(QDialog):
         self.api_key_helper = QLabel("")
         self.api_key_helper.setProperty("helper", True)
         self.api_key_helper.setWordWrap(True)
-        key_container = QWidget()
-        key_layout = QVBoxLayout(key_container)
-        key_layout.setContentsMargins(0, 0, 0, 0)
-        key_layout.setSpacing(4)
-        key_label = QLabel("API key")
-        key_label.setProperty("fieldLabel", True)
         key_row = QWidget()
-        key_row_layout = QVBoxLayout(key_row)
+        key_row_layout = QHBoxLayout(key_row)
         key_row_layout.setContentsMargins(0, 0, 0, 0)
         key_row_layout.setSpacing(8)
-        key_row_layout.addWidget(self.api_key_edit)
-        key_row_layout.addWidget(self.show_key_check)
-        key_layout.addWidget(key_label)
-        key_layout.addWidget(key_row)
-        key_layout.addWidget(self.api_key_helper)
-        layout.addWidget(key_container)
+        key_row_layout.addWidget(self.api_key_edit, 1)
+        key_row_layout.addWidget(self.show_key_check, 0)
+        self.api_key_field, _ = self._make_field("API key", key_row, "")
+        # Helper khusus API key digabung ke field yang sama.
+        self.api_key_field.layout().addWidget(self.api_key_helper)
+        layout.addWidget(self.api_key_field)
 
         self.base_url_edit = QLineEdit()
         self.base_url_edit.setPlaceholderText("https://openrouter.ai/api/v1")

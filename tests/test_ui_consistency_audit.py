@@ -25,8 +25,8 @@ from modules.sekre.service import service as sekre_service  # noqa: E402
 from modules.tu import service as tu_service  # noqa: E402
 from ui.pages.humas_page import HumasPage  # noqa: E402
 from ui.pages.sekre.tasks_tab import SekreTasksTab  # noqa: E402
+from core.engine import stages as stage_map  # noqa: E402
 from ui.pages.tu.tasks_tab import (  # noqa: E402
-    STAGE_LABELS,
     TuTasksTab,
     _stage_text,
     _status_text,
@@ -37,6 +37,7 @@ from ui.theme import (  # noqa: E402
     active_palette,
     apply_theme,
     build_stylesheet,
+    log_level_color,
 )
 from ui.widgets.new_job_dialog import NewJobDialog  # noqa: E402
 from ui.widgets.row_hover import install_table_row_hover  # noqa: E402
@@ -133,20 +134,56 @@ class UiConsistencyAuditTests(unittest.TestCase):
             self.assertNotIn("@warn_solid", css)
 
     def test_tu_stage_and_status_display_mapping_is_indonesian(self) -> None:
-        self.assertEqual(_stage_text("extracting"), "Ekstraksi AI")
-        self.assertEqual(_stage_text("queued"), "Antre")
-        self.assertEqual(_stage_text("downloading"), "Mengunduh")
+        # Pemetaan tahap resmi: Unduh → OCR → AI → Validasi.
+        self.assertEqual(_stage_text("downloading"), "Unduh")
+        self.assertEqual(_stage_text("extracting"), "OCR")
+        self.assertEqual(_stage_text("analyzing"), "AI")
         self.assertEqual(_stage_text("validating"), "Validasi")
+        self.assertEqual(_stage_text("queued"), "Antre")
         self.assertEqual(_stage_text("review"), "Perlu review")
         self.assertEqual(_stage_text("completed"), "Selesai")
         self.assertEqual(_stage_text(""), "-")
-        self.assertEqual(_stage_text("tahap_baru"), "tahap_baru")
+        # Tahap tak dikenal tidak lagi menampilkan identifier mentah.
+        self.assertEqual(_stage_text("tahap_baru"), stage_map.LABEL_UNKNOWN_STAGE)
         self.assertEqual(_status_text("running"), "Diproses")
         self.assertEqual(_status_text("completed"), "Selesai")
         # Identifier internal tidak boleh berubah.
         self.assertEqual(
-            set(STAGE_LABELS) >= {"queued", "downloading", "extracting", "validating"},
+            set(stage_map.STAGE_LABELS)
+            >= {"queued", "downloading", "extracting", "validating"},
             True,
+        )
+
+    def test_stage_map_covers_all_constants_and_unknown_is_not_download(self) -> None:
+        """Semua STAGE_* terpetakan; tahap tak dikenal tidak jatuh ke 'Unduh'."""
+        from core.engine import jobs as jobs_mod
+
+        constants = {
+            value
+            for name, value in vars(jobs_mod).items()
+            if name.startswith("STAGE_") and isinstance(value, str)
+        }
+        self.assertTrue(constants)
+        missing = constants - set(stage_map.STAGE_LABELS)
+        self.assertEqual(missing, set())
+        self.assertEqual(stage_map.stage_index("tahap_aneh"), stage_map.STAGE_NONE)
+        self.assertEqual(stage_map.stage_label("tahap_aneh"), stage_map.LABEL_UNKNOWN_STAGE)
+        # Semua nilai STAGE_* punya indeks langkah yang valid.
+        for value in constants:
+            index = stage_map.stage_index(value)
+            self.assertTrue(
+                index == stage_map.STAGE_NONE or 0 <= index <= stage_map.STAGE_ALL_DONE,
+                f"{value} -> {index}",
+            )
+        self.assertEqual(stage_map.stage_label(jobs_mod.STAGE_SAVING), "Validasi")
+        self.assertEqual(stage_map.stage_index(jobs_mod.STAGE_SAVING), 3)
+        self.assertEqual(stage_map.stage_index(jobs_mod.STAGE_REVIEW), stage_map.STAGE_ALL_DONE)
+        self.assertEqual(stage_map.stage_index(jobs_mod.STAGE_COMPLETED), stage_map.STAGE_ALL_DONE)
+        self.assertEqual(stage_map.stage_states("running", "analyzing")[2], "active")
+        self.assertEqual(stage_map.stage_states("failed", "ocr")[1], "failed")
+        self.assertEqual(
+            stage_map.stage_states("completed", "completed"),
+            ("done", "done", "done", "done"),
         )
 
     # ------------------------------------------------------------------
@@ -239,7 +276,7 @@ class UiConsistencyAuditTests(unittest.TestCase):
 
             self.assertEqual(
                 tab.jobs_table.item(rows["job-run"], 2).text(),
-                "Ekstraksi AI",
+                "OCR",
             )
             self.assertEqual(
                 tab.jobs_table.item(rows["job-review"], 2).text(),
@@ -260,14 +297,14 @@ class UiConsistencyAuditTests(unittest.TestCase):
             self.assertEqual(action_texts["job-done"], "Pratinjau")
 
             tab.jobs_table.selectRow(rows["job-run"])
-            self.assertEqual(tab.stage_label.text(), "Tahap: Ekstraksi AI (45%)")
+            self.assertEqual(tab.stage_label.text(), "Tahap: OCR (45%)")
             log_text = tab.events_box.toPlainText()
-            self.assertIn("[Diproses] Ekstraksi AI Data uji", log_text)
+            self.assertIn("[Info] OCR Data uji", log_text)
             self.assertNotIn("extracting", log_text)
 
             tab.jobs_table.selectRow(rows["job-review"])
             self.assertEqual(tab.review_btn.text(), "Tinjau")
-            self.assertIn("[Perlu review] Data uji", tab.events_box.toPlainText())
+            self.assertIn("[Peringatan] Data uji", tab.events_box.toPlainText())
             self.assertNotIn(
                 "Perlu review Perlu review",
                 tab.events_box.toPlainText(),
@@ -275,8 +312,159 @@ class UiConsistencyAuditTests(unittest.TestCase):
 
             tab.jobs_table.selectRow(rows["job-done"])
             self.assertEqual(tab.preview_btn.text(), "Pratinjau")
-            self.assertIn("[Selesai] Data uji", tab.events_box.toPlainText())
+            self.assertIn("[Info] Data uji", tab.events_box.toPlainText())
             self.assertNotIn("Selesai Selesai", tab.events_box.toPlainText())
+
+    def test_tu_tasks_action_row_shows_only_relevant_buttons(self) -> None:
+        """Satu baris aksi: Hapus di kiri, aksi utama di kanan, sisanya disembunyikan."""
+        jobs = [
+            {**self._jobs_fixture()[0], "status": "running"},
+            {
+                **self._jobs_fixture()[0],
+                "id": "job-queued",
+                "status": "queued",
+                "stage": "queued",
+            },
+            {**self._jobs_fixture()[1]},
+            {**self._jobs_fixture()[2]},
+            {
+                **self._jobs_fixture()[0],
+                "id": "job-fail",
+                "status": "failed",
+                "stage": "extracting",
+                "error": "Timeout",
+            },
+            {
+                **self._jobs_fixture()[0],
+                "id": "job-cancel",
+                "status": "cancelled",
+                "stage": "queued",
+            },
+        ]
+        with patch.object(tu_service, "list_jobs", return_value=jobs):
+            tab = TuTasksTab()
+            self.addCleanup(tab.deleteLater)
+            tab._timer.stop()
+            tab.resize(1200, 800)
+            tab.show()
+            self.app.processEvents()
+
+            expected = {
+                "job-run": (["Batalkan"], "Batalkan"),
+                "job-queued": (["Batalkan"], "Batalkan"),
+                "job-review": (["Ulangi", "Simpan Langsung", "Tinjau"], "Tinjau"),
+                "job-done": (["Ulangi", "Pratinjau"], "Pratinjau"),
+                "job-fail": (["Ulangi"], "Ulangi"),
+                "job-cancel": (["Ulangi"], "Ulangi"),
+            }
+            rows = {}
+            for row in range(tab.jobs_table.rowCount()):
+                item = tab.jobs_table.item(row, 0)
+                rows[str(item.data(Qt.ItemDataRole.UserRole))] = row
+
+            for job_id, (visible, primary) in expected.items():
+                tab.jobs_table.selectRow(rows[job_id])
+                self.app.processEvents()
+                # Urutan tombol dibaca dari layout, bukan urutan dict.
+                texts = []
+                for index in range(tab.action_row.count()):
+                    widget = tab.action_row.itemAt(index).widget()
+                    if widget is None or widget.isHidden():
+                        continue
+                    if widget is tab.delete_btn:
+                        continue
+                    texts.append(widget.text())
+                self.assertEqual(texts, visible, job_id)
+                # Hapus selalu ada, terpisah di kiri baris.
+                self.assertFalse(tab.delete_btn.isHidden())
+                self.assertIs(
+                    tab.action_row.itemAt(0).widget(), tab.delete_btn, job_id
+                )
+                # Aksi utama menempati posisi paling kanan.
+                last = tab.action_row.itemAt(tab.action_row.count() - 1).widget()
+                self.assertIsNotNone(last, job_id)
+                self.assertEqual(last.text(), primary, job_id)
+            tab.hide()
+
+    def test_tu_stage_strip_uses_semantic_tokens(self) -> None:
+        """Selesai=sukses, berjalan=proses, gagal=gagal pada badge tahap."""
+        jobs = [
+            {**self._jobs_fixture()[0]},
+            {**self._jobs_fixture()[2]},
+            {
+                **self._jobs_fixture()[0],
+                "id": "job-fail",
+                "status": "failed",
+                "stage": "analyzing",
+                "error": "Timeout",
+            },
+        ]
+        with patch.object(tu_service, "list_jobs", return_value=jobs):
+            tab = TuTasksTab()
+            self.addCleanup(tab.deleteLater)
+            tab._timer.stop()
+            rows = {}
+            for row in range(tab.jobs_table.rowCount()):
+                item = tab.jobs_table.item(row, 0)
+                rows[str(item.data(Qt.ItemDataRole.UserRole))] = row
+
+            tab.jobs_table.selectRow(rows["job-run"])
+            states = [b.property("state") for b in tab._stage_badges]
+            self.assertEqual(states, ["done", "active", "pending", "pending"])
+            self.assertEqual(
+                tab._stage_badges[0].property("tone"), "success"
+            )
+            self.assertEqual(tab._stage_badges[1].property("tone"), "accent")
+
+            tab.jobs_table.selectRow(rows["job-fail"])
+            states = [b.property("state") for b in tab._stage_badges]
+            self.assertEqual(states, ["done", "done", "failed", "pending"])
+            self.assertEqual(tab._stage_badges[2].property("tone"), "danger")
+
+            tab.jobs_table.selectRow(rows["job-done"])
+            self.assertEqual(
+                [b.property("state") for b in tab._stage_badges],
+                ["done", "done", "done", "done"],
+            )
+
+    def test_tu_event_log_labels_levels_and_colors(self) -> None:
+        """Baris log memakai label + warna info/peringatan/gagal."""
+        jobs = [
+            {
+                **self._jobs_fixture()[0],
+                "id": "job-mix",
+                "status": "failed",
+                "error": "Timeout AI",
+                "events": [
+                    {"stage": "extracting", "status": "running", "detail": "Mulai", "created_at": 1.0},
+                    {"stage": "extracting", "status": "review", "detail": "Perlu dicek", "created_at": 2.0},
+                    {"stage": "extracting", "status": "failed", "detail": "Timeout AI", "created_at": 3.0},
+                ],
+            }
+        ]
+        with patch.object(tu_service, "list_jobs", return_value=jobs):
+            tab = TuTasksTab()
+            self.addCleanup(tab.deleteLater)
+            tab._timer.stop()
+            tab.jobs_table.selectRow(0)
+            text = tab.events_box.toPlainText()
+            self.assertIn("[Info] OCR Mulai", text)
+            self.assertIn("[Peringatan] OCR Perlu dicek", text)
+            self.assertIn("[Gagal] OCR Timeout AI", text)
+            html = tab.events_box.document().toHtml().lower()
+            self.assertIn(log_level_color("info").lower(), html)
+            self.assertIn(log_level_color("peringatan").lower(), html)
+            self.assertIn(log_level_color("gagal").lower(), html)
+
+    def test_tu_score_below_threshold_is_warning(self) -> None:
+        job = {**self._jobs_fixture()[1], "result": {"confidence_score": 0.55}}
+        with patch.object(tu_service, "list_jobs", return_value=[job]):
+            tab = TuTasksTab()
+            self.addCleanup(tab.deleteLater)
+            tab._timer.stop()
+            tab.jobs_table.selectRow(0)
+            self.assertEqual(tab.score_label.property("tone"), "warn")
+            self.assertIn("keyakinan rendah", tab.score_label.text().lower())
 
     def test_table_row_hover_controller_highlights_and_clears_row(self) -> None:
         table = QTableWidget(2, 2)

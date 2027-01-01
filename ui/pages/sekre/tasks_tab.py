@@ -19,8 +19,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.engine import drive_fetcher, stages as stage_map
 from modules.sekre.service import service as sekre_service
-from core.engine import drive_fetcher
 from ui.theme import ROW_HEIGHT
 from ui.widgets.row_hover import install_table_row_hover
 
@@ -175,20 +175,16 @@ class SekreTasksTab(QWidget):
         self.tasks_table.setRowCount(0)
         entries: List[Dict[str, Any]] = []
 
-        job_status_labels = {
-            "queued": "Antre",
-            "running": "Diproses",
-            "review": "Perlu review",
-            "completed": "Selesai",
-            "failed": "Gagal",
-            "cancelled": "Dibatalkan",
-        }
+        # Label status satu sumber dengan modul TU (core.engine.stages).
+        job_status_labels = stage_map.STATUS_LABELS
         for job in self._jobs:
             status = str(job.get("status") or "").strip().lower()
             progress = int(job.get("progress") or 0)
             status_text = job_status_labels.get(status, status or "-")
             if status == "running":
-                status_text = f"Diproses {progress}%"
+                # Tampilkan tahap berjalan memakai label pipeline yang sama
+                # dengan tab Tugas TU.
+                status_text = f"Diproses {progress}% • {stage_map.stage_label(job.get('stage'))}"
             tone = {
                 "queued": "neutral",
                 "running": "accent",

@@ -237,6 +237,49 @@ def _seed_demo_data() -> Dict[str, Any]:
             "updated_at": now - 7000,
         },
         {
+            "id": "demo-tu-running",
+            "module": "tu",
+            "name": "Surat Permohonan Data",
+            "label": "Surat Permohonan Data",
+            "task_label": "surat-permohonan-data.pdf",
+            "drive_url": "https://drive.google.com/file/d/demoTURun01/view",
+            "file_id": "demoTURun01",
+            "status": "running",
+            "stage": "analyzing",
+            "progress": 62,
+            "created_at": now - 420,
+            "started_at": now - 400,
+            "updated_at": now - 180,
+        },
+        {
+            "id": "demo-tu-queued",
+            "module": "tu",
+            "name": "Nota Dinas Anggaran",
+            "label": "Nota Dinas Anggaran",
+            "task_label": "nota-dinas-anggaran.pdf",
+            "drive_url": "https://drive.google.com/file/d/demoTUQueue1/view",
+            "file_id": "demoTUQueue1",
+            "status": "queued",
+            "stage": "queued",
+            "progress": 0,
+            "created_at": now - 120,
+            "updated_at": now - 120,
+        },
+        {
+            "id": "demo-tu-cancelled",
+            "module": "tu",
+            "name": "Dokumen Dibatalkan",
+            "label": "Dokumen Dibatalkan",
+            "task_label": "dokumen-dibatalkan.pdf",
+            "drive_url": "https://drive.google.com/file/d/demoTUCancel1/view",
+            "file_id": "demoTUCancel1",
+            "status": "cancelled",
+            "stage": "extracting",
+            "progress": 30,
+            "created_at": now - 9000,
+            "updated_at": now - 8800,
+        },
+        {
             "id": "demo-sekre-running",
             "module": "sekre",
             "name": "Surat Tugas Narasumber",
@@ -662,6 +705,18 @@ def main(argv: Optional[List[str]] = None) -> int:
             _settle(app)
             shot("pengaturan-google")
 
+        # --- Dialog akun AI (kolom API key setinggi kolom lain) ---
+        from ui.pages.ai_account_dialog import AccountDialog
+
+        dialog = AccountDialog()
+        dialog.resize(520, 620)
+        dialog.show()
+        _settle(app, 200)
+        if _grab(dialog, out_dir / f"pengaturan-akun-dialog-{mode}.png"):
+            saved.append(out_dir / f"pengaturan-akun-dialog-{mode}.png")
+        dialog.close()
+        _settle(app, 80)
+
         # --- Modul Tata Usaha ---
         window.open_module("tu")
         tu_page = window.module_pages["tu"]
@@ -674,6 +729,27 @@ def main(argv: Optional[List[str]] = None) -> int:
         tu_page.open_job_by_id("demo-tu-review")
         _settle(app, 300)
         shot("tu-review")
+
+        # Detail (drawer) per status: tombol aksi & warna tahap berbeda.
+        tu_page.set_current_tab("tasks")
+        tasks_tab = tu_page.tasks_tab
+        tasks_tab.refresh()
+        _settle(app, 150)
+        for job_id, name in (
+            ("demo-tu-queued", "antre"),
+            ("demo-tu-running", "berjalan"),
+            ("demo-tu-review", "review"),
+            ("demo-tu-done", "selesai"),
+            ("demo-tu-failed", "gagal"),
+            ("demo-tu-cancelled", "dibatalkan"),
+        ):
+            if tasks_tab._find_job(job_id) is None:
+                continue
+            tasks_tab._open_job_id(job_id)
+            _settle(app, 260)
+            shot(f"tu-tugas-{name}")
+        tasks_tab.close_drawer()
+        _settle(app, 120)
 
         tu_page.set_current_tab("data")
         tu_page.data_tab.refresh()
