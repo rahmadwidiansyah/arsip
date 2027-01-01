@@ -34,7 +34,10 @@ a = Analysis(
         (str(project_root / 'pyproject.toml'), '.'),
         (str(project_root / 'skills'), 'skills'),
         (str(project_root / 'ui' / 'assets'), 'ui/assets'),
-        (str(project_root / 'design' / 'tokens.json'), 'design/tokens.json'),
+        # PyInstaller: tujuan adalah nama folder; berkas disalin dengan nama
+        # aslinya. Menulis 'design/tokens.json' membuat folder bernama
+        # tokens.json, bukan berkas.
+        (str(project_root / 'design' / 'tokens.json'), 'design'),
     ] + rapidocr_datas,
     hiddenimports=[
         'sqlalchemy.sql.default_comparator',
