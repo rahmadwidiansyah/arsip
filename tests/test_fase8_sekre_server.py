@@ -315,6 +315,8 @@ class SekreModelUnitTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.url = _temp_url(self)
+        reset_server_state_for_tests()
+        self.addCleanup(reset_server_state_for_tests)
         init_server_db(self.url)
 
     def test_save_bundle_validasi_state(self) -> None:

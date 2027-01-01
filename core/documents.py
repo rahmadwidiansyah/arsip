@@ -171,9 +171,12 @@ def _atomic_copy(source: Path, target: Path) -> None:
         return
     tmp = target.parent / f".{target.name}.{uuid.uuid4().hex}.tmp"
     try:
-        shutil.copyfile(source, tmp)
-        with tmp.open("rb") as handle:
-            os.fsync(handle.fileno())
+        # fsync harus pada handle yang bisa ditulis; pada Windows handle "rb"
+        # tidak mendukung fsync (OSError: Bad file descriptor).
+        with source.open("rb") as src, tmp.open("wb") as dst:
+            shutil.copyfileobj(src, dst)
+            dst.flush()
+            os.fsync(dst.fileno())
         os.replace(tmp, target)
     finally:
         if tmp.exists():

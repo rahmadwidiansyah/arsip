@@ -21,6 +21,9 @@ logger = logging.getLogger("ocr-arsip.server.db")
 
 _engine: Optional[Engine] = None
 _session_factory: Optional[sessionmaker] = None
+# Engine untuk URL eksplisit (dipakai pengujian/CLI) di-cache agar bisa
+# di-dispose dengan benar sebelum direktori sementara dihapus (Windows).
+_engines: dict[str, Engine] = {}
 
 
 def _create_engine(url: str) -> Engine:
@@ -44,7 +47,11 @@ def _create_engine(url: str) -> Engine:
 def get_engine(url: Optional[str] = None) -> Engine:
     """Engine server; bila ``url`` diberikan, buat engine terpisah (untuk uji)."""
     if url is not None:
-        return _create_engine(url)
+        cached = _engines.get(url)
+        if cached is None:
+            cached = _create_engine(url)
+            _engines[url] = cached
+        return cached
     global _engine, _session_factory
     if _engine is None:
         _engine = _create_engine(config.database_url())
@@ -108,6 +115,9 @@ def reset_server_state_for_tests() -> None:
     global _engine, _session_factory
     if _engine is not None:
         _engine.dispose()
+    for engine in _engines.values():
+        engine.dispose()
+    _engines.clear()
     _engine = None
     _session_factory = None
 

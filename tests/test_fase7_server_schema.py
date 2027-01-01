@@ -22,7 +22,12 @@ from core.server_schema import (  # noqa: E402
     set_schema_version,
 )
 from server.cli import create_admin  # noqa: E402
-from server.db import init_server_db, reset_server_state_for_tests, session_scope  # noqa: E402
+from server.db import (  # noqa: E402
+    get_engine,
+    init_server_db,
+    reset_server_state_for_tests,
+    session_scope,
+)
 from server.models import User  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -33,6 +38,7 @@ class PortableSchemaTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.engine = create_engine(f"sqlite:///{Path(tmp.name) / 'schema.db'}")
+        self.addCleanup(self.engine.dispose)
 
     def test_versi_skema_mulai_dari_nol_lalu_naik(self) -> None:
         self.assertEqual(get_schema_version(self.engine), 0)
@@ -64,7 +70,7 @@ class InitServerDbTests(unittest.TestCase):
 
     def test_tabel_dan_divisi_bawaan_dibuat(self) -> None:
         init_server_db(self.url)
-        engine = create_engine(self.url)
+        engine = get_engine(self.url)
         tables = set(inspect(engine).get_table_names())
         for expected in ("users", "divisions", "sessions", "login_attempts", "schema_migrations"):
             self.assertIn(expected, tables)
@@ -90,7 +96,7 @@ class InitServerDbTests(unittest.TestCase):
                     created_at=time.time(),
                 )
             )
-        engine = create_engine(self.url)
+        engine = get_engine(self.url)
         with engine.connect() as conn:
             count = conn.execute(text("SELECT COUNT(*) FROM users")).scalar()
         self.assertEqual(count, 1)

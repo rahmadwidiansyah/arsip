@@ -13,14 +13,18 @@ os.environ.setdefault("OCR_ARSIP_DISABLE_KEYRING", "1")
 from sqlalchemy import select  # noqa: E402
 
 from server import security  # noqa: E402
-from server.db import init_server_db, session_scope  # noqa: E402
+from server.db import init_server_db, reset_server_state_for_tests, session_scope  # noqa: E402
 from server.models import LoginAttempt, User  # noqa: E402
 from server.security import AuthError  # noqa: E402
 
 
 def _temp_server_env(testcase: unittest.TestCase) -> str:
+    reset_server_state_for_tests()
     tmp = tempfile.TemporaryDirectory()
     testcase.addCleanup(tmp.cleanup)
+    # Didaftarkan setelah tmp.cleanup agar dijalankan lebih dulu (LIFO):
+    # engine SQLite harus di-dispose sebelum folder dihapus di Windows.
+    testcase.addCleanup(reset_server_state_for_tests)
     url = f"sqlite:///{Path(tmp.name) / 'server.db'}"
     return url
 
