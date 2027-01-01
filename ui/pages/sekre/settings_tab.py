@@ -462,6 +462,7 @@ class SekreSettingsTab(QWidget):
                 self.google_status.setText("Belum terhubung ke Google")
         except Exception as exc:  # noqa: BLE001
             self.google_status.setText(f"Gagal memuat konfigurasi Google: {exc}")
+        self._update_google_gating()
 
         try:
             cfg = sheets_client.load_config()
@@ -587,8 +588,34 @@ class SekreSettingsTab(QWidget):
         except Exception as exc:  # noqa: BLE001
             self.google_status.setText(f"Gagal menyimpan: {exc}")
             return
-        self.refresh()
+        self.refresh()  # refresh() sudah memanggil _update_google_gating()
         self.google_status.setText("Tersimpan. Klik 'Hubungkan Google' untuk otorisasi.")
+
+    def _update_google_gating(self) -> None:
+        """Nonaktifkan Sheets API langsung bila OAuth Client ID belum diisi.
+
+        Tanpa ``client_id`` OAuth Desktop tidak mungkin berjalan, jadi tombol
+        Hubungkan/Uji dimatikan dengan penjelasan; jalur Apps Script (di bawah
+        kartu ini) tetap aktif dan menjadi cara tulis spreadsheet yang sah.
+        """
+        client_id = self.google_client_edit.text().strip()
+        enabled = bool(client_id)
+        self.google_connect_btn.setEnabled(enabled)
+        self.google_test_btn.setEnabled(enabled)
+        if not enabled:
+            self.google_connect_btn.setToolTip(
+                "Nonaktif: OAuth Client ID Desktop belum diisi. "
+                "Pakai jalur Apps Script di bawah, atau isi Client ID lalu simpan."
+            )
+            self.google_test_btn.setToolTip(
+                "Nonaktif: OAuth Client ID Desktop belum diisi."
+            )
+        else:
+            self.google_connect_btn.setToolTip(
+                "Buka browser untuk menyetujui akses drive.file + spreadsheets sekali "
+                "(trigger_onepick)"
+            )
+            self.google_test_btn.setToolTip("Baca metadata dan nilai uji spreadsheet.")
 
     def connect_google(self) -> None:
         """OAuth Desktop + PKCE loopback; token disimpan ke SecretStore."""
@@ -597,7 +624,10 @@ class SekreSettingsTab(QWidget):
         client_id = self.google_client_edit.text().strip()
         sheet_url = self.google_sheet_edit.text().strip()
         if not client_id:
-            self.google_status.setText("Isi OAuth Client ID terlebih dahulu.")
+            self.google_status.setText(
+                "Sheets API langsung nonaktif: isi OAuth Client ID Desktop lebih dulu. "
+                "Sementara itu gunakan jalur Apps Script di bawah."
+            )
             return
         self._google_busy = True
         self.google_connect_btn.setEnabled(False)
@@ -625,12 +655,16 @@ class SekreSettingsTab(QWidget):
             self.google_status.setText(f"Gagal menghubungkan Google: {exc}")
         finally:
             self._google_busy = False
-            self.google_connect_btn.setEnabled(True)
             self.refresh()
 
     def test_google_access(self) -> None:
         """Percobaan kecil: baca metadata + nilai uji pada spreadsheet terpilih."""
         if self._google_busy:
+            return
+        if not self.google_client_edit.text().strip():
+            self.google_status.setText(
+                "Sheets API langsung nonaktif: isi OAuth Client ID Desktop lebih dulu."
+            )
             return
         self._google_busy = True
         self.google_test_btn.setEnabled(False)
@@ -662,7 +696,8 @@ class SekreSettingsTab(QWidget):
 
     def _on_google_finished(self) -> None:
         self._google_busy = False
-        self.google_test_btn.setEnabled(True)
+        # Kembalikan keadaan gating sesuai ada/tidaknya Client ID.
+        self._update_google_gating()
 
     def test_sheets_connection(self) -> None:
         if self._testing:
