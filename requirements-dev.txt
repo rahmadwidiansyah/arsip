@@ -1,4 +1,6 @@
 # Alat pengembangan/uji (bukan dependensi produksi).
+# Uji mencakup desktop + server, jadi dependensi server ikut dipasang di sini.
 -r requirements-desktop.txt
+-r requirements-server.txt
 pytest>=8.0
 ruff==0.9.10
