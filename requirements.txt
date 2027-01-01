@@ -1,15 +1,5 @@
-# Target runtime: Python 3.12
-PySide6>=6.7
-keyring>=25.0
-onnxruntime>=1.18
-pymupdf>=1.24.0
-rapidocr>=2.0.0
-pillow>=10.4.0
-openpyxl>=3.1.5
-sqlalchemy>=2.0.0
-cryptography>=42.0.0
-httpx>=0.27.0
-platformdirs>=4.2
-# Velopack (auto-update). Kunci == agar sama dengan versi alat vpk di CI.
-velopack==1.2.161
+# Titik masuk lama: seluruh dependensi desktop + alat uji.
+# Rinciannya dipisah ke requirements-core.txt (inti, tanpa Qt),
+# requirements-desktop.txt (UI), dan requirements-dev.txt.
+-r requirements-desktop.txt
 pytest>=8.0

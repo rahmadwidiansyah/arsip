@@ -42,16 +42,14 @@ _init_db_in_progress = False
 
 
 def _resolve_database_url() -> str:
+    """URL database dari ``DATABASE_URL``, jatuh ke SQLite lokal bila kosong.
+
+    Aplikasi desktop memakai SQLite. ``DATABASE_URL`` dipertahankan agar
+    instalasi server (Fase 7+) dapat memakai PostgreSQL tanpa mengubah kode.
+    """
     raw = (os.environ.get("DATABASE_URL") or "").strip()
     if not raw:
         return f"sqlite:///{SQLITE_PATH}"
-
-    # Kompatibilitas container web lama; akan dihapus pada Fase 3.
-    if os.environ.get("IN_DOCKER", "").lower() in {"1", "true", "yes"}:
-        for host in ("@localhost", "@127.0.0.1"):
-            if host in raw:
-                raw = raw.replace(host, "@host.docker.internal", 1)
-                break
     return raw
 
 

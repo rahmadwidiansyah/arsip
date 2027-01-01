@@ -58,7 +58,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           python -m pip install "pytest>=8.0"
       - name: Run test suite
         env:
@@ -193,7 +193,7 @@ jobs:
         if: ${{ !matrix.pyclipper_from_source }}
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           python -m pip install "pyinstaller==6.22.3"
         shell: bash
 
@@ -202,7 +202,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install --no-binary=pyclipper pyclipper
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           python -m pip install "pyinstaller==6.22.3"
         shell: bash
 
@@ -213,15 +213,15 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Verify vpk version matches requirements.txt
+      - name: Verify vpk version matches requirements-desktop.txt
         if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         run: |
-          pinned="$(grep -E '^velopack==' requirements.txt | cut -d= -f3)"
+          pinned="$(grep -E '^velopack==' requirements-desktop.txt | cut -d= -f3)"
           if [ "$pinned" != "${{ env.VPEL }}" ]; then
-            echo "GAGAL: env.VPEL=${{ env.VPEL }} tidak sama dengan velopack==$pinned di requirements.txt"
+            echo "GAGAL: env.VPEL=${{ env.VPEL }} tidak sama dengan velopack==$pinned di requirements-desktop.txt"
             exit 1
           fi
-          echo "vpk dikunci ke versi $pinned (sama dengan requirements.txt)"
+          echo "vpk dikunci ke versi $pinned (sama dengan requirements-desktop.txt)"
         shell: bash
 
       - name: Install vpk (versi sama dengan paket velopack)

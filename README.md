@@ -9,7 +9,7 @@ Prasyarat: Python 3.12.
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-desktop.txt
 python main.py
 ```
 

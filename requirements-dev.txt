@@ -1,0 +1,4 @@
+# Alat pengembangan/uji (bukan dependensi produksi).
+-r requirements-desktop.txt
+pytest>=8.0
+ruff==0.9.10
