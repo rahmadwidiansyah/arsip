@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v0.3.1 (2027-01-01)
+
+### Bug Fixes
+
+- **release**: Pisahkan artefak publish dari artefak inspeksi build
+  ([#5](https://github.com/rahmadwidiansyah/arsip/pull/5),
+  [`0ea973d`](https://github.com/rahmadwidiansyah/arsip/commit/0ea973d6ea007dbef722d6e2ec697b3052017433))
+
+
 ## v0.3.0 (2027-01-01)
 
 ### Features
