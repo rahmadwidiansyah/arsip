@@ -16,6 +16,8 @@ class TuModule(ArchiveModule):
     order: ClassVar[int] = 10
 
     def create_page(self, parent: Any = None) -> Any:
-        from ui.pages.tu_page import TuPage
+        # Halaman UI didaftarkan di lapisan UI (ui.module_pages), bukan di sini,
+        # agar paket modul bebas dari PySide6.
+        from ui.module_pages import create_page_for
 
-        return TuPage(parent=parent)
+        return create_page_for(self.id, parent=parent)

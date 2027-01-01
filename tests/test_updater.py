@@ -324,9 +324,9 @@ class SmokeEntryTests(unittest.TestCase):
         import main as desktop_main
 
         with (
-            patch("core.ocr_smoke.ocr_engine_smoke", return_value=(True, "ocr ok")),
-            patch("core.ocr_smoke.worker_smoke", return_value=(True, "worker ok")),
-            patch("core.ocr_smoke.ui_smoke", return_value=(True, "ui ok")),
+            patch("desktop.smoke.ocr_engine_smoke", return_value=(True, "ocr ok")),
+            patch("desktop.smoke.worker_smoke", return_value=(True, "worker ok")),
+            patch("desktop.smoke.ui_smoke", return_value=(True, "ui ok")),
             patch("core.updater.run_velopack_startup") as velopack_startup,
         ):
             code = desktop_main.main(["--smoke"])
@@ -337,9 +337,9 @@ class SmokeEntryTests(unittest.TestCase):
         import main as desktop_main
 
         with (
-            patch("core.ocr_smoke.ocr_engine_smoke", return_value=(True, "ocr ok")),
-            patch("core.ocr_smoke.worker_smoke", return_value=(True, "worker ok")),
-            patch("core.ocr_smoke.ui_smoke", return_value=(False, "ui error")),
+            patch("desktop.smoke.ocr_engine_smoke", return_value=(True, "ocr ok")),
+            patch("desktop.smoke.worker_smoke", return_value=(True, "worker ok")),
+            patch("desktop.smoke.ui_smoke", return_value=(False, "ui error")),
         ):
             code = desktop_main.main(["--smoke"])
         self.assertEqual(code, 1)

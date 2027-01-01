@@ -16,6 +16,8 @@ class SekreModule(ArchiveModule):
     order: ClassVar[int] = 20
 
     def create_page(self, parent: Any = None) -> Any:
-        from ui.pages.sekre_page import SekrePage
+        # Halaman UI didaftarkan di lapisan UI (ui.module_pages), bukan di sini,
+        # agar paket modul bebas dari PySide6.
+        from ui.module_pages import create_page_for
 
-        return SekrePage(parent=parent)
+        return create_page_for(self.id, parent=parent)
