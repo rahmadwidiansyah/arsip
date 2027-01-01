@@ -7,7 +7,7 @@ name = "ocr-arsip"
 # Sumber tunggal versi aplikasi. Diperbarui otomatis oleh python-semantic-release
 # (lihat [tool.semantic_release.version_toml]); core/version.py membacanya, jadi
 # versi yang ditampilkan aplikasi selalu selaras dengan versi rilis.
-version = "0.3.1"
+version = "0.3.2"
 description = "OCR Arsip - aplikasi desktop pengelolaan arsip digital (TVRI Jawa Tengah)"
 readme = "README.md"
 requires-python = ">=3.10,<3.13"
