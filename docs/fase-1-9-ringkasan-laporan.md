@@ -2,10 +2,11 @@
 
 Branch: `feat/fase-1-sampai-9` (dari `main`, commit `43a9222` updater fix
 disertakan sebagai `a0eb0d4`). Pull request dibuka sebagai **DRAFT**; tidak
-di-merge.
+di-merge. PR: https://github.com/rahmadwidiansyah/arsip/pull/4
 
-Suite akhir: **324 test lulus**, 2 warning (Starlette TestClient,
-`QDragEnterEvent` deprecated). `ruff check .` bersih.
+Suite akhir: **324 test lulus** (Linux lokal & CI), CI Windows + Linux lulus,
+2 warning (Starlette TestClient, `QDragEnterEvent` deprecated).
+`ruff check .` bersih.
 
 ## Commit per fase
 
@@ -21,7 +22,42 @@ Suite akhir: **324 test lulus**, 2 warning (Starlette TestClient,
 | 7 | Server dasar FastAPI (Argon2, sesi, CSRF, rate-limit, skema portabel) | `7b35601`, `a20bf40` |
 | 8 | Server Sekre + service account + worker antrean | `b8745b2`, `df8901a`, `ef0d2f8` |
 | 9 | Deploy systemd/nginx, backup/restore, panduan | `00d1ce5`, `843b268` |
-| Akhir | Alat screenshot (semua halaman terang/gelap) + status | `d472499`, `d594444`, `d21107f`, `8a0b9d0` |
+| Akhir | Alat screenshot (semua halaman terang/gelap) + status; perbaikan CI/packaging | `d472499`, `d594444`, `d21107f`, `8a0b9d0`, `ae48de3`, `a425e5b`, `5e6a247` |
+
+## Hasil CI & build-only (PR #4)
+
+- **CI** — https://github.com/rahmadwidiansyah/arsip/actions/runs/53082717122 :
+  `lint`, `pr-title`, `Test (ubuntu-22.04)`, `Test (windows-latest)` semua
+  **lulus**.
+- **Build-only Windows/Linux** — Release workflow pada PR berjalan tanpa
+  `vpk pack` dan tanpa `publish` (mode build-only):
+  https://github.com/rahmadwidiansyah/arsip/actions/runs/53082716891
+  - `build (windows-latest, win-x64)` ✅ + smoke test build beku ✅
+  - `build (ubuntu-22.04, linux-x64)` ✅ (termasuk `.deb`, uji pasang, smoke) ✅
+  - `build (ubuntu-22.04-arm, linux-arm64)` ✅
+  - `build (windows-11-arm, win-arm64)` eksperimental gagal (diabaikan
+    `continue-on-error`, tidak memengaruhi x64)
+  - Artifact (unduh dari halaman run):
+    - `ocr-arsip-win-x64-v0.2.0` — ±250 MB
+      https://github.com/rahmadwidiansyah/arsip/actions/runs/53082716891/artifacts/18377764122
+    - `ocr-arsip-linux-x64-v0.2.0` — ±736 MB
+      https://github.com/rahmadwidiansyah/arsip/actions/runs/53082716891/artifacts/18378599627
+    - `ocr-arsip-linux-arm64-v0.2.0` — ±668 MB
+      https://github.com/rahmadwidiansyah/arsip/actions/runs/53082716891/artifacts/18378961627
+- Perbaikan yang diperlukan agar CI/packaging lulus: `requirements-dev.txt`
+  memuat dependensi server; `_atomic_copy` memakai handle tulis + `fsync`
+  (Windows menolak `fsync` pada handle `rb`); engine SQLite uji di-dispose
+  sebelum folder sementara dihapus; viewer PDF ditutup sebelum cleanup;
+  tujuan data `design/tokens.json` di spec PyInstaller adalah folder `design`
+  (bukan `design/tokens.json` yang membuat direktori).
+
+## Daftar screenshot (`docs/screenshots/`, 34 berkas, Terang & Gelap)
+
+Beranda; Pengaturan Global (Akun & Model, Routing AI, Notifikasi Telegram,
+Tampilan/OCR/Data); TU (Tugas, Review, Data, Pengaturan + bawah); Sekre
+(Tugas, Review, Data KK, Data DIB, Pengaturan + kartu Google/Apps Script);
+Humas (placeholder). Nama berkas `*-light.png` dan `*-dark.png`, dibuat
+dengan data rekaan oleh `tools/screenshots.py`.
 
 ## Keputusan atas pertanyaan pengguna
 
@@ -105,6 +141,9 @@ antar-OS. Perubahan itu tidak dilakukan sekarang.
   rahasia asli.
 - Screenshot offscreen semua halaman (Beranda, TU, Sekre, Pengaturan Global,
   Humas) dalam mode Terang & Gelap dengan data rekaan, bukan data pengguna.
+- CI Windows + Linux lulus; build PyInstaller + smoke beku Windows dan Linux
+  lulus; `design/tokens.json` ikut terpaket sebagai berkas; `.deb` Linux
+  terpasang dan smoke lulus di CI.
 
 ## BELUM TERVERIFIKASI (butuh kredensial/perangkat pengguna)
 

@@ -258,6 +258,26 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
 - 2027-01-01 Revisi pengguna (poin 1): `.github/workflows/release.yml` —
   upload artifact kini juga berjalan untuk PR dan `workflow_dispatch`
   `build_only=true`, berisi `dist/OCRArsip/**` dan `releases/**` (`.deb`).
+- 2027-01-01 Perbaikan CI (PR #4):
+  - `ae48de3` `requirements-dev.txt` menyertakan `requirements-server.txt`
+    agar test server (fastapi/argon2) terpasang di CI.
+  - `a425e5b` `_atomic_copy` memakai handle tulis + `fsync` (di Windows
+    handle `rb` menolak `fsync`), `server/db.py` meng-cache engine URL
+    eksplisit dan `reset_server_state_for_tests` men-dispose semuanya,
+    test server membersihkan engine sebelum folder sementara dihapus.
+  - `5e6a247` test preview PDF menutup viewer sebelum folder sementara
+    dihapus (handle PDF terkunci di Windows).
+  - Packaging `packaging/ocr-arsip.spec`: tujuan data `design/tokens.json`
+    diperbaiki menjadi folder `design` (sebelumnya membuat
+    `_internal/design/tokens.json` sebagai direktori sehingga smoke build
+    beku gagal).
+- 2027-01-01 CI PR #4 lulus: lint, pr-title, Test ubuntu-22.04 dan
+  windows-latest. Release PR (mode build-only, publish di-skip) lulus untuk
+  `build (windows-latest, win-x64)` dan `build (ubuntu-22.04, linux-x64)`,
+  `linux-arm64` juga sukses; `win-arm64` eksperimental tetap gagal dan
+  diabaikan (`continue-on-error`). Artifact terunggah
+  (`ocr-arsip-win-x64-v0.2.0`, `ocr-arsip-linux-x64-v0.2.0`,
+  `ocr-arsip-linux-arm64-v0.2.0`).
 - 2027-01-01 Revisi pengguna (poin 4): penjelasan systemd+nginx vs Docker
   Compose+Caddy ditulis di `docs/fase-1-9-ringkasan-laporan.md`; tidak ada
   perubahan kode deploy.
@@ -265,10 +285,19 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
 ## Status akhir sesi (2027-01-01)
 
 - Fase 1–9 selesai di branch `feat/fase-1-sampai-9`; suite penuh **324 test
-  lulus**, `ruff check .` bersih.
-- Screenshot akhir semua halaman (Terang/Gelap) ada di `docs/screenshots/`.
-- Branch di-push ke `origin`, PR dibuka sebagai **DRAFT**; tidak di-merge.
-- Hasil CI PR + build-only Windows/Linux beserta tautan artifact dicatat di
-  laporan PR/ringkasan akhir.
+  lulus** (Linux), CI Windows + Linux lulus, `ruff check .` bersih.
+- Screenshot akhir semua halaman (Terang/Gelap) ada di `docs/screenshots/`
+  (34 berkas). Dapat dibuat ulang dengan
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m tools.screenshots --out docs/screenshots`.
+- Branch di-push ke `origin`; PR **DRAFT**:
+  https://github.com/rahmadwidiansyah/arsip/pull/4 (tidak di-merge).
+- CI PR: https://github.com/rahmadwidiansyah/arsip/actions/runs/53082717122
+  (lint, pr-title, test Linux + Windows).
+- Build-only Windows/Linux (Release PR, publish di-skip):
+  https://github.com/rahmadwidiansyah/arsip/actions/runs/53082716891
+  - artifact `ocr-arsip-win-x64-v0.2.0` (250 MB)
+  - artifact `ocr-arsip-linux-x64-v0.2.0` (736 MB)
+  - artifact `ocr-arsip-linux-arm64-v0.2.0` (668 MB)
+  - `win-arm64` eksperimental gagal (diabaikan, `continue-on-error`).
 - Ringkasan TERVERIFIKASI vs BELUM TERVERIFIKASI ada di
   `docs/fase-1-9-ringkasan-laporan.md` dan `deploy/README.md`.
