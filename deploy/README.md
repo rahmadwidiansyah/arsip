@@ -89,6 +89,9 @@ backup sebelum update.
 | Sync Sheets gagal | `sekre_jobs.sheets_error`; periksa JSON service account dan izin share spreadsheet ke `client_email` |
 | Dokumen hilang | restore arsip dokumen, lalu periksa `sekre_jobs.stored_name` |
 
-Status verifikasi: skrip backup/restore diuji dengan `pg_dump`/`pg_restore`
-palsu. **BELUM TERVERIFIKASI** pada PostgreSQL dan Google Sheets sungguhan;
-uji restore pertama adalah tanggung jawab operator.
+Status: server **eksperimental, belum siap dipakai** untuk produksi
+(Fase 7–9 sebagian). Skrip backup/restore diuji dengan `pg_dump`/`pg_restore`
+palsu. **BELUM TERVERIFIKASI** pada PostgreSQL, systemd/nginx/HTTPS, dan
+Google Sheets sungguhan; uji restore pertama adalah tanggung jawab operator.
+Daftar yang belum ada ada di README utama dan
+`docs/fase-1-9-ringkasan-laporan.md`.

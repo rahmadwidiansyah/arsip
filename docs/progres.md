@@ -9,8 +9,9 @@ merge. Koreksi laporan berlaku: akun AI/model/routing **GLOBAL**,
 **BELUM TERVERIFIKASI**; template Apps Script tidak dihapus sebelum Google
 terbukti jalan. Screenshot UI Terang/Gelap disiapkan di akhir.
 
-Terakhir diperbarui: 2027-01-01 — Fase 1–9, revisi pengguna (poin 1–6),
-screenshot semua halaman, siap push + PR draft.
+Terakhir diperbarui: 2027-01-01 — Fase 1–6 selesai; **Fase 7–9 sebagian**
+(server **eksperimental, belum siap dipakai**); revisi pengguna (poin 1–6 dan
+4 poin terbaru); screenshot semua halaman; PR draft #4.
 
 ## Status fase
 
@@ -23,10 +24,19 @@ screenshot semua halaman, siap push + PR draft.
 | 4 Redesain UI | ✅ 203 test lulus | `39d0e9b`, `13dbbd9`, `249a260`, `ce9849a`, `7c29af2`, `0c55523`, `00147b1`, `b8af7d6`, `d36f635` |
 | 5 Google + Sheets | ✅ 214 test lulus | `d23e79b` |
 | 6 Pisahkan inti/UI | ✅ 227 test lulus | `4606c1a`, `6fea1ad`, `5b2ca16`, `ba91189`, `113bdd1` |
-| 7 Server dasar | ✅ 258 test lulus | `7b35601` |
-| 8 Server Sekre + service account | ✅ 293 test lulus | `b8745b2`, `df8901a` |
-| 9 Deploy/backup/panduan | ✅ 312 test lulus | `00d1ce5` |
-| Screenshot & PR | ✅ 34 screenshot Terang/Gelap; PR draft menyusul | `d472499`, `8a0b9d0` |
+| 7 Server dasar | ⚠ **Sebagian** (258 test saat itu) — server **eksperimental, belum siap dipakai** | `7b35601` |
+| 8 Server Sekre + service account | ⚠ **Sebagian** (293 test saat itu) — mock Google, worker/server belum terverifikasi | `b8745b2`, `df8901a` |
+| 9 Deploy/backup/panduan | ⚠ **Sebagian** (312 test saat itu) — belum diuji di server/systemd/nginx/PostgreSQL nyata | `00d1ce5` |
+| Screenshot & PR | ✅ 34 screenshot Terang/Gelap; PR draft #4 (tidak di-merge) | `d472499`, `8a0b9d0`, `2b53521` |
+| Revisi 4 poin terbaru | ✅ Sekre tanpa form PDF lama, ikon menu aktif sidebar ciut, Sheets satu `batchUpdate` + ID unik + tolak agenda ganda + salin dropdown, penandaan server eksperimental | `c07dc51`, `403915e`, `a859520` |
+
+> **Server (Fase 7–9): EKSPERIMENTAL, BELUM SIAP DIPAKAI.** Fase 7–9
+> berstatus **sebagian**. Yang belum ada/belum terverifikasi: PostgreSQL
+> nyata, Google service account/Sheets nyata (termasuk `batchUpdate` +
+> developer metadata), `pg_dump`/`pg_restore` nyata, systemd/nginx/HTTPS
+> nyata, OCR/AI worker server nyata, UI server lengkap (HTMX/PDF.js, modul
+> TU/Humas, manajemen pengguna/divisi via UI), serta `/uploads` generik yang
+> belum menyimpan ke antrean.
 
 ## Referensi commit WIP (dipakai ulang selektif, bukan merge)
 
@@ -282,10 +292,33 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   Compose+Caddy ditulis di `docs/fase-1-9-ringkasan-laporan.md`; tidak ada
   perubahan kode deploy.
 
+- 2027-01-01 Revisi pengguna (4 poin terbaru):
+  - `c07dc51` — form "Sumber dokumen PDF" lama di tab Tugas Sekre dihapus
+    (tanpa `source_edit`/`process_btn`/drag-drop); satu pintu lewat tombol
+    header `＋ Tugas baru` (`NewJobDialog` modul `sekre`), retry lewat antrean
+    (`retry_job`). Test `tests/test_phase4_sekre.py` diperbarui.
+  - `403915e` — ikon menu/submodul aktif memakai warna kontras
+    `sidebar_active_text` saat sidebar ciut, disinkronkan saat centang/tema
+    berubah; test piksel ikon Terang/Gelap di `tests/test_phase1_ui.py`.
+  - `a859520` — penulis Sheets: KK+DIB dalam **satu** `spreadsheets.batchUpdate`
+    atomik (`updateCells` + `copyPaste` + `createDeveloperMetadata`); ID unik
+    permintaan (developer metadata) membuat retry/klik ganda `deduplicated`
+    tanpa tulis ulang; nomor agenda duplikat di `DISPOSISI` ditolak; dropdown
+    + format disalin dari baris contoh (`PASTE_DATA_VALIDATION`/
+    `PASTE_FORMAT`); `request_id` diteruskan service & server; test pembuktian
+    di `tests/test_fase5_google_sheets.py` dan `tests/test_fase8_sheets_sync.py`.
+    Suite: **328 lulus**, 1 warning, `ruff check .` bersih.
+    BELUM TERVERIFIKASI ke Google sungguhan.
+  - README, laporan, progres, dan body PR #4 ditandai server **eksperimental,
+    belum siap dipakai** dan Fase 7–9 **sebagian** beserta daftar yang belum
+    ada.
+
 ## Status akhir sesi (2027-01-01)
 
-- Fase 1–9 selesai di branch `feat/fase-1-sampai-9`; suite penuh **324 test
-  lulus** (Linux), CI Windows + Linux lulus, `ruff check .` bersih.
+- Fase 1–6 selesai; **Fase 7–9 sebagian** (server **eksperimental, belum siap
+  dipakai**). Branch `feat/fase-1-sampai-9`; suite penuh **328 test lulus**
+  (Linux), `ruff check .` bersih. CI Windows + Linux dijalankan ulang setelah
+  push revisi terbaru (catatan hasil di bawah).
 - Screenshot akhir semua halaman (Terang/Gelap) ada di `docs/screenshots/`
   (34 berkas). Dapat dibuat ulang dengan
   `QT_QPA_PLATFORM=offscreen .venv/bin/python -m tools.screenshots --out docs/screenshots`.

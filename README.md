@@ -2,6 +2,21 @@
 
 Aplikasi desktop lokal (PySide6) untuk membantu pengarsipan dokumen TVRI. Aplikasi mengekstrak teks PDF (text layer / RapidOCR untuk halaman scan), menjalankan ekstraksi AI, lalu menyiapkan hasil arsip per modul.
 
+## Status fitur
+
+- **Desktop (Fase 1–6)** — jalur utama yang dipakai operator. Google OAuth/Sheets API langsung dibangun dengan transport palsu dan **BELUM TERVERIFIKASI** dengan kredensial Google nyata; template Apps Script legacy tetap dipertahankan sebagai fallback.
+- **Server (Fase 7–9)** — **eksperimental, belum siap dipakai** di produksi. Fase 7–9 berstatus **sebagian**: fondasi, antrean Sekre, service account, deploy, backup/restore, dan panduan sudah ada di repo, tetapi banyak bagian belum ada atau baru diuji dengan mock.
+
+Yang **belum ada / belum terverifikasi** pada server (Fase 7–9):
+
+- uji nyata **PostgreSQL** (semua test server memakai SQLite opt-in);
+- uji nyata **Google service account / Google Sheets** (masih `httpx.MockTransport`);
+- uji nyata **`pg_dump`/`pg_restore`** (runner palsu) dan restore di server;
+- uji nyata **systemd, nginx, HTTPS/Certbot** di PC kantor (baru artefak + isi yang diperiksa);
+- **OCR/AI worker server nyata** (pipeline desktop diimpor; worker diuji dengan pipeline dipalsukan, belum ada uji ekstraksi PDF nyata di server);
+- **UI server lengkap**: halaman baru sebatas login, beranda, daftar/detail Sekre; belum ada HTMX/PDF.js interaktif, belum ada modul TU/Humas, dan endpoint `/uploads` generik baru memvalidasi PDF (belum menyimpan ke antrean);
+- manajemen pengguna/divisi lewat UI (baru lewat CLI/perintah terbatas), notifikasi, dan fitur operasional lain di luar alur Sekre dasar.
+
 ## Menjalankan (desktop)
 
 Prasyarat: Python 3.12.
@@ -19,7 +34,7 @@ python main.py
 
 - **Beranda** — ringkasan 3 modul dan 5 tugas terakhir.
 - **TU** — workspace 5 tab: Dashboard, Tugas (input link Google Drive atau PDF lokal/batch), Review/Preview (PDF viewer + form), Baris Tersimpan, Pengaturan TU.
-- **Sekre** — workspace 4 tab: Proses PDF (PDF viewer + form disposisi), DIB Sekre, KK Sekre, Pengaturan Sekre.
+- **Sekre** — workspace 4 tab: Tugas (dialog `＋ Tugas baru` + antrean), Review (PDF viewer + form disposisi), Data (KK & DIB Sekre), Pengaturan Sekre. Penulisan Google Sheets langsung memakai satu `batchUpdate` atomik untuk KK+DIB dengan ID unik anti-dobel/retry, menolak nomor agenda duplikat, dan menyalin dropdown/format dari baris contoh (masih **BELUM TERVERIFIKASI** ke Google nyata).
 - **Humas** — placeholder.
 - **Pengaturan (global)** — tab Akun & Model, Routing AI, Notifikasi Telegram, Tampilan/OCR & Data (tema terang/gelap, status RapidOCR, backup/restore).
 

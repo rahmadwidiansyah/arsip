@@ -4,9 +4,12 @@ Panduan ini untuk admin PC kantor yang memasang server OCR Arsip di satu mesin
 Linux (server kantor) agar Desktop dan pengguna lain bisa memakai satu basis
 data. Ini panduan **server**; aplikasi desktop tetap dipakai seperti biasa.
 
-Status: skrip dan konfigurasi sudah dibuat, tetapi **BELUM TERVERIFIKASI**
-pada server produksi sungguhan (PostgreSQL, systemd, HTTPS). Uji cobakan dulu
-di server uji.
+Status: **eksperimental, belum siap dipakai** di produksi. Fase 7–9 baru
+sebagian: skrip dan konfigurasi sudah dibuat, tetapi **BELUM TERVERIFIKASI**
+pada server produksi sungguhan (PostgreSQL, systemd, HTTPS, Google service
+account, `pg_dump`/`pg_restore`, OCR/worker nyata). Uji cobakan dulu di server
+uji. Daftar yang belum ada ada di README utama dan
+`docs/fase-1-9-ringkasan-laporan.md`.
 
 ## 1. Prasyarat
 

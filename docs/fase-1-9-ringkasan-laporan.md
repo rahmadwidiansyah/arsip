@@ -4,9 +4,13 @@ Branch: `feat/fase-1-sampai-9` (dari `main`, commit `43a9222` updater fix
 disertakan sebagai `a0eb0d4`). Pull request dibuka sebagai **DRAFT**; tidak
 di-merge. PR: https://github.com/rahmadwidiansyah/arsip/pull/4
 
-Suite akhir: **324 test lulus** (Linux lokal & CI), CI Windows + Linux lulus,
-2 warning (Starlette TestClient, `QDragEnterEvent` deprecated).
-`ruff check .` bersih.
+Suite akhir: **328 test lulus** (Linux lokal), CI Windows + Linux lulus,
+1 warning (Starlette TestClient). `ruff check .` bersih.
+
+> **Status server (Fase 7–9): EKSPERIMENTAL, BELUM SIAP DIPAKAI.**
+> Fase 7–9 berstatus **sebagian** (lihat daftar yang belum ada di bawah).
+> Jangan memasang server ini sebagai layanan produksi sebelum item
+> BELUM TERVERIFIKASI diselesaikan dan diuji di PC kantor.
 
 ## Commit per fase
 
@@ -19,10 +23,43 @@ Suite akhir: **324 test lulus** (Linux lokal & CI), CI Windows + Linux lulus,
 | 4 | Redesain UI, token di `design/tokens.json` | `39d0e9b`…`d36f635`, `7fe642d` |
 | 5 | Google OAuth Desktop PKCE + Sheets API langsung; gating tanpa Client ID | `d23e79b`, `5a8fd6e`, `58e37ce`, `fa7910f`, `c4ca8eb` |
 | 6 | `src/` → `core/engine/`, `desktop/`, batas arsitektur | `4606c1a`, `6fea1ad`, `5b2ca16`, `ba91189`, `113bdd1`, `248a25e` |
-| 7 | Server dasar FastAPI (Argon2, sesi, CSRF, rate-limit, skema portabel) | `7b35601`, `a20bf40` |
-| 8 | Server Sekre + service account + worker antrean | `b8745b2`, `df8901a`, `ef0d2f8` |
-| 9 | Deploy systemd/nginx, backup/restore, panduan | `00d1ce5`, `843b268` |
-| Akhir | Alat screenshot (semua halaman terang/gelap) + status; perbaikan CI/packaging | `d472499`, `d594444`, `d21107f`, `8a0b9d0`, `ae48de3`, `a425e5b`, `5e6a247` |
+| 7 | **⚠ Sebagian** — server dasar FastAPI (Argon2, sesi, CSRF, rate-limit, skema portabel) | `7b35601`, `a20bf40` |
+| 8 | **⚠ Sebagian** — server Sekre + service account + worker antrean | `b8745b2`, `df8901a`, `ef0d2f8` |
+| 9 | **⚠ Sebagian** — deploy systemd/nginx, backup/restore, panduan | `00d1ce5`, `843b268` |
+| Akhir | Alat screenshot (semua halaman terang/gelap) + status; perbaikan CI/packaging | `d472499`, `d594444`, `d21107f`, `8a0b9d0`, `ae48de3`, `a425e5b`, `5e6a247`, `2b53521` |
+| Revisi | Sekre tanpa form PDF lama (`＋ Tugas baru`), ikon menu aktif sidebar ciut, Sheets satu `batchUpdate` + ID unik anti-dobel/agenda ganda/dropdown, penandaan server eksperimental | `c07dc51`, `403915e`, `a859520` |
+
+## Revisi terbaru (4 poin)
+
+1. **Form "Sumber dokumen PDF" lama di Tugas Sekre dihapus** (`c07dc51`):
+   `SekreTasksTab` kini hanya antrean + riwayat; satu pintu lewat tombol
+   header `＋ Tugas baru` (`NewJobDialog`, modul `sekre`). Retry tugas gagal
+   lewat aksi tabel antrean (`retry_job`). Test: `tests/test_phase4_sekre.py`.
+2. **Ikon menu aktif terlihat saat sidebar ciut** (`403915e`): ikon tombol
+   navigasi/submodul yang tercentang memakai warna teks aktif
+   (`sidebar_active_text`) dan disinkronkan saat centang/tema berubah; test
+   memeriksa piksel ikon untuk tema Terang & Gelap (`tests/test_phase1_ui.py`).
+3. **Penulis Google Sheets diperkuat** (`a859520`):
+   - KK (`DISPOSISI`) + DIB (`Master DIB`) ditulis dalam **satu**
+     `spreadsheets.batchUpdate` atomik (bukan dua `values.append`), termasuk
+     `updateCells`, `copyPaste` dropdown/format, dan metadata.
+   - **ID unik** permintaan disimpan sebagai developer metadata di baris KK
+     dan DIB; retry/klik ganda dengan ID sama mengembalikan baris yang sudah
+     ada (`deduplicated: True`) tanpa menulis ulang. ID unik diteruskan dari
+     `sync_request_id` desktop dan `server-sekre-job-<id>` server.
+   - **Nomor agenda duplikat ditolak** dengan pesan jelas (baris yang sudah
+     ada disebutkan) bila ID permintaan berbeda.
+   - **Dropdown/validasi + format disalin dari baris contoh** (baris data
+     terakhir, sama seperti template Apps Script) memakai `copyPaste`
+     `PASTE_DATA_VALIDATION`/`PASTE_FORMAT`.
+   - Semua teks tetap disanitasi; rumus hanya dari `modules.sekre.formulas`.
+   - Test pembuktian: `tests/test_fase5_google_sheets.py` (satu batchUpdate,
+     isi KK/DIB, penolakan agenda ganda, retry `deduplicated`, salinan
+     dropdown dari baris contoh, `request_id` diteruskan service dan klik
+     ganda tidak memanggil penulis lagi) serta
+     `tests/test_fase8_sheets_sync.py`.
+4. **Server ditandai eksperimental, Fase 7–9 sebagian** di README, laporan
+   ini, `docs/progres.md`, dan body PR #4 beserta daftar yang belum ada.
 
 ## Hasil CI & build-only (PR #4)
 
@@ -55,9 +92,10 @@ Suite akhir: **324 test lulus** (Linux lokal & CI), CI Windows + Linux lulus,
 
 Beranda; Pengaturan Global (Akun & Model, Routing AI, Notifikasi Telegram,
 Tampilan/OCR/Data); TU (Tugas, Review, Data, Pengaturan + bawah); Sekre
-(Tugas, Review, Data KK, Data DIB, Pengaturan + kartu Google/Apps Script);
-Humas (placeholder). Nama berkas `*-light.png` dan `*-dark.png`, dibuat
-dengan data rekaan oleh `tools/screenshots.py`.
+(Tugas — tanpa form PDF lama, Review, Data KK, Data DIB, Pengaturan + kartu
+Google/Apps Script); Humas (placeholder). Nama berkas `*-light.png` dan
+`*-dark.png`, dibuat dengan data rekaan oleh `tools/screenshots.py`.
+Screenshot `sekre-tugas-*` diperbarui setelah form lama dihapus.
 
 ## Keputusan atas pertanyaan pengguna
 
@@ -78,6 +116,26 @@ dengan data rekaan oleh `tools/screenshots.py`.
 - **Build-only (poin 1)** — `.github/workflows/release.yml` kini mengunggah
   artifact juga untuk PR/build_only (`dist/OCRArsip/**` dan `releases/**`),
   sehingga hasil build Windows/Linux dapat diunduh tanpa menerbitkan rilis.
+
+## Yang belum ada pada server (Fase 7–9 — sebagian)
+
+Server **eksperimental, belum siap dipakai**; bagian berikut belum ada atau
+belum diuji nyata:
+
+- PostgreSQL nyata (test server memakai SQLite opt-in `OCR_ARSIP_SERVER_ALLOW_SQLITE`).
+- Google service account + Google Sheets nyata (service account diuji dengan
+  transport palsu; tulis Sheets kini via `batchUpdate` + metadata, belum
+  diuji ke Google).
+- `pg_dump`/`pg_restore` nyata dan uji restore di server (test memakai runner palsu).
+- systemd, nginx, HTTPS/Certbot nyata di PC kantor (baru artefak yang diperiksa).
+- OCR/AI worker server nyata: pipeline desktop diimpor dan diuji dengan
+  pipeline dipalsukan; ekstraksi PDF nyata di server belum dijalankan.
+- UI server lengkap: baru login, beranda, daftar/detail Sekre; belum ada
+  HTMX/PDF.js interaktif, modul TU/Humas, serta manajemen pengguna/divisi
+  lewat UI.
+- Endpoint `/uploads` generik baru memvalidasi PDF; belum menyimpan berkas
+  atau memasukkan job ke antrean (unggahan Sekre lewat `/sekre/jobs` sudah).
+- Notifikasi/fitur operasional lain di luar alur Sekre dasar.
 
 ## Mengapa systemd + nginx, bukan Docker Compose + Caddy (poin 4)
 
@@ -120,6 +178,12 @@ antar-OS. Perubahan itu tidak dilakukan sekarang.
   chip radius pil; tema Terang/Gelap.
 - Google OAuth Desktop PKCE + kontrak HTTP Sheets (transport palsu); tanpa
   Client ID tombol Google nonaktif sedangkan Apps Script tetap aktif.
+- Penulis Sheets: KK+DIB satu `batchUpdate` atomik, ID unik metadata
+  anti-dobel/retry, tolak nomor agenda duplikat, salin dropdown+format dari
+  baris contoh; teks tetap disanitasi dan rumus hanya dari `formulas.py`
+  (semua dengan transport palsu).
+- UI Sekre: form sumber PDF lama sudah hilang; `＋ Tugas baru` membuka dialog
+  bersama; ikon menu aktif kontras saat sidebar ciut pada tema Terang/Gelap.
 - Batas arsitektur: `core`/`modules` bebas PySide6/UI; `src` hilang;
   `core/db.py` bebas `modules`; migrasi Sekre di `core/sekre_schema.py`
   (Inspector, bukan `PRAGMA table_info`).
