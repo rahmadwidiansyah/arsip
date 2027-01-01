@@ -52,7 +52,6 @@ class SekrePage(ModuleWorkspaceShell):
         self.new_task_btn = new_task_btn
         self.add_header_action("tasks", new_task_btn)
 
-        self.tasks_tab.result_ready.connect(self._on_process_result)
         self.tasks_tab.open_bundle_requested.connect(self._open_bundle_payload)
         self.tasks_tab.data_changed.connect(self._on_tasks_data_changed)
         self.tasks_tab.sync_bundle_requested.connect(self._sync_bundle_by_id)
@@ -131,14 +130,6 @@ class SekrePage(ModuleWorkspaceShell):
             payload.get("bundle") or {},
             pdf_path=str(payload.get("pdf_path") or ""),
             flags=list(payload.get("flags") or []),
-        )
-
-    def _on_process_result(self, payload: Dict[str, Any]) -> None:
-        result = payload.get("result") or {}
-        self.open_bundle(
-            payload.get("bundle") or {},
-            pdf_path=str(payload.get("pdf_path") or ""),
-            flags=list(result.get("review_flags") or []),
         )
 
     def _on_review_saved(self, res: Dict[str, Any]) -> None:

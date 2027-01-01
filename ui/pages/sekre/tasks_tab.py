@@ -1,19 +1,16 @@
-"""Tab Tugas Sekre: sumber PDF, proses async, dan daftar tugas/riwayat persisten."""
+"""Tab Tugas Sekre: antrean tugas (dialog Tugas Baru) dan riwayat persisten."""
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QFileDialog,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QLineEdit,
     QMessageBox,
     QPushButton,
     QTableWidget,
@@ -24,16 +21,13 @@ from PySide6.QtWidgets import (
 
 from modules.sekre.service import service as sekre_service
 from core.engine import drive_fetcher
-from ui.async_utils import submit_task
 from ui.theme import ROW_HEIGHT
 from ui.widgets.row_hover import install_table_row_hover
 
 
 class SekreTasksTab(QWidget):
-    """Pilih PDF/URL, proses OCR + AI di thread pool, daftar sesi + riwayat DB."""
+    """Antrean tugas Sekre (dialog Tugas Baru) + daftar riwayat bundle lokal."""
 
-    result_ready = Signal(dict)
-    process_failed = Signal(str)
     open_bundle_requested = Signal(dict)
     sync_bundle_requested = Signal(int)
     data_changed = Signal()
@@ -41,13 +35,9 @@ class SekreTasksTab(QWidget):
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self._busy = False
         self._syncing_id: Optional[int] = None
-        self._last_pdf = ""
-        self._sessions: List[Dict[str, Any]] = []
         self._saved_rows: List[Dict[str, Any]] = []
         self._jobs: List[Dict[str, Any]] = []
-        self.setAcceptDrops(True)
         self._build_ui()
         self.refresh()
         self._timer = QTimer(self)
@@ -61,43 +51,6 @@ class SekreTasksTab(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
-
-        source_frame = QFrame()
-        source_frame.setProperty("card", True)
-        source_layout = QVBoxLayout(source_frame)
-        source_layout.setContentsMargins(20, 16, 20, 16)
-        source_layout.setSpacing(12)
-
-        source_title = QLabel("Sumber dokumen PDF (Lokal / Google Drive)")
-        source_title.setProperty("sectionTitle", True)
-        source_layout.addWidget(source_title)
-
-        source_card = QHBoxLayout()
-        source_card.setSpacing(8)
-        self.source_edit = QLineEdit()
-        self.source_edit.setPlaceholderText("Tempel tautan Google Drive atau pilih jalur PDF lokal")
-        browse_btn = QPushButton("Pilih PDF")
-        browse_btn.setProperty("role", "secondary")
-        browse_btn.clicked.connect(self.pick_pdf)
-        self.process_btn = QPushButton("Proses PDF")
-        self.process_btn.setProperty("role", "primary")
-        self.process_btn.clicked.connect(self.process)
-        source_card.addWidget(self.source_edit, 1)
-        source_card.addWidget(browse_btn)
-        source_card.addWidget(self.process_btn)
-        source_layout.addLayout(source_card)
-
-        self.busy_banner = QLabel("Memproses PDF (OCR dan AI) di latar belakang")
-        self.busy_banner.setProperty("busyBanner", True)
-        self.busy_banner.setWordWrap(True)
-        self.busy_banner.setVisible(False)
-        source_layout.addWidget(self.busy_banner)
-
-        self.status_label = QLabel("Belum ada sesi")
-        self.status_label.setProperty("helper", True)
-        self.status_label.setWordWrap(True)
-        source_layout.addWidget(self.status_label)
-        layout.addWidget(source_frame)
 
         tasks_card = QFrame()
         tasks_card.setProperty("card", True)
@@ -118,6 +71,11 @@ class SekreTasksTab(QWidget):
         head.addStretch(1)
         head.addWidget(refresh_btn)
         tasks_layout.addLayout(head)
+
+        self.status_label = QLabel("Belum ada tugas")
+        self.status_label.setProperty("helper", True)
+        self.status_label.setWordWrap(True)
+        tasks_layout.addWidget(self.status_label)
 
         self.tasks_table = QTableWidget(0, 5)
         self.tasks_table.setHorizontalHeaderLabels(
@@ -143,7 +101,7 @@ class SekreTasksTab(QWidget):
         tasks_layout.addWidget(self.tasks_table, 1)
 
         self.empty_label = QLabel(
-            "Belum ada tugas. Pilih file PDF di atas atau tempel URL Google Drive untuk mulai memproses."
+            "Belum ada tugas. Klik ＋ Tugas baru untuk menambahkan tautan Google Drive atau file PDF lokal."
         )
         self.empty_label.setProperty("helper", True)
         self.empty_label.setWordWrap(True)
@@ -154,13 +112,13 @@ class SekreTasksTab(QWidget):
     # API publik
     # ------------------------------------------------------------------
     def is_busy(self) -> bool:
-        return self._busy
+        return self.has_active_jobs()
 
     def status_text(self) -> str:
         return self.status_label.text()
 
     def session_count(self) -> int:
-        return len(self._sessions)
+        return 0
 
     def queue_jobs(self) -> List[Dict[str, Any]]:
         return [dict(job) for job in self._jobs]
@@ -183,18 +141,7 @@ class SekreTasksTab(QWidget):
             self.jobs_created.emit(created)
 
     def mark_agenda_saved(self, agenda_number: Any) -> None:
-        """Hapus sesi sementara 'Perlu review' yang baru saja disimpan ke DB."""
-        target = str(agenda_number or "").strip()
-        if not target:
-            return
-        before = len(self._sessions)
-        self._sessions = [
-            item
-            for item in self._sessions
-            if not (item.get("kind") == "session" and str(item.get("agenda") or "") == target)
-        ]
-        if len(self._sessions) != before:
-            self._rebuild_table()
+        """Kompatibilitas: hasil simpan kini tercatat lewat riwayat/antrean."""
 
     def refresh(self) -> None:
         """Muat ulang antrean job Sekre + riwayat bundle tersimpan dari DB lokal."""
@@ -209,8 +156,8 @@ class SekreTasksTab(QWidget):
         except Exception:  # noqa: BLE001 - kompatibel dengan layanan mock lama tanpa list_jobs
             self._jobs = []
         self._rebuild_table()
-        if not self._busy and not self._sessions and not self._saved_rows and not self._jobs:
-            self.status_label.setText("Belum ada sesi")
+        if not self._saved_rows and not self._jobs:
+            self.status_label.setText("Belum ada tugas")
 
     def _poll_jobs(self) -> None:
         try:
@@ -221,82 +168,6 @@ class SekreTasksTab(QWidget):
             self._jobs = jobs
             self._rebuild_table()
 
-    def process(self) -> None:
-        """Jalankan proses_pdf di thread pool (non-blocking)."""
-        source = self.source_edit.text().strip()
-        if not source:
-            self.status_label.setText("Isi tautan Google Drive atau pilih file PDF lokal dulu.")
-            return
-        if self._busy:
-            return
-
-        self._busy = True
-        self._last_pdf = ""
-        is_drive = source.lower().startswith("http")
-        self.busy_banner.setText(
-            "Mengunduh dari Google Drive & memproses OCR/AI…"
-            if is_drive
-            else "Memproses PDF (OCR dan AI) di latar belakang…"
-        )
-        self.busy_banner.setVisible(True)
-        self.process_btn.setEnabled(False)
-        self.status_label.setText("Memproses…")
-        self._sessions = [
-            item for item in self._sessions if item.get("kind") != "processing"
-        ]
-        self._sessions = [
-            item for item in self._sessions if item.get("kind") not in {"processing", "failed"}
-        ]
-        self._sessions.insert(
-            0,
-            {
-                "kind": "processing",
-                "source": (f"[Drive] {source}" if is_drive else Path(source).name),
-                "raw_source": source,
-                "agenda": "-",
-                "hal": "-",
-                "status": "Diproses",
-                "tone": "accent",
-                "action": "Diproses",
-                "btn_role": "secondary",
-            },
-        )
-        self._rebuild_table()
-
-        def run() -> Dict[str, Any]:
-            drive_url = ""
-            if is_drive:
-                local, file_id, canonical_url = drive_fetcher.resolve_pdf_source(source)
-                drive_url = canonical_url if str(canonical_url).startswith("http") else source
-                display_name = drive_fetcher.resolve_pdf_name(file_id, drive_url)
-            else:
-                local = Path(source)
-                display_name = local.name
-            self._last_pdf = str(local)
-            try:
-                return sekre_service.process_pdf(
-                    str(local),
-                    source_name=display_name,
-                    drive_url=drive_url,
-                )
-            except TypeError:
-                # Kompatibilitas mock/test lama yang hanya menerima (path, source_name).
-                return sekre_service.process_pdf(str(local), source_name=display_name)
-
-        submit_task(
-            run,
-            on_success=self._on_success,
-            on_error=self._on_error,
-            on_finished=self._on_finished,
-        )
-
-    def pick_pdf(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Pilih PDF", str(Path.home()), "PDF (*.pdf)"
-        )
-        if path:
-            self.source_edit.setText(path)
-
     # ------------------------------------------------------------------
     # Internal
     # ------------------------------------------------------------------
@@ -304,14 +175,6 @@ class SekreTasksTab(QWidget):
         self.tasks_table.setRowCount(0)
         entries: List[Dict[str, Any]] = []
 
-        for s in self._sessions:
-            if s.get("kind") == "failed":
-                s = {
-                    **s,
-                    "action": "Ulangi",
-                    "btn_role": "accentSoft",
-                }
-            entries.append(s)
         job_status_labels = {
             "queued": "Antre",
             "running": "Diproses",
@@ -461,22 +324,6 @@ class SekreTasksTab(QWidget):
     def _on_entry_action(self, entry: Dict[str, Any]) -> None:
         if entry.get("kind") == "job":
             self._on_job_action(entry)
-            return
-        if entry.get("kind") == "failed":
-            raw_source = str(entry.get("raw_source") or entry.get("source") or "").strip()
-            if not raw_source:
-                return
-            self.source_edit.setText(raw_source)
-            self.process()
-            return
-        if entry.get("kind") == "session":
-            self.open_bundle_requested.emit(
-                {
-                    "bundle": entry.get("bundle") or {},
-                    "pdf_path": entry.get("pdf_path") or "",
-                    "flags": entry.get("flags") or [],
-                }
-            )
             return
         bundle_id = entry.get("bundle_id")
         if bundle_id is None:
@@ -630,115 +477,6 @@ class SekreTasksTab(QWidget):
         self.status_label.setText("Data lokal dihapus.")
         self.refresh()
         self.data_changed.emit()
-
-    def _on_success(self, result: Dict[str, Any]) -> None:
-        result = result or {}
-        self._sessions = [
-            item for item in self._sessions if item.get("kind") != "processing"
-        ]
-        bundle = dict(result.get("bundle") or {})
-        meta = result.get("ocr_meta") or {}
-        res_detail = result.get("result") or {}
-        document_id = result.get("document_id") or bundle.get("document_id")
-        if document_id:
-            try:
-                bundle["document_id"] = int(document_id)
-            except (TypeError, ValueError):
-                pass
-        agenda = str(bundle.get("agenda_number") or "?")
-        name = Path(self._last_pdf).name if self._last_pdf else "PDF"
-
-        # Persist hasil proses ke DB lokal (mirip job TU): baris "Perlu review"
-        # tetap tampil di riwayat meski aplikasi di-restart.
-        try:
-            sekre_service.auto_save_bundle(bundle, pdf_path=self._last_pdf)
-            self.refresh()
-        except Exception as exc:  # noqa: BLE001
-            self._sessions.insert(
-                0,
-                {
-                    "kind": "session",
-                    "source": f"{name} ({meta.get('total_pages', '?')} hal)",
-                    "agenda": agenda,
-                    "hal": str(bundle.get("hal") or "-"),
-                    "status": "Perlu review",
-                    "tone": "warn",
-                    "action": "Tinjau",
-                    "btn_role": "warnSoft",
-                    "bundle": bundle,
-                    "pdf_path": self._last_pdf,
-                    "flags": list(res_detail.get("review_flags") or []),
-                },
-            )
-            self._rebuild_table()
-            self.status_label.setText(
-                f"Selesai, tapi auto-save gagal: {exc}. Hasil hanya di memori sesi ini."
-            )
-            self.result_ready.emit(
-                {"bundle": bundle, "pdf_path": self._last_pdf, "result": res_detail}
-            )
-            return
-        self.status_label.setText(
-            f"Selesai. Agenda {agenda}, {meta.get('total_pages', '?')} hal. "
-            f"Tersimpan lokal — periksa di tab Review."
-        )
-        self.result_ready.emit(
-            {"bundle": bundle, "pdf_path": self._last_pdf, "result": res_detail}
-        )
-
-    def _on_error(self, message: str) -> None:
-        previous = next(
-            (item for item in self._sessions if item.get("kind") == "processing"),
-            {},
-        )
-        self._sessions = [
-            item for item in self._sessions if item.get("kind") != "processing"
-        ]
-        self._sessions.insert(
-            0,
-            {
-                "kind": "failed",
-                "source": str(previous.get("source") or "Dokumen"),
-                "raw_source": str(previous.get("raw_source") or ""),
-                "agenda": "-",
-                "hal": "-",
-                "status": "Gagal",
-                "tone": "danger",
-                "action": "Ulangi",
-                "btn_role": "accentSoft",
-            },
-        )
-        self._rebuild_table()
-        self.status_label.setText(f"Gagal memproses PDF: {message}")
-        self.process_failed.emit(message)
-
-    def _on_finished(self) -> None:
-        self._busy = False
-        self.busy_banner.setVisible(False)
-        self.process_btn.setEnabled(True)
-
-    def dragEnterEvent(self, event) -> None:  # noqa: N802
-        mime = event.mimeData()
-        if mime.hasUrls() and any(
-            url.toLocalFile().lower().endswith(".pdf") for url in mime.urls()
-        ):
-            event.acceptProposedAction()
-        else:
-            event.ignore()
-
-    def dropEvent(self, event) -> None:  # noqa: N802
-        pdfs = [
-            url.toLocalFile()
-            for url in event.mimeData().urls()
-            if url.toLocalFile().lower().endswith(".pdf")
-        ]
-        if pdfs:
-            self.source_edit.setText(pdfs[0])
-            self.status_label.setText(f"File dipilih: {Path(pdfs[0]).name}")
-            event.acceptProposedAction()
-        else:
-            event.ignore()
-
 
     def showEvent(self, event) -> None:  # noqa: N802
         if hasattr(self, "_timer"):

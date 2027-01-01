@@ -580,101 +580,72 @@ class SekreUiTests(unittest.TestCase):
         return sekre_service
 
     # ------------------------------------------------------------------
-    def test_sekre_page_has_four_tabs_and_runs_process_pdf_async(self) -> None:
-        import pymupdf
+    def test_sekre_tasks_uses_new_job_dialog_and_queue_without_old_source_form(self) -> None:
+        from PySide6.QtWidgets import QLabel, QPushButton
 
         from ui.pages.sekre_page import SekrePage
         from ui.widgets.module_shell import ModuleWorkspaceShell
 
-        root = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: shutil.rmtree(str(root), ignore_errors=True))
-        pdf = root / "sekre-test.pdf"
-        doc = pymupdf.open()
-        try:
-            for _ in range(2):
-                doc.new_page()
-            doc.save(pdf)
-        finally:
-            doc.close()
-
-        process_result = {
-            "ok": True,
-            "ocr_meta": {"total_pages": 2, "scan_pages": 1},
-            "result": {"review_flags": ["nomor agenda samar"]},
-            "bundle": dict(self.BUNDLE_1898),
-        }
+        jobs = [
+            {
+                "id": "sekre-fail",
+                "module": "sekre",
+                "name": "Gagal diulang",
+                "status": "failed",
+                "stage": "ocr",
+                "progress": 0,
+                "error": "OCR error",
+                "created_at": 1.0,
+            }
+        ]
         from modules.sekre.service import service as sekre_service
-        process_patch = patch.object(sekre_service, "process_pdf", return_value=process_result)
-        self._start_service_patches((process_patch,))
-        captured: dict = {}
 
-        def fake_submit(fn, **kwargs):
-            captured["fn"] = fn
-            captured["kwargs"] = kwargs
-            return MagicMock()
-
-        patcher = patch("ui.pages.sekre.tasks_tab.submit_task", fake_submit)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
+        self._start_service_patches((
+            patch.object(sekre_service, "list_jobs", return_value=jobs),
+        ))
         page = SekrePage()
         self.addCleanup(page.deleteLater)
+        try:
+            page.tasks_tab._timer.stop()
+        except Exception:  # noqa: BLE001
+            pass
         self.assertIsInstance(page, ModuleWorkspaceShell)
         self.assertEqual(page.tab_keys(), ["tasks", "review", "data", "settings"])
         self.assertEqual(page.current_tab_key(), "tasks")
 
-        page.tasks_tab.source_edit.setText(str(pdf))
-        page.tasks_tab.process()
-        self.assertTrue(page.tasks_tab.is_busy())
-        self.assertIn("fn", captured)
+        # Form lama "Sumber dokumen PDF" sudah dihapus; CTA resmi ada di header.
+        self.assertFalse(hasattr(page.tasks_tab, "source_edit"))
+        self.assertFalse(hasattr(page.tasks_tab, "process_btn"))
+        self.assertFalse(hasattr(page.tasks_tab, "pick_pdf"))
+        texts = [label.text() for label in page.tasks_tab.findChildren(QLabel)]
+        self.assertFalse(any("Sumber dokumen PDF" in text for text in texts))
+        self.assertEqual(page.new_task_btn.text(), "＋ Tugas baru")
+        self.assertFalse(page.new_task_btn.isHidden())
+        self.assertIn("Tugas baru", page.tasks_tab.empty_label.text())
 
-        result = captured["fn"]()
-        self.assertEqual(result["ocr_meta"]["total_pages"], 2)
-        captured["kwargs"]["on_success"](result)
-        captured["kwargs"]["on_finished"]()
-        self.assertFalse(page.tasks_tab.is_busy())
-        self.assertEqual(page.current_tab_key(), "review")
-        self.assertEqual(page.review_tab.agenda_edit.text(), "1898")
-        self.assertEqual(page.review_tab.viewer.page_count(), 2)
-        self.assertIn("nomor agenda samar", page.review_tab.flags_text())
-        # Hasil proses sekarang dipersist ke DB (auto-save), jadi tidak lagi
-        # berupa sesi in-memory; riwayat menampilkan baris "Perlu review".
-        self.assertEqual(page.tasks_tab.session_count(), 0)
-        self.assertEqual(page.tasks_tab.tasks_table.item(0, 1).text(), "1898")
+        # "+ Tugas baru" memakai dialog bersama modul Sekre dan menambah antrean.
+        created: list[dict] = []
+        page.tasks_tab.jobs_created.connect(lambda items: created.extend(items))
+        fake_dialog = MagicMock()
+        fake_dialog.exec.return_value = True
+        fake_dialog.created_jobs.return_value = [{"id": "baru", "module": "sekre"}]
+        with patch("ui.widgets.new_job_dialog.NewJobDialog", return_value=fake_dialog) as ctor:
+            page.new_task_btn.click()
+        ctor.assert_called_once()
+        self.assertEqual(ctor.call_args.kwargs.get("module"), "sekre")
+        self.assertEqual(created, [{"id": "baru", "module": "sekre"}])
+        self.assertIn("1 tugas", page.tasks_tab.status_text())
 
-        page.tasks_tab.process()
-        captured["fn"]()
-        captured["kwargs"]["on_error"]("gagal OCR")
-        captured["kwargs"]["on_finished"]()
-        self.assertFalse(page.tasks_tab.is_busy())
-        self.assertIn("gagal OCR", page.tasks_tab.status_text())
-        self.assertEqual(page.tasks_tab.tasks_table.item(0, 3).text(), "")
-        # Drag & drop PDF lokal mengisi source_edit
-        from PySide6.QtCore import QMimeData, QPointF, QUrl, Qt
-        from PySide6.QtGui import QDragEnterEvent, QDropEvent
-
-        mime = QMimeData()
-        mime.setUrls([QUrl.fromLocalFile(str(pdf))])
-        enter_ev = QDragEnterEvent(
-            QPointF(10, 10).toPoint(),
-            Qt.DropAction.CopyAction,
-            mime,
-            Qt.MouseButton.LeftButton,
-            Qt.KeyboardModifier.NoModifier,
-        )
-        page.tasks_tab.dragEnterEvent(enter_ev)
-        self.assertTrue(enter_ev.isAccepted())
-        page.tasks_tab.source_edit.clear()
-        drop_ev = QDropEvent(
-            QPointF(10, 10),
-            Qt.DropAction.CopyAction,
-            mime,
-            Qt.MouseButton.LeftButton,
-            Qt.KeyboardModifier.NoModifier,
-        )
-        page.tasks_tab.dropEvent(drop_ev)
-        self.assertTrue(drop_ev.isAccepted())
-        self.assertEqual(page.tasks_tab.source_edit.text(), str(pdf))
+        # Tugas gagal di antrean bisa diulang lewat aksi tabel.
+        self.assertEqual(page.tasks_tab.tasks_table.rowCount(), 1)
+        with patch.object(sekre_service, "retry_job", return_value=dict(jobs[0])) as retry:
+            page.tasks_tab._on_entry_action(
+                {"kind": "job", "job_id": "sekre-fail", "job_status": "failed"}
+            )
+        retry.assert_called_once_with("sekre-fail")
+        self.assertIn("diantrekan ulang", page.tasks_tab.status_text().lower())
+        buttons = page.tasks_tab.tasks_table.cellWidget(0, 4).findChildren(QPushButton)
+        self.assertEqual([b.text() for b in buttons], ["Ulangi"])
 
     def test_sekre_page_header_actions_and_settings_h1(self) -> None:
         from ui.pages.sekre.data_tab import SekreDataTab
