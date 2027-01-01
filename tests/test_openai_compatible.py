@@ -8,19 +8,19 @@ from unittest.mock import patch
 
 import httpx
 
-# Gunakan database SQLite terisolasi sebelum modul src.db diimpor.
+# Gunakan database SQLite terisolasi sebelum modul core.engine.db diimpor.
 _TMP_DIR = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = f"sqlite:///{Path(_TMP_DIR.name) / 'test_ocr_arsip.db'}"
 
-from src.db import SessionLocal, init_db  # noqa: E402
-from src.llm.adapters.openai_compatible import OpenAICompatibleAdapter  # noqa: E402
-from src.llm.exceptions import AiProviderException, AiRateLimitException, AiTimeoutException  # noqa: E402
+from core.engine.db import SessionLocal, init_db  # noqa: E402
+from core.engine.llm.adapters.openai_compatible import OpenAICompatibleAdapter  # noqa: E402
+from core.engine.llm.exceptions import AiProviderException, AiRateLimitException, AiTimeoutException  # noqa: E402
 from core import secrets as core_secrets  # noqa: E402
-from src.llm.pool import classifier, discovery, manager, resolver  # noqa: E402
-from src.llm.pool import crypto as pool_crypto  # noqa: E402
-from src.llm.pool.crypto import encrypt  # noqa: E402
-from src.llm.pool.models import AiAccount, AiModel, AiRouting  # noqa: E402
-from src.llm.schemas import LLMRequest  # noqa: E402
+from core.engine.llm.pool import classifier, discovery, manager, resolver  # noqa: E402
+from core.engine.llm.pool import crypto as pool_crypto  # noqa: E402
+from core.engine.llm.pool.crypto import encrypt  # noqa: E402
+from core.engine.llm.pool.models import AiAccount, AiModel, AiRouting  # noqa: E402
+from core.engine.llm.schemas import LLMRequest  # noqa: E402
 
 
 class OpenAICompatibleAuditTests(unittest.TestCase):
@@ -179,7 +179,7 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
                 )
             )
 
-        with patch("src.llm.pool.resolver.load_settings", return_value={"gemini_api_key": "", "openai_api_key": "", "openai_base_url": ""}):
+        with patch("core.engine.llm.pool.resolver.load_settings", return_value={"gemini_api_key": "", "openai_api_key": "", "openai_base_url": ""}):
             resolved = resolver.resolve()
 
         self.assertEqual(len(resolved["candidates"]), 1)
@@ -198,7 +198,7 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
         self.assertEqual(acc["alias"], "Ollama Lokal")
 
     def test_executor_respects_send_vision_page1_false(self) -> None:
-        from src.llm.pool import executor
+        from core.engine.llm.pool import executor
 
         captured: list[LLMRequest] = []
 
@@ -227,9 +227,9 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
             ],
         }
         with (
-            patch("src.llm.pool.executor.resolve", return_value=fake_resolved),
-            patch("src.llm.pool.executor.LLMAdapterFactory.make", return_value=FakeAdapter()),
-            patch("src.llm.pool.executor.record_success"),
+            patch("core.engine.llm.pool.executor.resolve", return_value=fake_resolved),
+            patch("core.engine.llm.pool.executor.LLMAdapterFactory.make", return_value=FakeAdapter()),
+            patch("core.engine.llm.pool.executor.record_success"),
         ):
             out = executor.call_json_with_pool(
                 "sys",

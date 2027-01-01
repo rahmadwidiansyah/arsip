@@ -1,4 +1,4 @@
-"""Fungsi entry point LLM. Implementasi berada di paket src.llm (pola Bendaharaku)."""
+"""Fungsi entry point LLM. Implementasi berada di paket core.engine.llm (pola Bendaharaku)."""
 
 from __future__ import annotations
 

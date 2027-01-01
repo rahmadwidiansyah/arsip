@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (
 from core.settings import load_settings, save_settings
 from modules.sekre import sheets_client
 from modules.sekre.service import service as sekre_service
-from src import google_credentials
-from src.google_sheets import (
+from core.engine import google_credentials
+from core.engine.google_sheets import (
     GoogleAuthError,
     LoopbackServer,
     build_authorization_url,
@@ -32,7 +32,7 @@ from src.google_sheets import (
     extract_spreadsheet_id,
     probe_sheets_access,
 )
-from src.skills_store import read_skill, reset_skill, write_skill
+from core.engine.skills_store import read_skill, reset_skill, write_skill
 from ui.async_utils import submit_task
 from ui.widgets.flow_layout import FlowLayout
 
@@ -610,7 +610,7 @@ class SekreSettingsTab(QWidget):
             QGuiApplication.openUrlExternally(url)
             result = server.wait_result(timeout=180.0)
             server.stop()
-            from src.google_sheets import exchange_authorization_code
+            from core.engine.google_sheets import exchange_authorization_code
 
             tokens = exchange_authorization_code(
                 client_id, result["code"], verifier, server.redirect_uri()

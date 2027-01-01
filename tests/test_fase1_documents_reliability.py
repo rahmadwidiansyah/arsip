@@ -153,9 +153,9 @@ class MigrationReliabilityTests(unittest.TestCase):
             patch("core.paths.DATABASE_PATH", db.db_path),
             patch("core.paths.DOCUMENTS_DIR", db.root / "documents"),
             patch("core.documents.DOCUMENTS_DIR", db.root / "documents"),
-            patch("src.drive_fetcher.CACHE_DIR", db.root / "cache"),
-            patch("src.config.CACHE_DIR", db.root / "cache"),
-            patch("src.jobs.CACHE_DIR", db.root / "cache"),
+            patch("core.engine.drive_fetcher.CACHE_DIR", db.root / "cache"),
+            patch("core.engine.config.CACHE_DIR", db.root / "cache"),
+            patch("core.engine.jobs.CACHE_DIR", db.root / "cache"),
         ]
         for item in patches:
             item.start()
@@ -199,7 +199,7 @@ class MigrationReliabilityTests(unittest.TestCase):
             core_db.init_db()
 
         self.assertEqual(core_schema.get_schema_version(db.engine), core_schema.SCHEMA_VERSION)
-        from src.jobs import Job
+        from core.engine.jobs import Job
 
         with db.engine.connect() as conn:
             rows = conn.execute(text("SELECT id, sha256, relative_path FROM documents")).all()
@@ -276,7 +276,7 @@ class DocumentStorageDedupTests(unittest.TestCase):
 
 class DocumentSaveFailureTests(unittest.TestCase):
     def test_pipeline_mencatat_kegagalan_simpan_dokumen(self) -> None:
-        from src import pipeline
+        from core.engine import pipeline
 
         job = {
             "id": "job-f1",
@@ -314,12 +314,12 @@ class DocumentSaveFailureTests(unittest.TestCase):
         with (
             patch("modules.sekre.service.load_settings", return_value={}),
             patch("core.documents.store_document_from_file", side_effect=RuntimeError("disk penuh")),
-            patch("src.ocr_processor.extract_pdf_pages", return_value={
+            patch("core.engine.ocr_processor.extract_pdf_pages", return_value={
                 "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
                 "ocr_quality_score": 1.0, "full_text": "x",
             }),
-            patch("src.archive_agent.run_extraction_agent", return_value={"items": []}),
-            patch("src.validator.validate_extraction", return_value={"items": []}),
+            patch("core.engine.archive_agent.run_extraction_agent", return_value={"items": []}),
+            patch("core.engine.validator.validate_extraction", return_value={"items": []}),
             patch("modules.sekre.checkboxes.detect_disposition_checkboxes", return_value={"is_scan": True}),
             self.assertLogs("ocr-arsip.sekre.service", level="ERROR"),
         ):

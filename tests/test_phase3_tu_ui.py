@@ -427,9 +427,9 @@ class TuUiHeadlessTests(unittest.TestCase):
             doc.close()
 
         patches = [
-            patch("src.drive_fetcher.CACHE_DIR", root),
+            patch("core.engine.drive_fetcher.CACHE_DIR", root),
             patch.object(tu_service, "get_job", return_value=dict(REVIEW_JOB)),
-            patch("src.dib_export.load_master_data", return_value={"classifications": []}),
+            patch("core.engine.dib_export.load_master_data", return_value={"classifications": []}),
             patch(
                 "ui.pages.tu.review_tab.load_settings",
                 return_value={
@@ -556,8 +556,8 @@ class TuUiHeadlessTests(unittest.TestCase):
 
             saved: list[dict] = []
             patches = [
-                patch("src.skills_store.SKILL_FILE", skill),
-                patch("src.skills_store.DEFAULT_SKILL_FILE", default_skill),
+                patch("core.engine.skills_store.SKILL_FILE", skill),
+                patch("core.engine.skills_store.DEFAULT_SKILL_FILE", default_skill),
                 patch(
                     "ui.pages.tu.settings_tab.load_public_settings",
                     return_value=dict(DEFAULT_SETTINGS),
@@ -606,8 +606,8 @@ class TuUiHeadlessTests(unittest.TestCase):
 
             saved: list[dict] = []
             patches = [
-                patch("src.skills_store.SKILL_FILE", skill),
-                patch("src.skills_store.DEFAULT_SKILL_FILE", default_skill),
+                patch("core.engine.skills_store.SKILL_FILE", skill),
+                patch("core.engine.skills_store.DEFAULT_SKILL_FILE", default_skill),
                 patch(
                     "ui.pages.tu.settings_tab.load_public_settings",
                     return_value=dict(DEFAULT_SETTINGS),

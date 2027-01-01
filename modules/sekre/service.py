@@ -12,11 +12,11 @@ from sqlalchemy import func, select, text
 
 from core.db import SessionLocal, init_db
 from core.settings import load_settings, save_settings
-from src.normalization import normalize_nomor_surat, sanitize_spreadsheet_cell
+from core.engine.normalization import normalize_nomor_surat, sanitize_spreadsheet_cell
 
 from .checkboxes import format_penerima_list, parse_penerima_list
 from .formulas import build_dib_formulas, build_kk_classification_formula, normalize_separator
-from .models import SekreBundle, SekreItem
+from core.sekre_models import SekreBundle, SekreItem
 
 logger = logging.getLogger("ocr-arsip.sekre.service")
 
@@ -105,7 +105,7 @@ def build_sekre_disposisi_uraian(
     ``Disposisi Kepala TVRI Stasiun Jawa Tengah Nomor 1377 Tanggal 02 Oktober 2026
     Dari <asal surat> Kepada Kasubag TU, Katim PP Keuangan, dan PPK 1 Perihal <hal>``
     """
-    from src.archive_agent import format_indonesian_date
+    from core.engine.archive_agent import format_indonesian_date
 
     cfg = settings or {}
     mode = str(cfg.get("sekre_uraian_disposisi_nomor") or "nomor_surat").strip().lower()
@@ -146,7 +146,7 @@ def build_sekre_nota_dinas_uraian(
     perihal: str = "",
 ) -> str:
     """Format uraian Nota Dinas Sekre sesuai Master DIB asli."""
-    from src.archive_agent import format_indonesian_date
+    from core.engine.archive_agent import format_indonesian_date
 
     nomor_text = normalize_nomor_surat(nomor_surat)
     no_part = f"Nomor {nomor_text} " if nomor_text else ""
@@ -174,36 +174,11 @@ def _separator_from_settings() -> str:
 
 class SekreService:
     def ensure_tables(self) -> None:
+        """Tabel Sekre dibuat/dimigrasi lewat inti (core.sekre_schema)."""
         init_db()
-        # pastikan tabel sekre ada (init_db membuat semua model yang ter-import; import model di sini)
-        from core.db import engine
+        from core.sekre_schema import ensure_sekre_tables
 
-        SekreBundle.__table__.create(bind=engine, checkfirst=True)
-        SekreItem.__table__.create(bind=engine, checkfirst=True)
-
-        # Migrasi ringan: tambahkan kolom baru pada DB lama tanpa menurunkan ulang tabel.
-        migrations = {
-            "penerima": "TEXT NOT NULL DEFAULT ''",
-            "tipe_dokumen": "TEXT NOT NULL DEFAULT 'Disposisi'",
-            "sync_status": "TEXT NOT NULL DEFAULT 'local'",
-            "state": "TEXT NOT NULL DEFAULT 'completed'",
-            "sync_request_id": "TEXT NOT NULL DEFAULT ''",
-            "sync_error": "TEXT NOT NULL DEFAULT ''",
-            "synced_at": "REAL",
-            "kk_row": "INTEGER",
-            "dib_rows": "TEXT NOT NULL DEFAULT ''",
-            "document_id": "INTEGER",
-        }
-        with engine.begin() as conn:
-            existing = {
-                row[1] for row in conn.execute(text("PRAGMA table_info(sekre_bundles)")).fetchall()
-            }
-            if existing:
-                for col_name, col_def in migrations.items():
-                    if col_name not in existing:
-                        conn.execute(
-                            text(f"ALTER TABLE sekre_bundles ADD COLUMN {col_name} {col_def}")
-                        )
+        ensure_sekre_tables()
 
     # ---------- nomor ----------
     def get_next_numbers(self) -> Dict[str, int]:
@@ -670,7 +645,7 @@ class SekreService:
         # Backend utama: Google Sheets API langsung (OAuth Desktop), bila aktif.
         direct = None
         try:
-            from src import google_credentials as google_creds
+            from core.engine import google_credentials as google_creds
             from .sheets_writer import SheetsWriteError, write_bundle
 
             config = google_creds.load_config()
@@ -820,7 +795,7 @@ class SekreService:
         include_events: bool = False,
     ) -> List[Dict[str, Any]]:
         from modules import job_service
-        from src.jobs import list_jobs
+        from core.engine.jobs import list_jobs
 
         return list_jobs(
             limit=limit,
@@ -829,7 +804,7 @@ class SekreService:
         )
 
     def get_job(self, job_id: str) -> Dict[str, Any]:
-        from src.jobs import get_job
+        from core.engine.jobs import get_job
 
         job = get_job(job_id)
         if job is None:
@@ -837,7 +812,7 @@ class SekreService:
         return job
 
     def cancel_job(self, job_id: str) -> Dict[str, Any]:
-        from src.jobs import get_job, set_cancelled
+        from core.engine.jobs import get_job, set_cancelled
 
         if not set_cancelled(job_id):
             raise SekreServiceError("Job tidak bisa dibatalkan pada status saat ini.")
@@ -847,7 +822,7 @@ class SekreService:
         return job
 
     def retry_job(self, job_id: str) -> Dict[str, Any]:
-        from src.jobs import get_job, retry_job
+        from core.engine.jobs import get_job, retry_job
 
         if not retry_job(job_id):
             raise SekreServiceError("Job tidak bisa diulang pada status saat ini.")
@@ -857,13 +832,13 @@ class SekreService:
         return job
 
     def delete_job(self, job_id: str) -> None:
-        from src.jobs import delete_job
+        from core.engine.jobs import delete_job
 
         if not delete_job(job_id):
             raise SekreServiceError("Job tidak ditemukan.")
 
     def update_job_label(self, job_id: str, label: str) -> Dict[str, Any]:
-        from src.jobs import get_job, set_label
+        from core.engine.jobs import get_job, set_label
 
         if get_job(job_id, include_events=False) is None:
             raise SekreServiceError("Job tidak ditemukan.")
@@ -876,7 +851,7 @@ class SekreService:
         self, statuses: Optional[List[str]] = None, remove_cache: bool = True
     ) -> Dict[str, Any]:
         from modules import job_service
-        from src.jobs import cleanup_jobs
+        from core.engine.jobs import cleanup_jobs
 
         return cleanup_jobs(
             statuses or ["completed"],
@@ -885,13 +860,13 @@ class SekreService:
         )
 
     def recover_orphaned_jobs(self) -> int:
-        from src.jobs import recover_orphaned_running_jobs
+        from core.engine.jobs import recover_orphaned_running_jobs
 
         return recover_orphaned_running_jobs()
 
     def complete_job_for_bundle(self, bundle_id: int) -> Optional[Dict[str, Any]]:
         """Tandai job Sekre yang menghasilkan bundle ini sebagai selesai."""
-        from src.jobs import (
+        from core.engine.jobs import (
             STATUS_COMPLETED,
             STATUS_REVIEW,
             append_event,
@@ -943,9 +918,9 @@ class SekreService:
     ) -> Dict[str, Any]:
         """Proses PDF lokal atau hasil unduh Google Drive dengan pipeline OCR/AI."""
         from pathlib import Path
-        from src.archive_agent import run_extraction_agent
-        from src.ocr_processor import extract_pdf_pages
-        from src.validator import validate_extraction
+        from core.engine.archive_agent import run_extraction_agent
+        from core.engine.ocr_processor import extract_pdf_pages
+        from core.engine.validator import validate_extraction
 
         def emit(stage: str, pct: int, detail: str) -> None:
             if progress is not None:

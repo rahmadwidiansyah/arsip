@@ -31,10 +31,10 @@ from PySide6.QtWidgets import (
 )
 
 from modules.tu import service as tu_service
-from src import drive_fetcher
-from src.archive_agent import build_uraian_informasi
-from src.config import load_settings
-from src.dib_export import build_rows
+from core.engine import drive_fetcher
+from core.engine.archive_agent import build_uraian_informasi
+from core.engine.config import load_settings
+from core.engine.dib_export import build_rows
 from ui.document_preview import load_document_into_viewer
 from ui.theme import score_band_label, score_tone
 from ui.widgets.pdf_viewer import PdfViewerWidget
@@ -1017,7 +1017,7 @@ class TuReviewTab(QWidget):
                 return
             self.load_job(self._job_id, preview=self._preview)
             return
-        from src.drive_fetcher import download_pdf_from_drive
+        from core.engine.drive_fetcher import download_pdf_from_drive
 
         try:
             download_pdf_from_drive(str(self._job.get("drive_url") or ""))

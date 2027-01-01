@@ -10,6 +10,8 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import Float, ForeignKey, Integer, String, Text, delete, func, select
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from core.sekre_models import SekreBundle
+
 from .config import CACHE_DIR
 from .db import Base, SessionLocal
 from .dib_sort import sort_dib_rows
@@ -570,7 +572,7 @@ def _file_id_from_link(raw: str) -> str:
         return text[len("local://") :].strip()
     if text.lower().startswith("http"):
         try:
-            from src.drive_fetcher import extract_drive_file_id
+            from core.engine.drive_fetcher import extract_drive_file_id
 
             return extract_drive_file_id(text)
         except Exception:  # noqa: BLE001
@@ -580,7 +582,6 @@ def _file_id_from_link(raw: str) -> str:
 
 def _saved_file_ids(session: Any) -> set[str]:
     """File_id yang masih dirujuk data permanen (agar cache tidak ikut terhapus)."""
-    from modules.sekre.models import SekreBundle
     from core.documents import Document, referenced_document_ids
 
     protected: set[str] = set()

@@ -34,14 +34,14 @@ from core.backup import create_backup_archive, restore_backup_archive
 from core.paths import CONFIG_DIR, DATA_DIR
 from core.secrets import secret_backend_status
 from core.settings import load_public_settings, save_settings as save_core_settings
-from src.llm.pool import manager as ai_manager
-from src.llm.pool.resolver import resolve as routing_resolve
-from src.notifications import (
+from core.engine.llm.pool import manager as ai_manager
+from core.engine.llm.pool.resolver import resolve as routing_resolve
+from core.engine.notifications import (
     get_public_settings as telegram_get_public_settings,
     save_settings as telegram_save_settings,
     test_connection as telegram_test_connection,
 )
-from src.ocr_processor import _get_ocr_engine
+from core.engine.ocr_processor import _get_ocr_engine
 from ui.async_utils import FunctionTask, submit_task
 from ui.pages.ai_account_dialog import AccountDialog
 from ui.theme import ROW_HEIGHT, active_palette, apply_theme

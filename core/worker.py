@@ -10,7 +10,7 @@ import time
 import traceback
 from typing import Any, Optional
 
-from src.jobs import (
+from core.engine.jobs import (
     MODULE_SEKRE,
     MODULE_TU,
     STATUS_CANCELLED,
@@ -52,7 +52,7 @@ def _ensure_not_cancelled(job_id: str) -> None:
 def _run_tu_pipeline(
     job: dict[str, Any], progress: Any
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    from src.pipeline import run_pipeline
+    from core.engine.pipeline import run_pipeline
 
     return run_pipeline(job, progress)
 
@@ -62,7 +62,7 @@ def _run_sekre_pipeline(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Jalankan pipeline Sekre melalui antrean/worker yang sama dengan TU."""
     from modules.sekre.service import service as sekre_service
-    from src.drive_fetcher import (
+    from core.engine.drive_fetcher import (
         download_pdf_from_drive,
         resolve_pdf_name,
         resolve_pdf_source,
@@ -168,7 +168,7 @@ def process_job(job: dict[str, Any]) -> None:
         logger.info("job=%s module=%s stage=%s progress=%d detail=%s", job_id, module, stage, pct, detail)
 
     try:
-        from src.notifications import notify_failed, notify_finished
+        from core.engine.notifications import notify_failed, notify_finished
 
         if module == MODULE_SEKRE:
             result, ocr_meta = _run_sekre_pipeline(job, progress)
@@ -189,7 +189,7 @@ def process_job(job: dict[str, Any]) -> None:
         append_event(job_id, job.get("stage", "queued"), STATUS_CANCELLED, "Job dibatalkan saat berjalan")
         logger.info("job=%s dibatalkan", job_id)
     except Exception as exc:
-        from src.notifications import notify_failed
+        from core.engine.notifications import notify_failed
 
         message = f"{type(exc).__name__}: {exc}"
         set_failed(job_id, message)

@@ -48,7 +48,7 @@ class UpdaterUiTests(unittest.TestCase):
         patches = [
             patch("ui.main_window.MainWindow._maybe_check_updates_on_start", return_value=None),
             patch("ui.pages.settings_global.SettingsGlobalPage.refresh_all", return_value=None),
-            patch("src.jobs.list_jobs", return_value=[]),
+            patch("core.engine.jobs.list_jobs", return_value=[]),
         ]
         for item in patches:
             item.start()

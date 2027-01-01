@@ -17,8 +17,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from src.config import OUTPUT_XLSX_FILE, load_settings
-from src.dib_export import (
+from core.engine.config import OUTPUT_XLSX_FILE, load_settings
+from core.engine.dib_export import (
     build_tsv_from_db,
     build_tsv_from_rows,
     export_workbook_from_db,
@@ -27,7 +27,7 @@ from src.dib_export import (
     save_payload_to_db,
 )
 from modules import job_service
-from src.jobs import (
+from core.engine.jobs import (
     STATUS_COMPLETED,
     STATUS_REVIEW,
     append_event,
@@ -47,8 +47,8 @@ from src.jobs import (
     update_job,
     claim_next_job,
 )
-from src.master_loader import load_master_data
-from src.xlsx_exporter import FIRST_DATA_ROW
+from core.engine.master_loader import load_master_data
+from core.engine.xlsx_exporter import FIRST_DATA_ROW
 
 
 
@@ -79,7 +79,7 @@ class TuService:
     # ------------------------------------------------------------------
     def get_init_data(self) -> Dict[str, Any]:
         """Setara GET /api/init: pengaturan, master, status output, Telegram."""
-        from src import notifications as telegram_notifier
+        from core.engine import notifications as telegram_notifier
 
         settings = load_settings(path=self._settings_path)
         master = load_master_data()
@@ -369,10 +369,10 @@ class TuService:
         force_redownload: bool = False,
     ) -> Dict[str, Any]:
         """Jalankan download, OCR, AI, dan validasi secara sinkron."""
-        from src.archive_agent import run_extraction_agent
-        from src.drive_fetcher import download_pdf_from_drive
-        from src.ocr_processor import extract_pdf_pages
-        from src.validator import validate_extraction
+        from core.engine.archive_agent import run_extraction_agent
+        from core.engine.drive_fetcher import download_pdf_from_drive
+        from core.engine.ocr_processor import extract_pdf_pages
+        from core.engine.validator import validate_extraction
 
         settings = load_settings(path=self._settings_path)
         pdf_path, file_id, canonical_url = download_pdf_from_drive(
@@ -381,7 +381,7 @@ class TuService:
         document_id = None
         try:
             from core.documents import SOURCE_DRIVE, SOURCE_LOCAL, store_document_from_file
-            from src.drive_fetcher import resolve_pdf_name
+            from core.engine.drive_fetcher import resolve_pdf_name
 
             doc = store_document_from_file(
                 pdf_path,
@@ -422,7 +422,7 @@ class TuService:
 
         Dipanggil worker; tidak menyentuh HTTP. Error disimpan ke job.
         """
-        from src.pipeline import run_pipeline
+        from core.engine.pipeline import run_pipeline
 
         job_id = job["id"]
         try:

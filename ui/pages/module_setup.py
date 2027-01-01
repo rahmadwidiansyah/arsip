@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 from core.paths import MASTER_XLSX_FILE
 from core.references import check_master_reference
 from core.settings import load_public_settings, save_settings
-from src.skills_store import read_skill, reset_skill, write_skill
+from core.engine.skills_store import read_skill, reset_skill, write_skill
 
 SETUP_KEY = {"tu": "tu_setup_completed", "sekre": "sekre_setup_completed"}
 SETUP_TITLES = {
@@ -97,7 +97,7 @@ class _AiAccountSummary(QWidget):
 
     def refresh(self) -> None:
         try:
-            from src.llm.pool import manager as ai_manager
+            from core.engine.llm.pool import manager as ai_manager
 
             accounts = ai_manager.list_accounts() or []
         except Exception as exc:  # noqa: BLE001

@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from src.google_sheets import SheetsApiClient, SheetsApiError, extract_spreadsheet_id
-from src.sheet_sanitize import sanitize_sheet_value
+from core.engine.google_sheets import SheetsApiClient, SheetsApiError, extract_spreadsheet_id
+from core.engine.sheet_sanitize import sanitize_sheet_value
 
 from .formulas import build_dib_formulas, build_kk_classification_formula
 

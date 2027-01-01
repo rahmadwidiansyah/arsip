@@ -167,7 +167,7 @@ class SekreAcceptanceTests(unittest.TestCase):
             self.addCleanup(p.stop)
 
         # create tables on temp engine
-        from modules.sekre.models import SekreBundle, SekreItem
+        from core.sekre_models import SekreBundle, SekreItem
         SekreBundle.__table__.create(bind=eng, checkfirst=True)
         SekreItem.__table__.create(bind=eng, checkfirst=True)
 
@@ -220,7 +220,7 @@ class SekreAcceptanceTests(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        from modules.sekre.models import SekreBundle, SekreItem
+        from core.sekre_models import SekreBundle, SekreItem
         SekreBundle.__table__.create(bind=eng, checkfirst=True)
         SekreItem.__table__.create(bind=eng, checkfirst=True)
 
@@ -383,7 +383,7 @@ class SekreCheckboxTests(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        from modules.sekre.models import SekreBundle, SekreItem
+        from core.sekre_models import SekreBundle, SekreItem
         SekreBundle.__table__.create(bind=eng, checkfirst=True)
         SekreItem.__table__.create(bind=eng, checkfirst=True)
 
@@ -751,7 +751,7 @@ class SekreUiTests(unittest.TestCase):
 
     # ------------------------------------------------------------------
     def test_sekre_data_tab_exports_kk_and_dib_tsv_with_separator(self) -> None:
-        from modules.sekre.models import SekreBundle, SekreItem
+        from core.sekre_models import SekreBundle, SekreItem
         from ui.pages.sekre.data_tab import SekreDataTab
 
         factory, root = _make_temp_db(self)
@@ -820,7 +820,7 @@ class SekreUiTests(unittest.TestCase):
     def test_sekre_save_updates_existing_bundle_and_sheets_client(self) -> None:
         from modules.sekre import sheets_client
         from modules.sekre.formulas import build_dib_formulas, build_kk_classification_formula
-        from modules.sekre.models import SekreBundle, SekreItem
+        from core.sekre_models import SekreBundle, SekreItem
         from ui.pages.sekre.review_tab import SekreReviewTab
 
         factory, _root = _make_temp_db(self)

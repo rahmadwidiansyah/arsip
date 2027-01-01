@@ -626,7 +626,7 @@ class MainWindow(QMainWindow):
 
     def maybe_show_first_run_wizard(self) -> None:
         """Tampilkan wizard sekali jika belum selesai dan belum ada akun AI."""
-        from src.llm.pool import manager as ai_manager
+        from core.engine.llm.pool import manager as ai_manager
 
         try:
             settings = load_public_settings()
@@ -648,7 +648,7 @@ class MainWindow(QMainWindow):
         """Buka modul pemilik job (kolom `module`) lalu tampilkan job-nya."""
         module_id = "tu"
         try:
-            from src.jobs import get_job
+            from core.engine.jobs import get_job
 
             job = get_job(job_id)
             if job:

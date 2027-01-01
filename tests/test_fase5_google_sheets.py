@@ -25,7 +25,7 @@ def _fake_transport(handler):
 
 class PkceAndUrlTests(unittest.TestCase):
     def test_pkce_s256_dan_url_otorisasi_memakai_trigger_onepick(self) -> None:
-        from src.google_sheets import (
+        from core.engine.google_sheets import (
             DEFAULT_SCOPES,
             TRIGGER_ONEPICK,
             build_authorization_url,
@@ -61,7 +61,7 @@ class PkceAndUrlTests(unittest.TestCase):
 
 class TokenExchangeTests(unittest.TestCase):
     def test_tukar_kode_dan_refresh_token_lewat_transport_palsu(self) -> None:
-        from src.google_sheets import exchange_authorization_code, refresh_access_token
+        from core.engine.google_sheets import exchange_authorization_code, refresh_access_token
 
         def handler(request: httpx.Request) -> httpx.Response:
             body = dict(pair.split("=", 1) for pair in request.content.decode().split("&"))
@@ -86,7 +86,7 @@ class LoopbackServerTests(unittest.TestCase):
         import threading
         import urllib.request
 
-        from src.google_sheets import GoogleAuthError, LoopbackServer
+        from core.engine.google_sheets import GoogleAuthError, LoopbackServer
 
         server = LoopbackServer(ports=(0,)) if False else None
         # Port 0 tidak didukung tuple bawaan; pakai port bebas dari tuple default.
@@ -131,7 +131,7 @@ class LoopbackServerTests(unittest.TestCase):
 class CredentialsStoreTests(unittest.TestCase):
     def test_token_hanya_di_secretstore_dan_bukan_settings_json(self) -> None:
         from core.secrets import SecretStore
-        from src import google_credentials as gc
+        from core.engine import google_credentials as gc
 
         with tempfile.TemporaryDirectory() as td:
             store = SecretStore(
@@ -167,7 +167,7 @@ class CredentialsStoreTests(unittest.TestCase):
 
 class SheetsApiTests(unittest.TestCase):
     def test_klien_baca_metadata_append_dan_update(self) -> None:
-        from src.google_sheets import SheetsApiClient
+        from core.engine.google_sheets import SheetsApiClient
 
         seen: list[str] = []
 
@@ -194,7 +194,7 @@ class SheetsApiTests(unittest.TestCase):
         self.assertEqual(appended["updates"]["updatedRows"], 1)
 
     def test_extract_spreadsheet_id_menerima_url_dan_id(self) -> None:
-        from src.google_sheets import SheetsApiError, extract_spreadsheet_id
+        from core.engine.google_sheets import SheetsApiError, extract_spreadsheet_id
 
         url_id = "1AbCdefGHIjklMNOpqrS"
         self.assertGreaterEqual(len(url_id), 20)
@@ -209,7 +209,7 @@ class SheetsApiTests(unittest.TestCase):
 
 class SanitizeTests(unittest.TestCase):
     def test_teks_pdf_ai_tidak_pernah_jadi_rumus(self) -> None:
-        from src.sheet_sanitize import sanitize_sheet_rows, sanitize_sheet_value
+        from core.engine.sheet_sanitize import sanitize_sheet_rows, sanitize_sheet_value
 
         self.assertEqual(sanitize_sheet_value("=IMPORTXML(\"x\",\"y\")"), "'=IMPORTXML(\"x\",\"y\")")
         self.assertEqual(sanitize_sheet_value("+1+1"), "'+1+1")
@@ -369,8 +369,8 @@ class SyncBackendTests(unittest.TestCase):
                     return "token-langsung"
 
             with (
-                patch("src.google_credentials.load_config", return_value=_FakeCreds_config(), create=True),
-                patch("src.google_credentials.get_access_token", return_value="token-langsung", create=True),
+                patch("core.engine.google_credentials.load_config", return_value=_FakeCreds_config(), create=True),
+                patch("core.engine.google_credentials.get_access_token", return_value="token-langsung", create=True),
                 patch("modules.sekre.sheets_writer.write_bundle", staticmethod(_FakeWriter.write_bundle)),
             ):
                 res = sekre_service.sync_bundle_to_sheets(bundle_id)
@@ -409,7 +409,7 @@ class SyncBackendTests(unittest.TestCase):
                     return {"configured": False, "has_client_id": False, "has_refresh_token": False, "spreadsheet_url": ""}
 
             with (
-                patch("src.google_credentials.load_config", _FakeCreds.load_config, create=True),
+                patch("core.engine.google_credentials.load_config", _FakeCreds.load_config, create=True),
                 patch("modules.sekre.sheets_client.send_bundle", return_value={"ok": True, "kkRow": 3, "dibRows": [4]}),
             ):
                 res = sekre_service.sync_bundle_to_sheets(bundle_id)

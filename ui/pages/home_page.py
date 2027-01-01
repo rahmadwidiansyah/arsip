@@ -631,7 +631,7 @@ class HomePage(QWidget):
     # Data
     # ------------------------------------------------------------------
     def _load_entries(self) -> List[Dict[str, Any]]:
-        from src.jobs import list_jobs
+        from core.engine.jobs import list_jobs
 
         raw = list_jobs(limit=_MAX_LIMIT) or []
         entries: List[Dict[str, Any]] = []
@@ -776,13 +776,13 @@ class HomePage(QWidget):
             self.open_job_requested.emit(job_id)
             return
         if action == "retry":
-            from src.jobs import retry_job
+            from core.engine.jobs import retry_job
 
             if retry_job(job_id):
                 self.refresh_summary()
             return
         if action == "delete":
-            from src.jobs import delete_job
+            from core.engine.jobs import delete_job
 
             if not self._confirm_delete():
                 return

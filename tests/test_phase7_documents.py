@@ -58,13 +58,13 @@ def _make_temp_env(testcase: unittest.TestCase):
     patches = [
         patch("core.db.SessionLocal", factory),
         patch("core.db.engine", engine),
-        patch("src.jobs.SessionLocal", factory),
+        patch("core.engine.jobs.SessionLocal", factory),
         patch("modules.sekre.service.SessionLocal", factory),
         patch("modules.sekre.service.init_db", lambda: None),
         patch("core.documents.DOCUMENTS_DIR", docs_dir),
-        patch("src.drive_fetcher.CACHE_DIR", cache),
-        patch("src.config.CACHE_DIR", cache),
-        patch("src.jobs.CACHE_DIR", cache),
+        patch("core.engine.drive_fetcher.CACHE_DIR", cache),
+        patch("core.engine.config.CACHE_DIR", cache),
+        patch("core.engine.jobs.CACHE_DIR", cache),
     ]
     for p in patches:
         p.start()
@@ -139,9 +139,9 @@ class DocumentStorageTests(unittest.TestCase):
         fresh = root / "fresh.pdf"
         fresh.write_bytes(_pdf_bytes("Unduhan Baru"))
         with patch(
-            "src.drive_fetcher.download_pdf_from_drive",
+            "core.engine.drive_fetcher.download_pdf_from_drive",
             return_value=(fresh, "abc123DEF45", "https://drive.google.com/file/d/abc123DEF45/view"),
-        ), patch("src.drive_fetcher.resolve_pdf_name", return_value="drive.pdf"):
+        ), patch("core.engine.drive_fetcher.resolve_pdf_name", return_value="drive.pdf"):
             res = docs.redownload_document(first["id"])
         self.assertTrue(res["ok"])
         self.assertTrue(Path(res["path"]).exists())
@@ -159,8 +159,8 @@ class DocumentStorageTests(unittest.TestCase):
             docs.redownload_document(local["id"])
 
     def test_legacy_migration_finds_cache_and_marks_missing_local_sekre(self) -> None:
-        from modules.sekre.models import SekreBundle
-        from src.jobs import DibRow, Job, ReviewCorrection
+        from core.sekre_models import SekreBundle
+        from core.engine.jobs import DibRow, Job, ReviewCorrection
 
         factory, root, cache, docs_dir = _make_temp_env(self)
         cached_bytes = _pdf_bytes("Legacy TU")
@@ -231,8 +231,8 @@ class DocumentStorageTests(unittest.TestCase):
         self.assertIn("tautkan ulang", missing_local["message"].lower())
 
     def test_cleanup_keeps_referenced_documents_and_removes_unreferenced(self) -> None:
-        from modules.sekre.models import SekreBundle
-        from src.jobs import Job, cleanup_jobs
+        from core.sekre_models import SekreBundle
+        from core.engine.jobs import Job, cleanup_jobs
 
         factory, root, cache, docs_dir = _make_temp_env(self)
         kept = docs.store_document_bytes(_pdf_bytes("Kept"), original_name="kept.pdf")
@@ -304,10 +304,10 @@ class DocumentAcceptanceTests(unittest.TestCase):
         pdf = root / "berkas-tu.pdf"
         pdf.write_bytes(_pdf_bytes("TU"))
 
-        from src import drive_fetcher
+        from core.engine import drive_fetcher
 
         service = TuService()
-        with patch("src.drive_fetcher.ingest_local_pdf", wraps=drive_fetcher.ingest_local_pdf):
+        with patch("core.engine.drive_fetcher.ingest_local_pdf", wraps=drive_fetcher.ingest_local_pdf):
             job = service.create_job(str(pdf), name="Berkas TU")
         self.assertIsNotNone(job.get("document_id"))
         doc_id = job["document_id"]
@@ -322,7 +322,7 @@ class DocumentAcceptanceTests(unittest.TestCase):
         self.assertTrue(Path(resolved["path"]).exists())
 
         # cleanup job selesai tidak menghapus dokumen yang masih dirujuk job review
-        from src.jobs import cleanup_jobs
+        from core.engine.jobs import cleanup_jobs
 
         cleanup_jobs(["completed"], remove_cache=True)
         self.assertTrue((Path(resolved["path"])).exists())
@@ -362,11 +362,11 @@ class DocumentAcceptanceTests(unittest.TestCase):
         patches = [
             patch("modules.sekre.service.load_settings", lambda: dict(settings)),
             patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
-            patch("src.ocr_processor.extract_pdf_pages", return_value={
+            patch("core.engine.ocr_processor.extract_pdf_pages", return_value={
                 "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
                 "ocr_quality_score": 1.0, "full_text": "Sekre", "pages_meta": [],
             }),
-            patch("src.archive_agent.run_extraction_agent", return_value={
+            patch("core.engine.archive_agent.run_extraction_agent", return_value={
                 "items": [{
                     "jenis_dokumen": "SURAT", "nomor_surat": "123/X/2026",
                     "tanggal_iso": "2026-12-01", "perihal": "Uji",
@@ -374,7 +374,7 @@ class DocumentAcceptanceTests(unittest.TestCase):
                 }],
                 "no_berkas": "AG-77",
             }),
-            patch("src.validator.validate_extraction", return_value={
+            patch("core.engine.validator.validate_extraction", return_value={
                 "items": [{
                     "jenis_dokumen": "SURAT", "nomor_surat": "123/X/2026",
                     "tanggal_iso": "2026-12-01", "perihal": "Uji",
@@ -401,7 +401,7 @@ class DocumentAcceptanceTests(unittest.TestCase):
         self.assertEqual(stored_bundle["document_id"], doc_id)
 
         # cleanup TU jobs tidak menghapus bundle/dokumen Sekre
-        from src.jobs import cleanup_jobs
+        from core.engine.jobs import cleanup_jobs
 
         cleanup_jobs(["completed"], remove_cache=True)
         resolved = docs.resolve_document(doc_id)

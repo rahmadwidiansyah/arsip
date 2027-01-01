@@ -103,21 +103,20 @@ def init_db() -> None:
     _init_db_in_progress = True
     try:
         # Impor model lama agar seluruh tabel terdaftar pada Base yang sama.
-        from src import jobs  # noqa: F401
-        from src import notifications  # noqa: F401
-        from src.llm.pool import models  # noqa: F401
+        from core.engine import jobs  # noqa: F401
+        from core.engine import notifications  # noqa: F401
+        from core.engine.llm.pool import models  # noqa: F401
         from core import documents as _documents  # noqa: F401
 
         def _steps(engine_, current: int) -> int:
             # DDL idempoten: buat tabel + tambahkan kolom yang hilang.
             Base.metadata.create_all(bind=engine_)
             _migrate_jobs_columns(engine_)
-            try:
-                from modules.sekre.service import service as sekre_service
+            # Tabel Sekre kini bagian inti: tidak ada lagi impor modul/UI dari
+            # lapisan database. Kegagalan migrasi tetap tidak ditelan.
+            from .sekre_schema import ensure_sekre_tables
 
-                sekre_service.ensure_tables()
-            except Exception:  # noqa: BLE001
-                logger.exception("Migrasi kolom sekre gagal (ditangani terpisah).")
+            ensure_sekre_tables(engine_)
             factory = sessionmaker(
                 bind=engine_, autoflush=False, expire_on_commit=False
             )

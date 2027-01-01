@@ -5,7 +5,7 @@ perubahan lewat halaman Pengaturan langsung dipakai job berikutnya.
 
 Bagian keamanan (guard injeksi prompt) dan kontrak skema JSON WAJIB TIDAK
 tersimpan di file skill: keduanya selalu dilampirkan programatik oleh
-``src.archive_agent.build_system_prompt()``, sehingga tidak dapat dihapus
+``core.engine.archive_agent.build_system_prompt()``, sehingga tidak dapat dihapus
 melalui editor skill.
 """
 

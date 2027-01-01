@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from modules.sekre.service import service as sekre_service
-from src import drive_fetcher
+from core.engine import drive_fetcher
 from ui.async_utils import submit_task
 from ui.theme import ROW_HEIGHT
 from ui.widgets.row_hover import install_table_row_hover

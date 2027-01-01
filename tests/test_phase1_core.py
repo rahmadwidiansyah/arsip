@@ -16,10 +16,10 @@ from unittest.mock import patch
 from sqlalchemy import create_engine, event, func, inspect, select
 from sqlalchemy.orm import sessionmaker
 
-import src.config as src_config
-import src.jobs as jobs_module
-import src.notifications as notifications_module
-import src.llm.pool.crypto as legacy_crypto
+import core.engine.config as src_config
+import core.engine.jobs as jobs_module
+import core.engine.notifications as notifications_module
+import core.engine.llm.pool.crypto as legacy_crypto
 from core.bootstrap import bootstrap_application
 from core.db import Base, PERMANENT_TABLES, TEMPORARY_TABLES
 from core.migrations import migrate_legacy_secrets
@@ -37,7 +37,7 @@ from core.settings import (
     load_runtime_settings,
     save_settings,
 )
-from src.jobs import (
+from core.engine.jobs import (
     Job,
     JobEvent,
     AiIndex2Entry,
@@ -49,8 +49,8 @@ from src.jobs import (
     set_review,
     update_job,
 )
-from src.llm.pool.models import AiAccount, AiModel, AiRouting
-from src.notifications import TelegramSetting
+from core.engine.llm.pool.models import AiAccount, AiModel, AiRouting
+from core.engine.notifications import TelegramSetting
 
 
 def make_temp_session_factory(testcase: unittest.TestCase):
@@ -875,7 +875,7 @@ class ReferenceAndBootstrapTests(unittest.TestCase):
         )
         self.assertIn(
             "multiprocessing",
-            (repo_root / "src" / "worker.py").read_text(encoding="utf-8"),
+            (repo_root / "core" / "engine" / "worker.py").read_text(encoding="utf-8"),
         )
 
 

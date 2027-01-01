@@ -238,9 +238,9 @@ class ScreenshotTests(unittest.TestCase):
         out_dir = Path("/tmp/opencode/screenshots-fase4")
         out_dir.mkdir(parents=True, exist_ok=True)
         with (
-            patch("src.jobs.list_jobs", return_value=[]),
+            patch("core.engine.jobs.list_jobs", return_value=[]),
             patch(
-                "src.dib_export.get_output_state_from_db",
+                "core.engine.dib_export.get_output_state_from_db",
                 return_value={"total_rows": 0, "last_row": None},
             ),
             patch("ui.pages.home_page.list_jobs", return_value=[], create=True),

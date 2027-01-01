@@ -89,7 +89,7 @@ class SetupStatusTests(unittest.TestCase):
                     side_effect=lambda s: _write_json(settings_file, s),
                 ),
                 patch(
-                    "src.llm.pool.manager.create_account",
+                    "core.engine.llm.pool.manager.create_account",
                     side_effect=lambda **kw: created.append(kw) or {"id": 1, **kw},
                 ) as create_mock,
             ):
@@ -139,8 +139,8 @@ class SetupWizardFlowTests(unittest.TestCase):
             this = self
             skill_dir = Path(td) / "skills"
 
-            import src.skills_store as skills_store
-            import src.config as src_config
+            import core.engine.skills_store as skills_store
+            import core.engine.config as src_config
 
             skill_file = skill_dir / "arsip_tvri_extractor.md"
             default_file = skill_dir / "defaults" / "arsip_tvri_extractor.md"
@@ -244,7 +244,7 @@ class SetupWizardFlowTests(unittest.TestCase):
             self.assertTrue(banner.isVisible() or banner.isHidden() is False)
 
             with patch(
-                "src.llm.pool.manager.list_accounts",
+                "core.engine.llm.pool.manager.list_accounts",
                 return_value=[{"id": 1, "alias": "A", "is_active": True}],
             ):
                 tu_page = TuPage()

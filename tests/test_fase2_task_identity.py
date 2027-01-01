@@ -14,7 +14,7 @@ os.environ.setdefault("OCR_ARSIP_DISABLE_KEYRING", "1")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from modules.tu.service import TuService  # noqa: E402
-from src.jobs import get_job  # noqa: E402
+from core.engine.jobs import get_job  # noqa: E402
 from tests.test_phase8_shared_queue import _make_temp_env  # noqa: E402
 
 
@@ -50,7 +50,7 @@ class NamaTugasOverrideTests(unittest.TestCase):
             captured_override.append(str(kwargs.get("no_berkas_override") or ""))
             return {"items": [], "no_berkas": "77"}
 
-        from src import pipeline
+        from core.engine import pipeline
 
         with (
             patch.object(pipeline, "resolve_pdf_name", return_value="berkas-asli.pdf"),
@@ -77,7 +77,7 @@ class NamaTugasOverrideTests(unittest.TestCase):
         _factory, root, cache, _docs, _engine = _make_temp_env(self)
         pdf = cache / "local-sekre2.pdf"
         pdf.write_bytes(_pdf_bytes("Sekre Fase 2"))
-        from src.jobs import MODULE_SEKRE, create_job
+        from core.engine.jobs import MODULE_SEKRE, create_job
 
         job = create_job(
             f"local://{pdf.stem}",
@@ -110,8 +110,8 @@ class NamaTugasOverrideTests(unittest.TestCase):
                 "modules.sekre.service.service.auto_save_bundle",
                 side_effect=lambda bundle, pdf_path="": {"ok": True, "bundle_id": 3, "state": "review"},
             ),
-            patch("src.notifications.notify_finished"),
-            patch("src.notifications.notify_failed"),
+            patch("core.engine.notifications.notify_finished"),
+            patch("core.engine.notifications.notify_failed"),
         ):
             from core.worker import process_job
 
@@ -138,12 +138,12 @@ class NamaTugasOverrideTests(unittest.TestCase):
             pdf.write_bytes(_pdf_bytes("Override"))
             with (
                 patch("modules.sekre.service.load_settings", return_value={}),
-                patch("src.ocr_processor.extract_pdf_pages", return_value={
+                patch("core.engine.ocr_processor.extract_pdf_pages", return_value={
                     "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
                     "ocr_quality_score": 1.0, "full_text": "x",
                 }),
-                patch("src.archive_agent.run_extraction_agent", side_effect=fake_agent),
-                patch("src.validator.validate_extraction", return_value={"items": []}),
+                patch("core.engine.archive_agent.run_extraction_agent", side_effect=fake_agent),
+                patch("core.engine.validator.validate_extraction", return_value={"items": []}),
                 patch("modules.sekre.checkboxes.detect_disposition_checkboxes", return_value={"is_scan": True}),
             ):
                 svc.process_pdf(str(pdf), source_name="sekre-ovr.pdf", no_berkas_override="88")

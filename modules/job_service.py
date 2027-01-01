@@ -93,7 +93,7 @@ def _cached_drive_content_hash(file_id: str) -> str:
     if not fid:
         return ""
     try:
-        from src import drive_fetcher
+        from core.engine import drive_fetcher
 
         candidate = Path(drive_fetcher.CACHE_DIR) / f"{fid}.pdf"
         if not candidate.exists() or not candidate.is_file():
@@ -111,7 +111,7 @@ def _validate_drive_url(raw: str) -> tuple[Optional[str], Optional[str]]:
     if not raw.lower().startswith(("http://", "https://")):
         return None, "Tautan Google Drive tidak valid (harus diawali http/https)."
     try:
-        from src.drive_fetcher import extract_drive_file_id
+        from core.engine.drive_fetcher import extract_drive_file_id
 
         file_id = extract_drive_file_id(raw)
     except Exception as exc:  # noqa: BLE001
@@ -271,7 +271,7 @@ def create_job_for_source(
     force_redownload: bool = False,
 ) -> Dict[str, Any]:
     """Buat satu job untuk modul tertentu dari tautan Drive / PDF lokal."""
-    from src.jobs import MODULE_TU, create_job, normalize_module, update_job
+    from core.engine.jobs import MODULE_TU, create_job, normalize_module, update_job
 
     module_id = normalize_module(module or MODULE_TU)
     raw = str(source or "").strip()
@@ -281,7 +281,7 @@ def create_job_for_source(
     if is_local_source(raw):
         original_name = Path(raw).name
         if raw.startswith("local://"):
-            from src.drive_fetcher import CACHE_DIR, resolve_pdf_source
+            from core.engine.drive_fetcher import CACHE_DIR, resolve_pdf_source
 
             pdf_path, file_id, canonical = resolve_pdf_source(raw)
             original_name = f"{file_id}.pdf"
@@ -290,7 +290,7 @@ def create_job_for_source(
             error = _validate_local_pdf(path)
             if error:
                 raise BatchValidationError(error)
-            from src.drive_fetcher import ingest_local_pdf
+            from core.engine.drive_fetcher import ingest_local_pdf
 
             pdf_path, file_id, canonical = ingest_local_pdf(path)
             original_name = path.name
@@ -322,7 +322,7 @@ def create_job_for_source(
     file_id, error = _validate_drive_url(raw)
     if error:
         raise BatchValidationError(error)
-    from src.drive_fetcher import extract_drive_file_id
+    from core.engine.drive_fetcher import extract_drive_file_id
 
     file_id = str(file_id or extract_drive_file_id(raw))
     final_name = (name or "").strip() or f"Menyiapkan {file_id}"
@@ -344,7 +344,7 @@ def create_jobs_batch_detailed(
     raw_items = list(entries or [])
     if len(raw_items) > max_items:
         raise BatchValidationError(f"Maksimal {max_items} file per batch.")
-    from src.jobs import normalize_module
+    from core.engine.jobs import normalize_module
 
     module_id = normalize_module(module or MODULE_TU)
     validations = validate_entries(raw_items)

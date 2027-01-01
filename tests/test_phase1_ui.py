@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from core.references import MasterReferenceStatus  # noqa: E402
 from modules import get_module, list_modules  # noqa: E402
-from src.llm.pool import manager as ai_manager  # noqa: E402
+from core.engine.llm.pool import manager as ai_manager  # noqa: E402
 from ui.pages.ai_account_dialog import AccountDialog  # noqa: E402
 from ui.pages.settings_global import SettingsGlobalPage  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
@@ -467,8 +467,8 @@ class UiHeadlessTests(unittest.TestCase):
         patches = self._patch_manager()
         # Data ringkasan Beranda di-patch agar tidak menyentuh DB asli.
         patches += (
-            patch("src.jobs.list_jobs", return_value=[]),
-            patch("src.dib_export.get_output_state_from_db", return_value={"total_rows": 0, "last_row": None}),
+            patch("core.engine.jobs.list_jobs", return_value=[]),
+            patch("core.engine.dib_export.get_output_state_from_db", return_value={"total_rows": 0, "last_row": None}),
             patch.object(__import__("modules.sekre.service", fromlist=["service"]).service, "list_bundles", return_value=[]),
         )
         for item in patches:
@@ -784,7 +784,7 @@ class BerandaRedesignTests(unittest.TestCase):
         from unittest.mock import patch
 
         page = self._make_page()
-        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         self.assertEqual(len(page._entries), 4)
         # Kartu ringkasan modul: gagal diprioritaskan, lalu perlu review; Humas placeholder.
@@ -816,7 +816,7 @@ class BerandaRedesignTests(unittest.TestCase):
         from unittest.mock import patch
 
         page = self._make_page()
-        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         page._search_edit.setText("Permohonan")
         self.assertEqual(
@@ -835,7 +835,7 @@ class BerandaRedesignTests(unittest.TestCase):
         from unittest.mock import patch
 
         page = self._make_page()
-        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         view = page.history_view
         for r in range(page._history_model.rowCount()):
@@ -847,7 +847,7 @@ class BerandaRedesignTests(unittest.TestCase):
         from unittest.mock import patch
 
         page = self._make_page()
-        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         page.resize(1000, 600)
         page.show()
@@ -874,11 +874,11 @@ class BerandaRedesignTests(unittest.TestCase):
         from unittest.mock import patch
 
         page = self._make_page()
-        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         model = page._history_model
         row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
-        with patch("src.jobs.retry_job", return_value=True) as mock_retry:
+        with patch("core.engine.jobs.retry_job", return_value=True) as mock_retry:
             page._on_action_clicked(row, "retry")
         mock_retry.assert_called_once_with("j1")
 
@@ -886,7 +886,7 @@ class BerandaRedesignTests(unittest.TestCase):
         from unittest.mock import patch
 
         page = self._make_page()
-        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         model = page._history_model
         row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
@@ -899,19 +899,19 @@ class BerandaRedesignTests(unittest.TestCase):
         from unittest.mock import patch
 
         page = self._make_page()
-        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         model = page._history_model
         row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
         with patch.object(page, "_confirm_delete", return_value=True), patch(
-            "src.jobs.delete_job", return_value=True
-        ) as mock_del, patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            "core.engine.jobs.delete_job", return_value=True
+        ) as mock_del, patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page._on_action_clicked(row, "delete")
         mock_del.assert_called_once_with("j1")
         # Batal dikonfirmasi -> tidak hapus.
         with patch.object(page, "_confirm_delete", return_value=False), patch(
-            "src.jobs.delete_job"
-        ) as mock_cancel, patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+            "core.engine.jobs.delete_job"
+        ) as mock_cancel, patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             # Jalur batal: tidak ada hapus, tidak ada refresh -> baris tetap valid.
             page._on_action_clicked(row, "delete")
         mock_cancel.assert_not_called()
@@ -928,21 +928,21 @@ class BerandaRedesignTests(unittest.TestCase):
         from unittest.mock import patch
 
         page = self._make_page()
-        with patch("src.jobs.list_jobs", return_value=[]):
+        with patch("core.engine.jobs.list_jobs", return_value=[]):
             page.refresh_summary()
         # isVisible() bergantung parent ter-shown; periksa flag sendiri lewat isHidden().
         self.assertFalse(page._empty_state.isHidden())
         self.assertTrue(page.history_view.isHidden())
         self.assertTrue(page._error_state.isHidden())
 
-        with patch("src.jobs.list_jobs", side_effect=RuntimeError("DB offline")):
+        with patch("core.engine.jobs.list_jobs", side_effect=RuntimeError("DB offline")):
             page.refresh_summary()
         self.assertFalse(page._error_state.isHidden())
         self.assertIn("DB offline", page._error_label.text())
         self.assertTrue(page._empty_state.isHidden())
 
         # Jalur "Coba lagi": refresh sukses menghilangkan state error.
-        with patch("src.jobs.list_jobs", return_value=self._fake_jobs()):
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         self.assertTrue(page._error_state.isHidden())
         self.assertFalse(page.history_view.isHidden())

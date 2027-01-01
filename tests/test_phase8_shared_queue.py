@@ -19,8 +19,8 @@ from core.db import Base, _migrate_jobs_columns  # noqa: E402
 from modules import job_service  # noqa: E402
 from modules.sekre.service import SekreService, service as sekre_service  # noqa: E402
 from modules.tu.service import TuService  # noqa: E402
-import src.jobs as jobs_module  # noqa: E402
-from src.jobs import (  # noqa: E402
+import core.engine.jobs as jobs_module  # noqa: E402
+from core.engine.jobs import (  # noqa: E402
     MODULE_SEKRE,
     MODULE_TU,
     Job,
@@ -62,13 +62,13 @@ def _make_temp_env(testcase: unittest.TestCase):
     patches = [
         patch("core.db.SessionLocal", factory),
         patch("core.db.engine", engine),
-        patch("src.jobs.SessionLocal", factory),
+        patch("core.engine.jobs.SessionLocal", factory),
         patch("modules.sekre.service.SessionLocal", factory),
         patch("modules.sekre.service.init_db", lambda: None),
         patch("core.documents.DOCUMENTS_DIR", docs_dir),
-        patch("src.drive_fetcher.CACHE_DIR", cache),
-        patch("src.config.CACHE_DIR", cache),
-        patch("src.jobs.CACHE_DIR", cache),
+        patch("core.engine.drive_fetcher.CACHE_DIR", cache),
+        patch("core.engine.config.CACHE_DIR", cache),
+        patch("core.engine.jobs.CACHE_DIR", cache),
     ]
     for p in patches:
         p.start()
@@ -251,8 +251,8 @@ class SharedWorkerDispatchTests(unittest.TestCase):
 
         with patch.object(sekre_service, "process_pdf", side_effect=fake_process), \
              patch.object(sekre_service, "auto_save_bundle", side_effect=fake_auto_save), \
-             patch("src.notifications.notify_finished") as notify_ok, \
-             patch("src.notifications.notify_failed") as notify_fail:
+             patch("core.engine.notifications.notify_finished") as notify_ok, \
+             patch("core.engine.notifications.notify_failed") as notify_fail:
             from core.worker import process_job
 
             process_job(job)
@@ -286,8 +286,8 @@ class SharedWorkerDispatchTests(unittest.TestCase):
         update_job(job["id"], status="cancelled")
         called = MagicMock()
         with patch.object(sekre_service, "process_pdf", called), \
-             patch("src.notifications.notify_finished"), \
-             patch("src.notifications.notify_failed"):
+             patch("core.engine.notifications.notify_finished"), \
+             patch("core.engine.notifications.notify_failed"):
             from core.worker import process_job
 
             process_job(get_job(job["id"]))
@@ -301,10 +301,10 @@ class SharedWorkerDispatchTests(unittest.TestCase):
             "TU Pipeline",
             module=MODULE_TU,
         )
-        with patch("src.pipeline.run_pipeline", return_value=({"items": []}, {"total_pages": 1})) as run, \
+        with patch("core.engine.pipeline.run_pipeline", return_value=({"items": []}, {"total_pages": 1})) as run, \
              patch("core.worker._run_sekre_pipeline") as sekre_run, \
-             patch("src.notifications.notify_finished"), \
-             patch("src.notifications.notify_failed"):
+             patch("core.engine.notifications.notify_finished"), \
+             patch("core.engine.notifications.notify_failed"):
             from core.worker import process_job
 
             process_job(job)

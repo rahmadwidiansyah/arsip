@@ -16,7 +16,7 @@ logger = logging.getLogger("ocr-arsip.smoke")
 def ocr_engine_smoke() -> Tuple[bool, str]:
     """Coba muat mesin OCR tanpa memproses halaman."""
     try:
-        from src.ocr_processor import _get_ocr_engine
+        from core.engine.ocr_processor import _get_ocr_engine
 
         engine, api = _get_ocr_engine()
         return True, f"mesin OCR {api} dimuat"

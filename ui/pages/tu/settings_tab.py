@@ -27,8 +27,8 @@ from PySide6.QtWidgets import (
 from core.paths import MASTER_XLSX_FILE
 from core.references import check_master_reference
 from core.settings import load_public_settings, save_settings
-from src.master_loader import load_master_data
-from src.skills_store import read_skill, reset_skill, write_skill
+from core.engine.master_loader import load_master_data
+from core.engine.skills_store import read_skill, reset_skill, write_skill
 
 DEV_CHOICES = ["Copy", "Asli", "Asli & Copy"]
 

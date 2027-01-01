@@ -88,7 +88,7 @@ def get_documents_dir() -> Path:
         return patched_module
     if Path(core_paths.DOCUMENTS_DIR) != _ORIGINAL_DOCUMENTS_DIR:
         return Path(core_paths.DOCUMENTS_DIR)
-    for module_name in ("src.drive_fetcher", "src.config"):
+    for module_name in ("core.engine.drive_fetcher", "core.engine.config"):
         module = sys.modules.get(module_name)
         cache = getattr(module, "CACHE_DIR", None) if module is not None else None
         if cache is None:
@@ -105,7 +105,7 @@ def default_session_factory() -> Callable[..., Any]:
     """Pilih session factory aktif.
 
     Aplikasi memakai satu SessionLocal. Test lama sering mem-patch
-    ``src.jobs.SessionLocal`` atau ``modules.sekre.service.SessionLocal``;
+    ``core.engine.jobs.SessionLocal`` atau ``modules.sekre.service.SessionLocal``;
     resolver mengikuti factory yang sedang di-patch agar data tetap satu DB.
     """
     if core_db.SessionLocal is not _ORIGINAL_CORE_SESSION_LOCAL:
@@ -115,7 +115,7 @@ def default_session_factory() -> Callable[..., Any]:
 
         return sessionmaker(bind=core_db.engine, autoflush=False, expire_on_commit=False)
     base = core_db.SessionLocal
-    for module_name in ("src.jobs", "modules.sekre.service"):
+    for module_name in ("core.engine.jobs", "modules.sekre.service"):
         module = sys.modules.get(module_name)
         factory = getattr(module, "SessionLocal", None) if module is not None else None
         if factory is not None and factory is not base:
@@ -131,7 +131,7 @@ def _resolve_cache_dir(cache_dir: Optional[Path] = None) -> Path:
     if cache_dir is not None:
         return Path(cache_dir)
     try:
-        from src import drive_fetcher
+        from core.engine import drive_fetcher
 
         drive_cache = Path(drive_fetcher.CACHE_DIR)
         if drive_cache != _ORIGINAL_CORE_CACHE_DIR:
@@ -473,7 +473,7 @@ def redownload_document(
         if not url.lower().startswith("http"):
             raise ValueError("Dokumen ini tidak memiliki tautan Google Drive untuk diunduh ulang.")
 
-    from src.drive_fetcher import download_pdf_from_drive, resolve_pdf_name, extract_drive_file_id
+    from core.engine.drive_fetcher import download_pdf_from_drive, resolve_pdf_name, extract_drive_file_id
 
     pdf_path, file_id, canonical_url = download_pdf_from_drive(url, force_redownload=True)
     name = resolve_pdf_name(file_id, canonical_url) or original_name or f"{file_id}.pdf"
@@ -638,7 +638,7 @@ def _extract_drive_id(url: str) -> str:
     if not url:
         return ""
     try:
-        from src.drive_fetcher import extract_drive_file_id
+        from core.engine.drive_fetcher import extract_drive_file_id
 
         return extract_drive_file_id(url)
     except Exception:  # noqa: BLE001
@@ -677,8 +677,8 @@ def migrate_legacy_documents(
     cache = _resolve_cache_dir(cache_dir)
     docs_dir = Path(documents_dir) if documents_dir is not None else _storage_documents_dir_from_cache(cache)
 
-    from src.jobs import DibRow, Job, ReviewCorrection
-    from modules.sekre.models import SekreBundle
+    from core.engine.jobs import DibRow, Job, ReviewCorrection
+    from core.sekre_models import SekreBundle
 
     stats = {"migrated": 0, "missing": 0}
 
@@ -864,8 +864,8 @@ def migrate_legacy_documents(
 
 def referenced_document_ids(session: Any) -> set[int]:
     """Semua ``document_id`` yang masih dipakai data permanen/aktif."""
-    from src.jobs import DibRow, Job, ReviewCorrection
-    from modules.sekre.models import SekreBundle
+    from core.engine.jobs import DibRow, Job, ReviewCorrection
+    from core.sekre_models import SekreBundle
 
     referenced: set[int] = set()
     for model in (Job, DibRow, ReviewCorrection, SekreBundle):

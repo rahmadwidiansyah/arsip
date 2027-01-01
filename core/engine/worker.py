@@ -1,7 +1,7 @@
 """Kompatibilitas entry point worker lama.
 
 Implementasi worker desktop berada di :mod:`core.worker`. Modul ini tetap
-tersedia agar perintah lama ``python -m src.worker`` masih dapat digunakan
+tersedia agar perintah lama ``python -m core.engine.worker`` masih dapat digunakan
 sampai migrasi web selesai.
 """
 
