@@ -724,6 +724,35 @@ class SekreUiTests(unittest.TestCase):
         tab.remove_item_row()
         self.assertEqual(tab.items_table.rowCount(), 1)
 
+    def test_sekre_review_uses_kk_dib_tabs_and_spreadsheet_order(self) -> None:
+        from ui.pages.sekre.review_tab import SekreReviewTab
+
+        tab = SekreReviewTab()
+        self.addCleanup(tab.deleteLater)
+        tab.load_bundle(dict(self.BUNDLE_1898))
+
+        self.assertEqual(
+            [tab.form_tabs.tabText(index) for index in range(tab.form_tabs.count())],
+            ["KK", "DIB"],
+        )
+        self.assertEqual(tab.dib_index_edit.text(), tab.hal_edit.text())
+        self.assertEqual(tab.item_index_label.text(), "Item 1 dari 1")
+        tab.dib_index_edit.setText("Perihal DIB")
+        self.assertEqual(tab.hal_edit.text(), "Perihal DIB")
+        tab.dib_tingkat_combo.setCurrentText("Copy")
+        self.assertEqual(tab.tingkat_combo.currentText(), "Copy")
+
+        dib_host = tab.form_tabs.widget(1).widget()
+        dib_layout = dib_host.layout()
+        self.assertIs(
+            dib_layout.itemAt(1).widget(),
+            tab.items_table.parentWidget(),
+        )
+        self.assertIs(
+            dib_layout.itemAt(2).widget(),
+            tab.unit_edit.parentWidget().parentWidget(),
+        )
+
     # ------------------------------------------------------------------
     def test_sekre_data_tab_exports_kk_and_dib_tsv_with_separator(self) -> None:
         from core.sekre_models import SekreBundle, SekreItem

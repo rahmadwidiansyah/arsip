@@ -782,6 +782,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         sekre_page.open_bundle(bundle)
         _settle(app, 350)
         shot("sekre-review")
+        sekre_page.review_tab.form_tabs.setCurrentIndex(1)
+        _settle(app, 150)
+        shot("sekre-review-dib")
 
         sekre_page.set_current_tab("data")
         sekre_page.data_tab.refresh()

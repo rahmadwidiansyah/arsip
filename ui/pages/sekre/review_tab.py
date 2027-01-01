@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSplitter,
+    QTabWidget,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -148,13 +149,21 @@ class SekreReviewTab(QWidget):
         save_shortcut = QShortcut(QKeySequence("Ctrl+S"), self)
         save_shortcut.activated.connect(self.save)
 
-    def _build_form_scroll(self) -> QWidget:
-        host = QWidget()
-        layout = QVBoxLayout(host)
-        layout.setContentsMargins(8, 4, 8, 8)
-        layout.setSpacing(8)
+    def _build_form_scroll(self) -> QTabWidget:
+        tabs = QTabWidget()
+        tabs.setObjectName("sekreReviewDataTabs")
+        tabs.setDocumentMode(True)
 
-        def make_card(title_text: str):
+        kk_host = QWidget()
+        kk_layout = QVBoxLayout(kk_host)
+        kk_layout.setContentsMargins(8, 4, 8, 8)
+        kk_layout.setSpacing(8)
+        dib_host = QWidget()
+        dib_layout = QVBoxLayout(dib_host)
+        dib_layout.setContentsMargins(8, 4, 8, 8)
+        dib_layout.setSpacing(8)
+
+        def make_card(target_layout: QVBoxLayout, title_text: str):
             card = QFrame()
             card.setProperty("card", True)
             card_layout = QVBoxLayout(card)
@@ -169,7 +178,7 @@ class SekreReviewTab(QWidget):
             grid.setColumnStretch(0, 1)
             grid.setColumnStretch(1, 1)
             card_layout.addLayout(grid)
-            layout.addWidget(card)
+            target_layout.addWidget(card)
             return grid, card_layout
 
         def add_field(
@@ -191,7 +200,9 @@ class SekreReviewTab(QWidget):
             field_layout.addWidget(widget)
             grid.addWidget(field, row, column, 1, span)
 
-        identity, _identity_layout = make_card("Identitas Surat & Agenda (KK)")
+        identity, _identity_layout = make_card(
+            kk_layout, "Identitas Surat & Agenda (KK)"
+        )
         self.agenda_edit = QLineEdit()
         self.tgl_agenda_edit = QLineEdit()
         self.tgl_agenda_edit.setPlaceholderText("YYYY-MM-DD")
@@ -208,21 +219,24 @@ class SekreReviewTab(QWidget):
         self.sifat_combo.addItems(SIFAT_CHOICES)
         self.kategori_combo = QComboBox()
         self.kategori_combo.addItems(KATEGORI_CHOICES)
+        self.tingkat_combo = QComboBox()
+        self.tingkat_combo.addItems(TINGKAT_CHOICES)
         self.tipe_dokumen_combo = QComboBox()
         self.tipe_dokumen_combo.addItems(TIPE_DOKUMEN_CHOICES)
         self.tipe_dokumen_combo.currentTextChanged.connect(self._on_tipe_dokumen_changed)
 
-        add_field(identity, 0, 0, "Nomor agenda", self.agenda_edit)
-        add_field(identity, 0, 1, "Tanggal agenda", self.tgl_agenda_edit)
-        add_field(identity, 1, 0, "Nomor surat", self.nomor_surat_edit)
-        add_field(identity, 1, 1, "Tanggal surat", self.tgl_surat_edit)
-        add_field(identity, 2, 0, "Dari / asal surat", self.asal_edit, 2)
-        add_field(identity, 3, 0, "Hal / perihal", self.hal_edit, 2)
-        add_field(identity, 4, 0, "Lampiran", self.lampiran_edit)
-        add_field(identity, 4, 1, "Jenis surat", self.jenis_edit)
-        add_field(identity, 5, 0, "Sifat", self.sifat_combo)
-        add_field(identity, 5, 1, "Kategori", self.kategori_combo)
-        add_field(identity, 6, 0, "Tipe dokumen", self.tipe_dokumen_combo, 2)
+        add_field(identity, 0, 0, "Tanggal agenda", self.tgl_agenda_edit)
+        add_field(identity, 0, 1, "Nomor agenda", self.agenda_edit)
+        add_field(identity, 1, 0, "Dari / asal surat", self.asal_edit)
+        add_field(identity, 1, 1, "Nomor surat", self.nomor_surat_edit)
+        add_field(identity, 2, 0, "Hal / perihal", self.hal_edit)
+        add_field(identity, 2, 1, "Lampiran", self.lampiran_edit)
+        add_field(identity, 3, 0, "Jenis surat", self.jenis_edit)
+        add_field(identity, 3, 1, "Sifat", self.sifat_combo)
+        add_field(
+            identity, 4, 0, "Tingkat perkembangan (KK & DIB)", self.tingkat_combo
+        )
+        add_field(identity, 4, 1, "Kategori", self.kategori_combo)
 
         penerima_box = QWidget()
         p_grid = QGridLayout(penerima_box)
@@ -236,44 +250,47 @@ class SekreReviewTab(QWidget):
             cb.toggled.connect(self._on_penerima_toggled)
             self._penerima_checks[name] = cb
             p_grid.addWidget(cb, idx // 2, idx % 2)
-        add_field(identity, 7, 0, "Kepada / Penerima disposisi", penerima_box, 2)
-        identity.addWidget(self.penerima_edit, 8, 0, 1, 2)
+        add_field(identity, 5, 0, "Kepada / Penerima disposisi", penerima_box, 2)
+        identity.addWidget(self.penerima_edit, 6, 0, 1, 2)
 
-        archive, archive_layout = make_card("Klasifikasi & Arsip (DIB)")
-        self.no_berkas_edit = QLineEdit()
-        self.no_berkas_edit.setPlaceholderText("Auto jika kosong")
-        self.tingkat_combo = QComboBox()
-        self.tingkat_combo.addItems(TINGKAT_CHOICES)
-        self.kode_edit = QLineEdit()
-        self.unit_edit = QLineEdit("Tata Usaha")
-        self.lokasi_edit = QLineEdit("Drive Kesekretariatan")
-        self.link_edit = QLineEdit()
-        self.link_edit.setPlaceholderText("https://drive.google.com/...")
+        kk_details, _kk_details_layout = make_card(
+            kk_layout, "Detail Disposisi & Digitalisasi (KK)"
+        )
         self.nomor_surat_tugas_edit = QLineEdit()
         self.bentuk_combo = QComboBox()
         self.bentuk_combo.addItems(BENTUK_CHOICES)
-        self.rak_edit = QLineEdit()
-        self.box_edit = QLineEdit()
-        self.folder_edit = QLineEdit()
         self.digitalisasi_check = QCheckBox("Dokumen sudah didigitalisasi")
-        self.keterangan_edit = QPlainTextEdit()
-        self.keterangan_edit.setFixedHeight(52)
+        self.link_edit = QLineEdit()
+        self.link_edit.setPlaceholderText("https://drive.google.com/...")
+        add_field(kk_details, 0, 0, "Nomor surat tugas", self.nomor_surat_tugas_edit)
+        add_field(kk_details, 0, 1, "Status digitalisasi", self.digitalisasi_check)
+        add_field(kk_details, 1, 0, "Tautan digitalisasi", self.link_edit)
+        self.tgl_surat_edit.setPlaceholderText("YYYY-MM-DD")
+        add_field(kk_details, 1, 1, "Tanggal surat (DIB)", self.tgl_surat_edit)
+        add_field(kk_details, 2, 0, "Tipe dokumen", self.tipe_dokumen_combo)
+        add_field(kk_details, 2, 1, "Bentuk surat", self.bentuk_combo)
+
+        archive, _archive_layout = make_card(
+            dib_layout, "Klasifikasi & Indeks (DIB)"
+        )
+        self.no_berkas_edit = QLineEdit()
+        self.no_berkas_edit.setPlaceholderText("Auto jika kosong")
+        self.kode_edit = QLineEdit()
+        self.dib_index_edit = QLineEdit()
+        self.dib_index_edit.textChanged.connect(self._sync_hal_from_dib_index)
+        self.hal_edit.textChanged.connect(self._sync_dib_index_from_hal)
+        self.dib_tingkat_combo = QComboBox()
+        self.dib_tingkat_combo.addItems(TINGKAT_CHOICES)
+        self.tingkat_combo.currentTextChanged.connect(self._sync_tingkat_combos)
+        self.dib_tingkat_combo.currentTextChanged.connect(self._sync_tingkat_combos)
         add_field(archive, 0, 0, "No. berkas", self.no_berkas_edit)
         add_field(archive, 0, 1, "Kode klasifikasi", self.kode_edit)
-        add_field(archive, 1, 0, "Tingkat perkembangan", self.tingkat_combo)
-        add_field(archive, 1, 1, "Unit pengolah", self.unit_edit)
-        add_field(archive, 2, 0, "Lokasi simpan", self.lokasi_edit)
-        add_field(archive, 2, 1, "Bentuk surat", self.bentuk_combo)
-        add_field(archive, 3, 0, "No. rak", self.rak_edit)
-        add_field(archive, 3, 1, "No. box", self.box_edit)
-        add_field(archive, 4, 0, "No. folder", self.folder_edit)
-        add_field(archive, 4, 1, "Nomor surat tugas", self.nomor_surat_tugas_edit)
-        add_field(archive, 5, 0, "Tautan digitalisasi", self.link_edit, 2)
-        archive_layout.addWidget(self.digitalisasi_check)
-        add_field(archive, 6, 0, "Keterangan", self.keterangan_edit, 2)
+        add_field(archive, 1, 0, "Indeks 2 / hal", self.dib_index_edit)
+        add_field(
+            archive, 1, 1, "Tingkat perkembangan (KK & DIB)", self.dib_tingkat_combo
+        )
 
-        _items_grid, items_layout = make_card("Item Dokumen")
-        
+        _items_grid, items_layout = make_card(dib_layout, "Item Arsip (DIB)")
         nav_header = QHBoxLayout()
         nav_header.setSpacing(8)
         self.prev_item_btn = QPushButton("<")
@@ -291,9 +308,11 @@ class SekreReviewTab(QWidget):
         nav_header.addWidget(self.next_item_btn)
         nav_header.addStretch(1)
         items_layout.addLayout(nav_header)
-        
+
         self.items_table = QTableWidget(0, 4)
-        self.items_table.setHorizontalHeaderLabels(["No.", "Uraian informasi", "Tanggal", "Jml"])
+        self.items_table.setHorizontalHeaderLabels(
+            ["No. item", "Uraian informasi", "Tanggal", "Jumlah"]
+        )
         self.items_table.verticalHeader().setVisible(False)
         self.items_table.setAlternatingRowColors(True)
         self.items_table.setShowGrid(False)
@@ -319,10 +338,33 @@ class SekreReviewTab(QWidget):
         actions.addStretch(1)
         items_layout.addLayout(actions)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(host)
-        return scroll
+        archive_details, _archive_details_layout = make_card(
+            dib_layout, "Unit & Lokasi Simpan (DIB)"
+        )
+        self.unit_edit = QLineEdit("Tata Usaha")
+        self.lokasi_edit = QLineEdit("Drive Kesekretariatan")
+        self.rak_edit = QLineEdit()
+        self.box_edit = QLineEdit()
+        self.folder_edit = QLineEdit()
+        self.keterangan_edit = QPlainTextEdit()
+        self.keterangan_edit.setFixedHeight(52)
+        add_field(archive_details, 0, 0, "Unit pengolah arsip", self.unit_edit)
+        add_field(archive_details, 0, 1, "Lokasi simpan", self.lokasi_edit)
+        add_field(archive_details, 1, 0, "No. rak", self.rak_edit)
+        add_field(archive_details, 1, 1, "No. box", self.box_edit)
+        add_field(archive_details, 2, 0, "No. folder", self.folder_edit)
+        add_field(archive_details, 2, 1, "Keterangan", self.keterangan_edit)
+
+        kk_scroll = QScrollArea()
+        kk_scroll.setWidgetResizable(True)
+        kk_scroll.setWidget(kk_host)
+        dib_scroll = QScrollArea()
+        dib_scroll.setWidgetResizable(True)
+        dib_scroll.setWidget(dib_host)
+        tabs.addTab(kk_scroll, "KK")
+        tabs.addTab(dib_scroll, "DIB")
+        self.form_tabs = tabs
+        return tabs
 
     # ------------------------------------------------------------------
     # API publik
@@ -469,6 +511,8 @@ class SekreReviewTab(QWidget):
             QTableWidgetItem(str(item.get("tanggal_surat") or self.tgl_surat_edit.text().strip())),
         )
         self.items_table.setItem(row, 3, QTableWidgetItem(str(item.get("jumlah") or 1)))
+        if self.items_table.currentRow() < 0:
+            self.items_table.selectRow(row)
         self.items_table.resizeRowToContents(row)
         self._update_item_nav()
 
@@ -476,6 +520,8 @@ class SekreReviewTab(QWidget):
         row = self.items_table.currentRow()
         if row >= 0:
             self.items_table.removeRow(row)
+            if self.items_table.rowCount():
+                self.items_table.selectRow(min(row, self.items_table.rowCount() - 1))
             self._update_item_nav()
 
     def _navigate_prev_item(self) -> None:
@@ -509,14 +555,30 @@ class SekreReviewTab(QWidget):
             self.prev_item_btn.setEnabled(False)
             self.next_item_btn.setEnabled(False)
         else:
+            if current < 0:
+                self.items_table.selectRow(0)
+                current = 0
             self.item_index_label.setText(f"Item {current + 1} dari {count}")
-            self.prev_item_btn.setEnabled(True)
-            self.next_item_btn.setEnabled(True)
+            self.prev_item_btn.setEnabled(count > 1)
+            self.next_item_btn.setEnabled(count > 1)
 
     def _on_tipe_dokumen_changed(self, _tipe: str) -> None:
         """Handler perubahan tipe dokumen, perbarui uraian item pertama."""
         if self.items_table.rowCount() > 0:
             self._sync_first_item_uraian()
+
+    def _sync_dib_index_from_hal(self, text: str) -> None:
+        if self.dib_index_edit.text() != text:
+            self.dib_index_edit.setText(text)
+
+    def _sync_hal_from_dib_index(self, text: str) -> None:
+        if self.hal_edit.text() != text:
+            self.hal_edit.setText(text)
+
+    def _sync_tingkat_combos(self, value: str) -> None:
+        for combo in (self.tingkat_combo, self.dib_tingkat_combo):
+            if combo.currentText() != value:
+                combo.setCurrentText(value)
 
     def _build_current_uraian(self, penerima_text: str) -> str:
         """Bangun uraian berdasarkan tipe dokumen aktif dan field form saat ini."""
