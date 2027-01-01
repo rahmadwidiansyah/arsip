@@ -1,0 +1,10 @@
+[Unit]
+Description=Jadwal ekstraksi antrean Sekre (tiap 2 menit)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+Unit=ocr-arsip-worker.service
+
+[Install]
+WantedBy=timers.target
