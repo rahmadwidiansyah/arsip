@@ -37,7 +37,7 @@ contents:
     type: symlink
   - src: __ROOT__/packaging/ocr-arsip.desktop
     dst: /usr/share/applications/ocr-arsip.desktop
-  - src: __ROOT__/packaging/ocr-arsip.svg
-    dst: /usr/share/icons/hicolor/scalable/apps/ocr-arsip.svg
+  - src: __ROOT__/packaging/ocr-arsip.png
+    dst: /usr/share/icons/hicolor/256x256/apps/ocr-arsip.png
   - src: __ROOT__/packaging/deb/install-method
     dst: /usr/share/ocr-arsip/install-method

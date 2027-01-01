@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src import skills_store
+from core.engine import skills_store
 
 
 ORIGINAL_SKILL = (
@@ -67,7 +67,7 @@ class SkillStoreTest(unittest.TestCase):
         self.assertEqual(self.default.read_text(encoding="utf-8"), ORIGINAL_SKILL)
 
     def test_skill_edit_cannot_remove_locked_security_or_json_contract(self):
-        from src import archive_agent
+        from core.engine import archive_agent
 
         hostile = (
             "---\n"

@@ -88,7 +88,7 @@ def _migrate_env_file(store: SecretStore, path: Path, counts: Dict[str, int]) ->
 
 
 def _decrypt_legacy(raw: str) -> str:
-    from src.llm.pool.crypto import decrypt
+    from core.engine.llm.pool.crypto import decrypt
 
     plain = decrypt(raw)
     if plain:
@@ -110,8 +110,8 @@ def _migrate_database(
     if session_factory is None:
         from .db import SessionLocal as session_factory  # type: ignore[no-redef]
 
-    from src.llm.pool.models import AiAccount
-    from src.notifications import TelegramSetting
+    from core.engine.llm.pool.models import AiAccount
+    from core.engine.notifications import TelegramSetting
 
     with session_factory.begin() as session:
         accounts = session.scalars(select(AiAccount)).all()

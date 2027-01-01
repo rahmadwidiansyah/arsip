@@ -1,0 +1,33 @@
+{% macro hidden_csrf(token) -%}
+<input type="hidden" name="csrf_token" value="{{ token }}">
+{%- endmacro %}
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}OCR Arsip{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">OCR Arsip — Server</span>
+    {% if current_user %}
+      <span class="spacer"></span>
+      <span class="user">{{ current_user.name or current_user.email }}
+        ({{ current_user.role }}{% if current_user.division %}, {{ current_user.division.name }}{% endif %})</span>
+      <form method="post" action="/logout" class="inline">
+        {{ hidden_csrf(csrf_token) }}
+        <button type="submit" class="btn btn-secondary">Keluar</button>
+      </form>
+    {% endif %}
+  </header>
+  <main>
+    {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+    {% if message %}<div class="alert alert-ok" role="status">{{ message }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

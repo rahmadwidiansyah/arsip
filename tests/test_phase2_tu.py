@@ -16,7 +16,7 @@ os.environ.setdefault("OCR_ARSIP_DISABLE_KEYRING", "1")
 
 from core.db import Base
 from modules.tu.service import TuService
-from src.jobs import (
+from core.engine.jobs import (
     STATUS_COMPLETED,
     STATUS_QUEUED,
     STATUS_REVIEW,
@@ -71,9 +71,9 @@ class TuLocalPdfAndBatchTests(unittest.TestCase):
 
         service = TuService()
         patches = [
-            patch("src.jobs.SessionLocal", factory),
-            patch("src.drive_fetcher.CACHE_DIR", cache_dir),
-            patch("src.config.CACHE_DIR", cache_dir),
+            patch("core.engine.jobs.SessionLocal", factory),
+            patch("core.engine.drive_fetcher.CACHE_DIR", cache_dir),
+            patch("core.engine.config.CACHE_DIR", cache_dir),
         ]
         for p in patches:
             p.start()
@@ -87,20 +87,20 @@ class TuLocalPdfAndBatchTests(unittest.TestCase):
         self.assertEqual(cached.read_bytes()[:4], b"%PDF")
 
         # run_pipeline harus melewati download drive untuk sumber lokal
-        from src.pipeline import run_pipeline
+        from core.engine.pipeline import run_pipeline
 
         def fake_progress(stage, pct, detail):
             return None
 
-        with patch("src.pipeline.download_pdf_from_drive", side_effect=AssertionError("download tidak boleh dipanggil")):
-            with patch("src.pipeline.resolve_pdf_name", return_value="sample.pdf"):
-                with patch("src.pipeline.load_settings", return_value={}):
-                    with patch("src.pipeline.extract_pdf_pages", return_value={
+        with patch("core.engine.pipeline.download_pdf_from_drive", side_effect=AssertionError("download tidak boleh dipanggil")):
+            with patch("core.engine.pipeline.resolve_pdf_name", return_value="sample.pdf"):
+                with patch("core.engine.pipeline.load_settings", return_value={}):
+                    with patch("core.engine.pipeline.extract_pdf_pages", return_value={
                         "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
                         "ocr_quality_score": 0.98, "full_text": "x", "pages_meta": [],
                     }):
-                        with patch("src.pipeline.run_extraction_agent", return_value={"items": [], "no_berkas": "1"}):
-                            with patch("src.pipeline.validate_extraction", return_value={"items": [], "no_berkas": "1", "review_flags": []}):
+                        with patch("core.engine.pipeline.run_extraction_agent", return_value={"items": [], "no_berkas": "1"}):
+                            with patch("core.engine.pipeline.validate_extraction", return_value={"items": [], "no_berkas": "1", "review_flags": []}):
                                 result, meta = run_pipeline(job, fake_progress)
         self.assertEqual(meta["file_id"], job["file_id"])
         self.assertTrue(meta["drive_url"].startswith("local://"))
@@ -111,9 +111,9 @@ class TuLocalPdfAndBatchTests(unittest.TestCase):
         cache_dir.mkdir()
         service = TuService()
         patches = [
-            patch("src.jobs.SessionLocal", factory),
-            patch("src.drive_fetcher.CACHE_DIR", cache_dir),
-            patch("src.config.CACHE_DIR", cache_dir),
+            patch("core.engine.jobs.SessionLocal", factory),
+            patch("core.engine.drive_fetcher.CACHE_DIR", cache_dir),
+            patch("core.engine.config.CACHE_DIR", cache_dir),
         ]
         for p in patches:
             p.start()
@@ -182,15 +182,15 @@ class TuServiceCharacterizationTests(unittest.TestCase):
         }
 
         patches = [
-            patch("src.jobs.SessionLocal", factory),
-            patch("src.dib_export.MASTER_XLSX_FILE", real_master),
-            patch("src.dib_export.OUTPUT_XLSX_FILE", output),
-            patch("src.xlsx_exporter.MASTER_XLSX_FILE", real_master),
-            patch("src.xlsx_exporter.OUTPUT_XLSX_FILE", output),
-            patch("src.xlsx_exporter.ensure_master_exists", return_value=None),
-            patch("src.master_loader.MASTER_XLSX_FILE", real_master),
-            patch("src.config.OUTPUT_XLSX_FILE", output),
-            patch("src.dib_export.load_master_data", wraps=__import__("src.master_loader", fromlist=["load_master_data"]).load_master_data),
+            patch("core.engine.jobs.SessionLocal", factory),
+            patch("core.engine.dib_export.MASTER_XLSX_FILE", real_master),
+            patch("core.engine.dib_export.OUTPUT_XLSX_FILE", output),
+            patch("core.engine.xlsx_exporter.MASTER_XLSX_FILE", real_master),
+            patch("core.engine.xlsx_exporter.OUTPUT_XLSX_FILE", output),
+            patch("core.engine.xlsx_exporter.ensure_master_exists", return_value=None),
+            patch("core.engine.master_loader.MASTER_XLSX_FILE", real_master),
+            patch("core.engine.config.OUTPUT_XLSX_FILE", output),
+            patch("core.engine.dib_export.load_master_data", wraps=__import__("core.engine.master_loader", fromlist=["load_master_data"]).load_master_data),
         ]
         for p in patches:
             p.start()
@@ -238,6 +238,74 @@ class TuServiceCharacterizationTests(unittest.TestCase):
         rows_after = service.list_saved_rows()
         self.assertEqual(rows_after["total"], 1)
 
+    def test_export_xlsx_dan_tsv_mempertahankan_placeholder_min(self) -> None:
+        factory, root = _make_temp_db(self)
+        real_master = Path(__file__).parent.parent / "config" / "master_reference.xlsx"
+        if not real_master.exists():
+            self.skipTest("master_reference.xlsx tidak ada di CI")
+        output = root / "output.xlsx"
+        service = TuService()
+
+        patches = [
+            patch("core.engine.jobs.SessionLocal", factory),
+            patch("core.engine.dib_export.MASTER_XLSX_FILE", real_master),
+            patch("core.engine.dib_export.OUTPUT_XLSX_FILE", output),
+            patch("core.engine.xlsx_exporter.MASTER_XLSX_FILE", real_master),
+            patch("core.engine.xlsx_exporter.OUTPUT_XLSX_FILE", output),
+            patch("core.engine.xlsx_exporter.ensure_master_exists", return_value=None),
+            patch("core.engine.master_loader.MASTER_XLSX_FILE", real_master),
+            patch("core.engine.config.OUTPUT_XLSX_FILE", output),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+        payload = {
+            "no_berkas": "2",
+            "kode_klasifikasi": "KU.01.02",
+            "indeks_2": "-",
+            "suggested_indeks_1": "Keuangan",
+            "save_new_index2": False,
+            "tingkat_perkembangan": "Copy",
+            "unit_pengolah": "-",
+            "lokasi_simpan": "-",
+            "no_rak": "1",
+            "no_box": "-",
+            "no_folder": "-",
+            "drive_url": "-",
+            "items": [
+                {
+                    "no_item": 1,
+                    "tanggal_iso": "2026-01-02",
+                    "jumlah": 1,
+                    "uraian_informasi": "-",
+                }
+            ],
+        }
+        res = service.save_record(payload)
+        self.assertTrue(res["ok"])
+
+        tsv = service.build_tsv(separator="semicolon")["tsv"]
+        cells = tsv.split("\t")
+        for index in (4, 6, 10, 11, 17, 18, 19):
+            self.assertEqual(cells[index], "-", f"kolom TSV {index + 1}")
+        self.assertNotIn("'-", tsv)
+
+        path = service.export_workbook()
+        wb = openpyxl.load_workbook(path)
+        try:
+            ws = wb["Master DIB"]
+            for column in (5, 7, 11, 12, 18, 19, 20):
+                self.assertEqual(ws.cell(10, column).value, "-", f"kolom XLSX {column}")
+            for column in range(1, 21):
+                value = ws.cell(10, column).value
+                if isinstance(value, str):
+                    self.assertFalse(
+                        value.startswith("'-"), f"kolom XLSX {column}: {value!r}"
+                    )
+        finally:
+            wb.close()
+
     def test_build_tsv_respects_formula_separator_and_sanitizes(self) -> None:
         factory, root = _make_temp_db(self)
         real_master = Path(__file__).parent.parent / "config" / "master_reference.xlsx"
@@ -247,14 +315,14 @@ class TuServiceCharacterizationTests(unittest.TestCase):
         service = TuService()
 
         patches = [
-            patch("src.jobs.SessionLocal", factory),
-            patch("src.dib_export.MASTER_XLSX_FILE", real_master),
-            patch("src.dib_export.OUTPUT_XLSX_FILE", output),
-            patch("src.xlsx_exporter.MASTER_XLSX_FILE", real_master),
-            patch("src.xlsx_exporter.OUTPUT_XLSX_FILE", output),
-            patch("src.xlsx_exporter.ensure_master_exists", return_value=None),
-            patch("src.master_loader.MASTER_XLSX_FILE", real_master),
-            patch("src.config.OUTPUT_XLSX_FILE", output),
+            patch("core.engine.jobs.SessionLocal", factory),
+            patch("core.engine.dib_export.MASTER_XLSX_FILE", real_master),
+            patch("core.engine.dib_export.OUTPUT_XLSX_FILE", output),
+            patch("core.engine.xlsx_exporter.MASTER_XLSX_FILE", real_master),
+            patch("core.engine.xlsx_exporter.OUTPUT_XLSX_FILE", output),
+            patch("core.engine.xlsx_exporter.ensure_master_exists", return_value=None),
+            patch("core.engine.master_loader.MASTER_XLSX_FILE", real_master),
+            patch("core.engine.config.OUTPUT_XLSX_FILE", output),
         ]
         for p in patches:
             p.start()

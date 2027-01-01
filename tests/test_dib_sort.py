@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from src.dib_sort import ROLE_BERKAS, ROLE_ITEM, parse_no_berkas, sort_dib_rows
+from core.engine.dib_sort import ROLE_BERKAS, ROLE_ITEM, parse_no_berkas, sort_dib_rows
 
 
 def _row(row_id: int, no_berkas: str, row_index: int = 0) -> dict:

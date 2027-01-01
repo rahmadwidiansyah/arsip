@@ -10,97 +10,65 @@ from core.settings import load_public_settings
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _CHECK_ICON_URL = (_ASSETS_DIR / "check_white.svg").as_posix()
 
+# Token desain dibaca dari design/tokens.json (sumber tunggal). Tidak ada hex
+# warn/a di modul ini; fallback hanya untuk lingkungan yang kehilangan berkas.
+TOKENS_FILE_ENV = "OCR_ARSIP_DESIGN_TOKENS"
+
+
+def tokens_path() -> Path:
+    """Lokasi design/tokens.json: override env, repo, lalu bundel PyInstaller."""
+    import os
+    import sys
+
+    override = os.environ.get(TOKENS_FILE_ENV, "").strip()
+    if override:
+        return Path(override)
+    root = Path(__file__).resolve().parent.parent
+    candidate = root / "design" / "tokens.json"
+    if candidate.exists():
+        return candidate
+    meipass = getattr(sys, "_MEIPASS", "")
+    if meipass:
+        return Path(meipass) / "design" / "tokens.json"
+    return candidate
+
+
+def load_design_tokens(path: Optional[Path] = None) -> Dict[str, Any]:
+    """Muat dan validasi token desain; gagal keras bila berkas tidak terbaca."""
+    import json
+
+    target = Path(path or tokens_path())
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            f"Token desain tidak dapat dibaca dari {target}: {exc}. "
+            "Pastikan design/tokens.json ada atau set OCR_ARSIP_DESIGN_TOKENS."
+        ) from exc
+    color = data.get("color")
+    if not isinstance(color, dict) or not {"light", "dark"} <= set(color):
+        raise RuntimeError(f"Token desain di {target} tidak memuat palet light/dark.")
+    return data
+
+
+TOKENS: Dict[str, Any] = load_design_tokens()
+FONT_SCALE: Dict[str, int] = dict(TOKENS.get("typography", {}).get("scale", {}))
+FONT_FAMILY: str = str(TOKENS.get("typography", {}).get("family") or "Plus Jakarta Sans")
+SPACING: Dict[str, int] = dict(TOKENS.get("spacing", {}).get("base", {}))
+SPACING_UNIT: int = int(TOKENS.get("spacing", {}).get("unit") or 4)
+RADIUS: Dict[str, int] = dict(TOKENS.get("radius", {}))
+LAYOUT: Dict[str, int] = dict(TOKENS.get("layout", {}))
+ROW_HEIGHT: int = int(LAYOUT.get("table_row_height") or 52)
+SIDEBAR_WIDTH: int = int(LAYOUT.get("sidebar_width") or 232)
+SIDEBAR_COLLAPSED_WIDTH: int = int(LAYOUT.get("sidebar_collapsed_width") or 72)
+
+# Token desain (biru TVRI) dibaca dari design/tokens.json. Semua warna halaman
+# harus lewat token ini; hex tidak boleh tersebar di luar modul ini. Aturan mode
+# terang: tidak ada bidang besar #FFFFFF; canvas selalu lebih gelap dari kartu;
+# putih penuh hanya untuk teks/ikon di atas warna pekat.
 PALETTES: Dict[str, Dict[str, str]] = {
-    "light": {
-        "navy": "#0F172A",
-        "ink": "#14181F",
-        "muted": "#5B6472",
-        "subtle": "#6E7785",
-        "paper": "#F5F6F8",
-        "card": "#FFFFFF",
-        "card_alt": "#F0F2F5",
-        "input_bg": "#FFFFFF",
-        "canvas_bg": "#E8EBF0",
-        "border": "#E1E4EA",
-        "border_hover": "#C8CED8",
-        "gridline": "#ECEEF2",
-        "scrim": "rgba(15, 23, 42, 0.22)",
-        "sidebar": "#11161F",
-        "sidebar_border": "rgba(255, 255, 255, 0.08)",
-        "sidebar_hover": "rgba(255, 255, 255, 0.07)",
-        "sidebar_active": "rgba(255, 255, 255, 0.12)",
-        "sidebar_text": "#E5E7EB",
-        "sidebar_muted": "#94A0B2",
-        "accent": "#4F46E5",
-        "accent_hover": "#4338CA",
-        "accent_soft": "#EEF2FF",
-        "accent_soft_text": "#3730A3",
-        "accent_ghost": "rgba(79, 70, 229, 0.08)",
-        "amber": "#D97706",
-        "gold": "#F59E0B",
-        "warn_bg": "#FEF3C7",
-        "warn_border": "#D97706",
-        "warn_text": "#92400E",
-        "danger": "#DC2626",
-        "danger_soft": "#FEE2E2",
-        "danger_border": "#FCA5A5",
-        "success": "#15803D",
-        "success_soft": "#DCFCE7",
-        "success_text": "#166534",
-        "disabled_text": "#9CA3AF",
-        "disabled_bg": "#F3F4F6",
-        "disabled_border": "#E5E7EB",
-        "tooltip_border": "#2A3140",
-        "scroll_handle": "rgba(20, 24, 31, 0.22)",
-        "scroll_handle_hover": "rgba(20, 24, 31, 0.36)",
-        "focus_ring": "#4F46E5",
-        "row_hover": "#F5F7FA",
-    },
-    "dark": {
-        "navy": "#0F172A",
-        "ink": "#ECEFF4",
-        "muted": "#9BA3B0",
-        "subtle": "#858E9C",
-        "paper": "#111318",
-        "card": "#171A21",
-        "card_alt": "#1E222B",
-        "input_bg": "#13161C",
-        "canvas_bg": "#0C0E12",
-        "border": "#2A303B",
-        "border_hover": "#3B4352",
-        "gridline": "#222730",
-        "scrim": "rgba(0, 0, 0, 0.48)",
-        "sidebar": "#0D0F14",
-        "sidebar_border": "rgba(255, 255, 255, 0.07)",
-        "sidebar_hover": "rgba(255, 255, 255, 0.06)",
-        "sidebar_active": "rgba(255, 255, 255, 0.11)",
-        "sidebar_text": "#E5E7EB",
-        "sidebar_muted": "#8E97A6",
-        "accent": "#4F46E5",
-        "accent_hover": "#4338CA",
-        "accent_soft": "#2A2866",
-        "accent_soft_text": "#C7D2FE",
-        "accent_ghost": "rgba(99, 102, 241, 0.16)",
-        "amber": "#D97706",
-        "gold": "#F59E0B",
-        "warn_bg": "#33250B",
-        "warn_border": "#B45309",
-        "warn_text": "#FCD34D",
-        "danger": "#E5484D",
-        "danger_soft": "#3A151B",
-        "danger_border": "#7F1D2B",
-        "success": "#4CC38A",
-        "success_soft": "#123026",
-        "success_text": "#6EE7B7",
-        "disabled_text": "#636B78",
-        "disabled_bg": "#171A21",
-        "disabled_border": "#262B35",
-        "tooltip_border": "#333B48",
-        "scroll_handle": "rgba(236, 239, 244, 0.18)",
-        "scroll_handle_hover": "rgba(236, 239, 244, 0.30)",
-        "focus_ring": "#818CF8",
-        "row_hover": "#1D212A",
-    },
+    "light": dict(TOKENS["color"]["light"]),
+    "dark": dict(TOKENS["color"]["dark"]),
 }
 
 _ACTIVE_MODE: str = "light"
@@ -108,8 +76,8 @@ PALETTE: Dict[str, str] = PALETTES["light"]
 
 _STYLESHEET = """
 * {
-    font-family: "Inter", "Noto Sans", "Segoe UI", "DejaVu Sans", sans-serif;
-    font-size: 13px;
+    font-family: "{font_family}", "Noto Sans", "Segoe UI", "DejaVu Sans", sans-serif;
+    font-size: {body}px;
     color: @ink;
 }
 QMainWindow, QWidget#appRoot, QDialog {
@@ -120,25 +88,26 @@ QWidget#contentArea {
 }
 QWidget#sidebar {
     background: @sidebar;
-    border-right: 1px solid @sidebar_border;
+    border-top-right-radius: 20px;
+    border-bottom-right-radius: 20px;
 }
 QLabel#brandEyebrow {
     color: @sidebar_muted;
-    font-size: 11px;
+    font-size: {caption}px;
     font-weight: 500;
 }
 QLabel#brandTitle {
-    color: #FFFFFF;
-    font-size: 20px;
+    color: @on_sidebar;
+    font-size: {title}px;
     font-weight: 600;
 }
 QLabel#brandSubtitle {
     color: @sidebar_muted;
-    font-size: 12px;
+    font-size: {caption}px;
 }
 QLabel#sidebarSection {
     color: @sidebar_muted;
-    font-size: 11px;
+    font-size: {caption}px;
     font-weight: 500;
     padding: 16px 8px 4px 8px;
 }
@@ -146,21 +115,21 @@ QPushButton[nav="true"] {
     background: transparent;
     color: @sidebar_text;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: {radius_nav}px;
     padding: 8px 12px;
     text-align: left;
-    font-size: 13px;
+    font-size: {body}px;
     font-weight: 400;
 }
 QPushButton[nav="true"]:hover {
     background: @sidebar_hover;
-    color: #FFFFFF;
+    color: @on_sidebar;
 }
 QPushButton[nav="true"]:checked {
     background: @sidebar_active;
-    border: 1px solid @sidebar_border;
-    color: #FFFFFF;
-    font-weight: 500;
+    border: 1px solid transparent;
+    color: @sidebar_active_text;
+    font-weight: 600;
 }
 QPushButton[nav="true"][collapsed="true"] {
     padding: 8px;
@@ -170,15 +139,15 @@ QPushButton[role="sidebar"] {
     background: transparent;
     color: @sidebar_text;
     border: 1px solid @sidebar_border;
-    border-radius: 8px;
+    border-radius: {radius_nav}px;
     padding: 8px 12px;
     text-align: left;
-    font-size: 13px;
+    font-size: {body}px;
     font-weight: 400;
 }
 QPushButton[role="sidebar"]:hover {
     background: @sidebar_hover;
-    color: #FFFFFF;
+    color: @on_sidebar;
 }
 QPushButton[role="sidebar"][collapsed="true"] {
     padding: 8px;
@@ -193,80 +162,144 @@ QPushButton[role="sidebarIcon"] {
 }
 QPushButton[role="sidebarIcon"]:hover {
     background: @sidebar_hover;
-    color: #FFFFFF;
+    color: @on_sidebar;
 }
 QFrame#sidebarStatusCard {
-    background: rgba(255, 255, 255, 0.04);
+    background: @sidebar_card_bg;
     border: 1px solid @sidebar_border;
-    border-radius: 8px;
+    border-radius: {radius_control}px;
 }
 QFrame#sidebarStatusCard QLabel {
     color: @sidebar_text;
-    font-size: 12px;
+    font-size: {caption}px;
 }
 QLabel#sidebarStatusMuted {
     color: @sidebar_muted;
-    font-size: 11px;
+    font-size: {caption}px;
 }
 QLabel#sidebarStatusMuted[tone="warn"] {
-    color: #FCD34D;
+    color: @sidebar_warn;
 }
 QLabel#pageTitle {
-    font-size: 24px;
+    font-size: {title}px;
     font-weight: 600;
     color: @ink;
 }
 QLabel#pageSubtitle {
-    font-size: 13px;
+    font-size: {body}px;
     color: @muted;
 }
 QWidget#moduleTabBar {
-    border-bottom: 1px solid @border;
+    border-bottom: none;
     background: transparent;
 }
 QPushButton[segment="true"] {
     background: transparent;
     color: @muted;
-    border: none;
-    border-bottom: 2px solid transparent;
-    border-radius: 0px;
+    border: 1px solid transparent;
+    border-radius: {radius_card}px;
     padding: 8px 16px;
-    font-size: 13px;
+    font-size: {body}px;
     font-weight: 500;
 }
 QPushButton[segment="true"]:hover:!checked {
+    background: @card;
     color: @ink;
+    border-color: @border;
 }
 QPushButton[segment="true"]:checked {
+    background: @accent_soft;
     color: @accent_soft_text;
-    border-bottom: 2px solid @accent;
+    border-color: @accent;
     font-weight: 600;
 }
 QFrame[card="true"] {
     background: @card;
     border: 1px solid @border;
-    border-radius: 12px;
+    border-radius: {radius_card}px;
+}
+/* Tabel di dalam kartu tidak perlu bingkai kedua (kartu sudah membingkai). */
+QFrame[card="true"] QTableWidget, QFrame[card="true"] QTableView {
+    border: none;
 }
 QFrame[card="true"][clickable="true"]:hover {
     background: @row_hover;
     border-color: @border_hover;
 }
+/* Beranda: kartu ringkasan modul (dapat diklik, hover, focus ring). */
+QFrame[moduleCard="true"] {
+    background: @card;
+    border: 1px solid @border;
+    border-radius: {radius_card}px;
+    padding: 16px;
+}
+QFrame[moduleCard="true"]:hover {
+    border-color: @border_hover;
+}
+QFrame[moduleCard="true"]:focus {
+    border-color: @focus_ring;
+}
+QLabel[cardName="true"] {
+    font-size: {body}px;
+    font-weight: 600;
+    color: @ink;
+    background: transparent;
+}
+QLabel[cardValue="true"] {
+    font-size: {title}px;
+    font-weight: 700;
+    color: @ink;
+    background: transparent;
+}
+/* Beranda: tab filter pil (wadah background tab, tombol aktif = field). */
+QWidget#filterTabs {
+    background: @table_header;
+    border-radius: {radius_nav}px;
+}
+QWidget#filterTabs QPushButton[filterTab="true"] {
+    background: transparent;
+    color: @table_header_text;
+    border: 1px solid transparent;
+    border-radius: 15px;
+    padding: 4px 16px;
+    font-size: {body}px;
+    font-weight: 500;
+}
+QWidget#filterTabs QPushButton[filterTab="true"]:hover:!checked {
+    background: @filter_hover_overlay;
+}
+QWidget#filterTabs QPushButton[filterTab="true"]:checked {
+    background: @input_bg;
+    color: @ink;
+    border-color: transparent;
+    font-weight: 700;
+}
+/* Beranda: kotak cari dokumen (pil). */
+QLineEdit[search="true"] {
+    background: @input_bg;
+    border: 1px solid @border;
+    border-radius: {radius_card}px;
+    padding: 8px;
+}
+QLineEdit[search="true"]:focus {
+    border-color: @focus_ring;
+}
 QLabel[sectionTitle="true"] {
-    font-size: 14px;
+    font-size: {section}px;
     font-weight: 600;
     color: @ink;
 }
 QLabel[cardTitle="true"] {
-    font-size: 16px;
+    font-size: {section}px;
     font-weight: 600;
     color: @ink;
 }
 QLabel[cardDesc="true"] {
-    font-size: 13px;
+    font-size: {body}px;
     color: @muted;
 }
 QLabel[cardMeta="true"] {
-    font-size: 12px;
+    font-size: {caption}px;
     font-weight: 500;
     color: @accent_soft_text;
 }
@@ -278,34 +311,34 @@ QLabel[cardMeta="true"][tone="warn"] {
     color: @warn_text;
 }
 QLabel[fieldLabel="true"] {
-    font-size: 12px;
+    font-size: {caption}px;
     font-weight: 500;
     color: @muted;
 }
 QLabel[statValue="true"] {
-    font-size: 28px;
+    font-size: {statValue}px;
     font-weight: 500;
     color: @ink;
 }
 QLabel[helper="true"] {
-    font-size: 12px;
+    font-size: {caption}px;
     color: @muted;
 }
 QLabel[bodyText="true"] {
-    font-size: 13px;
+    font-size: {body}px;
     color: @ink;
 }
 QLabel[mono="true"] {
     font-family: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", monospace;
-    font-size: 12px;
+    font-size: {caption}px;
 }
 QLabel#codeBadge {
     background: @card_alt;
     color: @ink;
     border: 1px solid @border;
-    border-radius: 8px;
+    border-radius: {radius_control}px;
     font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
-    font-size: 13px;
+    font-size: {body}px;
     font-weight: 600;
 }
 QLabel[tone="muted"] { color: @muted; }
@@ -315,7 +348,7 @@ QLabel[tone="warn"] { color: @warn_text; }
 QLabel[tone="accent"] { color: @accent_soft_text; font-weight: 500; }
 QLabel[scoreValue="true"] {
     font-family: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", monospace;
-    font-size: 24px;
+    font-size: {scoreValue}px;
     font-weight: 600;
 }
 QLabel[scoreValue="true"][tone="success"] { color: @success_text; }
@@ -330,9 +363,9 @@ QProgressBar[scoreBar="true"]::chunk {
     border-radius: 4px;
 }
 QLabel#secretBadge, QLabel#statusPill {
-    border-radius: 6px;
-    padding: 4px 8px;
-    font-size: 11px;
+    border-radius: 12px;
+    padding: 4px 12px;
+    font-size: {caption}px;
     font-weight: 500;
 }
 QLabel#secretBadge[tone="success"], QLabel#statusPill[tone="success"] {
@@ -365,11 +398,11 @@ QLabel#statusPill[tone="muted"] {
 QFrame#errorBanner {
     background: @danger_soft;
     border: 1px solid @danger_border;
-    border-radius: 8px;
+    border-radius: {radius_control}px;
 }
 QFrame#errorBanner QLabel {
     color: @danger;
-    font-size: 12px;
+    font-size: {caption}px;
 }
 QWidget#taskBackdrop {
     background: @scrim;
@@ -382,9 +415,9 @@ QLabel[stageStep="true"] {
     background: @card_alt;
     color: @subtle;
     border: 1px solid @border;
-    border-radius: 6px;
-    padding: 4px 8px;
-    font-size: 11px;
+    border-radius: 12px;
+    padding: 4px 12px;
+    font-size: {caption}px;
     font-weight: 500;
 }
 QLabel[stageStep="true"][state="done"] {
@@ -406,9 +439,9 @@ QPushButton[chip="true"] {
     background: @card;
     color: @muted;
     border: 1px solid @border;
-    border-radius: 14px;
+    border-radius: {radius_chip}px;
     padding: 4px 12px;
-    font-size: 12px;
+    font-size: {caption}px;
     font-weight: 500;
     min-height: 18px;
 }
@@ -445,25 +478,25 @@ QPushButton[chip="true"][tone="neutral"]:checked {
 QFrame#warningBanner {
     background: @warn_bg;
     border: 1px solid @warn_border;
-    border-radius: 8px;
+    border-radius: {radius_control}px;
 }
 QFrame#warningBanner QLabel {
     color: @warn_text;
 }
 QLabel#warningIcon {
     background: @warn_border;
-    color: #FFFFFF;
+    color: @warn_text;
     border-radius: 12px;
     font-weight: 600;
-    font-size: 13px;
+    font-size: {body}px;
 }
 QLabel[flagBanner="true"] {
     background: @warn_bg;
     color: @warn_text;
     border: 1px solid @warn_border;
-    border-radius: 8px;
+    border-radius: {radius_control}px;
     padding: 8px 12px;
-    font-size: 12px;
+    font-size: {caption}px;
 }
 QFrame[divider="true"] {
     background: @border;
@@ -475,7 +508,7 @@ QFrame[divider="true"] {
 QFrame#updateBanner {
     background: @accent_soft;
     border: 1px solid @accent;
-    border-radius: 8px;
+    border-radius: {radius_control}px;
 }
 QFrame#updateBanner QLabel {
     color: @ink;
@@ -485,7 +518,7 @@ QFrame#updateBanner QProgressBar {
     border-radius: 4px;
     background: @card_alt;
     text-align: center;
-    font-size: 11px;
+    font-size: {caption}px;
     color: @ink;
 }
 QFrame#updateBanner QProgressBar::chunk {
@@ -495,19 +528,19 @@ QLabel[busyBanner="true"] {
     background: @accent_soft;
     color: @accent_soft_text;
     border: 1px solid @border;
-    border-radius: 8px;
+    border-radius: {radius_control}px;
     padding: 8px 12px;
-    font-size: 12px;
+    font-size: {caption}px;
 }
 QPushButton {
-    border-radius: 8px;
-    padding: 6px 12px;
+    border-radius: {radius_control}px;
+    padding: 8px 12px;
     font-weight: 500;
     min-height: 20px;
 }
 QPushButton[role="primary"] {
     background: @accent;
-    color: #FFFFFF;
+    color: @on_primary;
     border: 1px solid @accent;
 }
 QPushButton[role="primary"]:hover {
@@ -558,13 +591,13 @@ QPushButton[role="warnSoft"]:hover {
     border-color: @warn_border;
 }
 QPushButton[role="warnSolid"] {
-    background: @amber;
-    color: #FFFFFF;
-    border: 1px solid @amber;
+    background: @warn_solid;
+    color: @on_warn_solid;
+    border: 1px solid @warn_solid;
 }
 QPushButton[role="warnSolid"]:hover {
-    background: @warn_border;
-    border-color: @warn_border;
+    background: @warn_solid_hover;
+    border-color: @warn_solid_hover;
 }
 QPushButton[role="successSoft"] {
     background: @success_soft;
@@ -575,13 +608,13 @@ QPushButton[role="successSoft"]:hover {
     border-color: @success;
 }
 QPushButton[role="successSolid"] {
-    background: @success;
-    color: #FFFFFF;
-    border: 1px solid @success;
+    background: @success_solid;
+    color: @on_success_solid;
+    border: 1px solid @success_solid;
 }
 QPushButton[role="successSolid"]:hover {
-    background: @success_text;
-    border-color: @success_text;
+    background: @success_solid_hover;
+    border-color: @success_solid_hover;
 }
 QPushButton[role="dangerSoft"] {
     background: @danger_soft;
@@ -592,13 +625,46 @@ QPushButton[role="dangerSoft"]:hover {
     border-color: @danger;
 }
 QPushButton[role="dangerSolid"] {
-    background: @danger;
-    color: #FFFFFF;
-    border: 1px solid @danger;
+    background: @danger_solid;
+    color: @on_danger_solid;
+    border: 1px solid @danger_solid;
 }
 QPushButton[role="dangerSolid"]:hover {
-    background: #B91C1C;
-    border-color: #B91C1C;
+    background: @danger_solid_hover;
+    border-color: @danger_solid_hover;
+}
+QPushButton[role="actionGreen"] {
+    background: @action_green;
+    color: @action_icon;
+    border: 1px solid @action_green;
+}
+QPushButton[role="actionGreen"]:hover {
+    border-color: @action_border_hover;
+}
+QPushButton[role="actionTeal"] {
+    background: @action_teal;
+    color: @action_icon;
+    border: 1px solid @action_teal;
+}
+QPushButton[role="actionTeal"]:hover {
+    border-color: @action_border_hover;
+}
+QPushButton[role="actionRed"] {
+    background: @action_red;
+    color: @action_icon;
+    border: 1px solid @action_red;
+}
+QPushButton[role="actionRed"]:hover {
+    border-color: @action_border_hover;
+}
+QPushButton[tableAction="true"] {
+    border-radius: 8px;
+    padding: 4px 12px;
+    font-size: {caption}px;
+}
+QLabel[errorText="true"] {
+    font-size: {caption}px;
+    color: @danger;
 }
 QPushButton[cardRow="true"] {
     background: transparent;
@@ -622,13 +688,20 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit {
     background: @input_bg;
     color: @ink;
     border: 1px solid @border;
-    border-radius: 8px;
-    padding: 6px 8px;
+    border-radius: {radius_control}px;
+    padding: 8px;
     selection-background-color: @accent_soft;
     selection-color: @ink;
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus {
     border: 1px solid @focus_ring;
+}
+QLineEdit[invalid="true"] {
+    border: 1px solid @danger;
+    background: @danger_soft;
+}
+QLineEdit[invalid="true"]:focus {
+    border-color: @danger;
 }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QPlainTextEdit:disabled {
     background: @disabled_bg;
@@ -637,7 +710,7 @@ QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabl
 }
 QPlainTextEdit[mono="true"], QTextEdit[mono="true"] {
     font-family: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", monospace;
-    font-size: 12px;
+    font-size: {caption}px;
 }
 QComboBox {
     padding-right: 26px;
@@ -695,9 +768,16 @@ QComboBox QAbstractItemView {
     background: @card;
     color: @ink;
     border: 1px solid @border;
+    border-radius: {radius_control}px;
+    padding: 4px;
     selection-background-color: @accent_soft;
-    selection-color: @ink;
+    selection-color: @accent_soft_text;
     outline: none;
+}
+QComboBox QAbstractItemView::item {
+    min-height: 26px;
+    padding: 4px 8px;
+    border-radius: 6px;
 }
 QCheckBox {
     spacing: 8px;
@@ -726,10 +806,10 @@ QCheckBox::indicator:hover {
 QGroupBox {
     background: @card;
     border: 1px solid @border;
-    border-radius: 12px;
+    border-radius: {radius_card}px;
     margin-top: 12px;
     padding: 20px 16px 16px 16px;
-    font-size: 14px;
+    font-size: {body}px;
     font-weight: 600;
     color: @ink;
 }
@@ -746,13 +826,13 @@ QListWidget {
     background: @card;
     color: @ink;
     border: 1px solid @border;
-    border-radius: 8px;
+    border-radius: {radius_control}px;
     padding: 4px;
     outline: none;
 }
 QListWidget::item {
     color: @ink;
-    padding: 6px 10px;
+    padding: 8px 12px;
     border-radius: 6px;
     margin: 1px 0;
 }
@@ -763,39 +843,45 @@ QListWidget::item:selected {
     background: @accent_soft;
     color: @accent_soft_text;
 }
-QTableWidget {
+QTableWidget, QTableView {
     background: @card;
     alternate-background-color: @card_alt;
     color: @ink;
     border: 1px solid @border;
-    border-radius: 8px;
+    border-radius: {radius_card}px;
     gridline-color: @gridline;
     selection-background-color: @accent_soft;
     selection-color: @ink;
     outline: none;
 }
 QTableWidget::item {
-    padding: 6px 8px;
+    padding: 8px;
     border: none;
 }
 QTableCornerButton::section {
-    background: @card_alt;
+    background: @table_header;
     border: none;
-    border-bottom: 1px solid @border;
+    border-top-left-radius: 15px;
 }
 QHeaderView {
-    background: @card_alt;
+    background: @table_header;
     border: none;
 }
 QHeaderView::section {
-    background: @card_alt;
-    color: @muted;
+    background: @table_header;
+    color: @table_header_text;
     border: none;
     border-bottom: 1px solid @border;
-    padding: 8px 8px;
-    font-size: 12px;
-    font-weight: 500;
+    padding: 8px;
+    font-size: {caption}px;
+    font-weight: 600;
     text-align: left;
+}
+QHeaderView::section:first {
+    border-top-left-radius: 15px;
+}
+QHeaderView::section:last {
+    border-top-right-radius: 15px;
 }
 QTabWidget::pane {
     border: none;
@@ -811,20 +897,22 @@ QTabBar {
 QTabBar::tab {
     background: transparent;
     color: @muted;
-    border: none;
-    border-bottom: 2px solid transparent;
+    border: 1px solid transparent;
+    border-radius: 15px;
     padding: 8px 16px;
     margin-right: 4px;
-    font-size: 13px;
+    font-size: {body}px;
     font-weight: 500;
 }
 QTabBar::tab:selected {
+    background: @accent_soft;
     color: @accent_soft_text;
-    border-bottom: 2px solid @accent;
+    border-color: @accent;
     font-weight: 600;
 }
 QTabBar::tab:hover:!selected {
     color: @ink;
+    background: @card;
 }
 QScrollArea {
     background: transparent;
@@ -837,8 +925,8 @@ QScrollArea#pdfScroll {
     background: @canvas_bg;
     border: 1px solid @border;
     border-top: none;
-    border-bottom-left-radius: 8px;
-    border-bottom-right-radius: 8px;
+    border-bottom-left-radius: 16px;
+    border-bottom-right-radius: 16px;
 }
 QScrollArea#pdfScroll > QWidget > QWidget {
     background: @canvas_bg;
@@ -846,8 +934,8 @@ QScrollArea#pdfScroll > QWidget > QWidget {
 QWidget#pdfToolbar {
     background: @card;
     border: 1px solid @border;
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
+    border-top-left-radius: 16px;
+    border-top-right-radius: 16px;
 }
 QWidget#pdfToolbar QPushButton[pdfIcon="true"] {
     background: transparent;
@@ -872,10 +960,10 @@ QWidget#pdfToolbar QPushButton[pdfToggle="true"] {
     color: @muted;
     border: 1px solid transparent;
     border-radius: 6px;
-    padding: 0px 6px;
+    padding: 0px 8px;
     min-height: 26px;
     max-height: 26px;
-    font-size: 11px;
+    font-size: {caption}px;
     font-weight: 500;
 }
 QWidget#pdfToolbar QPushButton[pdfToggle="true"]:hover:!checked:!disabled {
@@ -902,7 +990,7 @@ QWidget#pdfToolbar QLineEdit#pdfPageInput {
     min-height: 24px;
     max-height: 24px;
     font-family: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", monospace;
-    font-size: 12px;
+    font-size: {caption}px;
 }
 QWidget#pdfToolbar QLineEdit#pdfPageInput:focus {
     border-color: @focus_ring;
@@ -910,14 +998,14 @@ QWidget#pdfToolbar QLineEdit#pdfPageInput:focus {
 QWidget#pdfToolbar QLabel#pdfMeta {
     color: @muted;
     font-family: "JetBrains Mono", "IBM Plex Mono", "DejaVu Sans Mono", monospace;
-    font-size: 12px;
-    padding: 0px 2px;
+    font-size: {caption}px;
+    padding: 0px 4px;
 }
 QWidget#pdfToolbar QPushButton[role="secondary"] {
-    padding: 0px 6px;
+    padding: 0px 8px;
     min-height: 26px;
     max-height: 26px;
-    font-size: 11px;
+    font-size: {caption}px;
     border-radius: 6px;
 }
 QFrame#pdfDivider {
@@ -1012,7 +1100,7 @@ QToolTip {
     color: @sidebar_text;
     border: 1px solid @tooltip_border;
     padding: 4px 8px;
-    font-size: 12px;
+    font-size: {caption}px;
 }
 QMessageBox {
     background: @paper;
@@ -1059,6 +1147,7 @@ def score_band_label(score: Any, threshold: float = 0.85) -> str:
 
 
 def build_stylesheet(mode: str = "light") -> str:
+    """Bangun QSS dari design/tokens.json: warna, skala huruf, radius, ukuran."""
     palette = PALETTES.get(mode, PALETTES["light"])
     css = _STYLESHEET
     # Ganti token terpanjang lebih dulu agar @accent tidak memotong @accent_soft.
@@ -1068,20 +1157,76 @@ def build_stylesheet(mode: str = "light") -> str:
     suffix = "dark" if mode == "dark" else "light"
     css = css.replace("@chevron_up", (_ASSETS_DIR / f"chevron_up_{suffix}.svg").as_posix())
     css = css.replace("@chevron_down", (_ASSETS_DIR / f"chevron_down_{suffix}.svg").as_posix())
+    scale = dict(TOKENS.get("typography", {}).get("display", {}))
+    scale.update(FONT_SCALE)
+    for name in sorted(scale, key=len, reverse=True):
+        css = css.replace("{" + name + "}px", f"{int(scale[name])}px")
+    sizes = {
+        "radius_card": int(RADIUS.get("card") or 16),
+        "radius_control": int(RADIUS.get("control") or 10),
+        "radius_nav": int(RADIUS.get("nav") or 17),
+        "radius_sidebar": int(RADIUS.get("sidebar") or 20),
+        "radius_chip": int(RADIUS.get("chip") or 999),
+    }
+    for name in sorted(sizes, key=len, reverse=True):
+        css = css.replace("{" + name + "}px", f"{sizes[name]}px")
+    css = css.replace("{font_family}", FONT_FAMILY)
     return css
 
 
+_font_files_loaded = False
+
+
+def load_application_fonts() -> None:
+    """Muat font lokal (Plus Jakarta Sans, OFL) sekali per proses."""
+    global _font_files_loaded
+    if _font_files_loaded:
+        return
+    from PySide6.QtGui import QFontDatabase
+
+    fonts_dir = _ASSETS_DIR / "fonts"
+    for path in sorted(fonts_dir.glob("*.ttf")) if fonts_dir.exists() else []:
+        QFontDatabase.addApplicationFont(str(path))
+    _font_files_loaded = True
+
+
+def app_font_family() -> str:
+    return "Plus Jakarta Sans"
+
+
+def resolve_system_mode() -> str:
+    """Mode terang/gelap dari preferensi sistem (ikon 'Ikut sistem')."""
+    try:
+        from PySide6.QtGui import QGuiApplication
+
+        hints = QGuiApplication.styleHints()
+        scheme = hints.colorScheme()
+        name = str(getattr(scheme, "name", scheme) or "")
+        return "dark" if "dark" in name.lower() else "light"
+    except Exception:  # noqa: BLE001
+        return "light"
+
+
 def apply_theme(app: Any, mode: Optional[str] = None) -> str:
+    """Terapkan tema. ``mode``: 'light', 'dark', atau 'system' (ikuti sistem).
+
+    Nilai yang disimpan/dikembalikan adalah mode yang diminta; palet efektif
+    untuk 'system' diresolusi ke terang/gelap saat ini.
+    """
     global _ACTIVE_MODE
     from PySide6.QtGui import QFont
 
     raw_mode = mode if mode is not None else load_public_settings().get("theme", "light")
     normalized = str(raw_mode or "light").strip().lower()
-    active = normalized if normalized in PALETTES else "light"
-    _ACTIVE_MODE = active
+    if normalized not in ("light", "dark", "system"):
+        normalized = "light"
 
-    font = QFont("Inter", 10)
+    load_application_fonts()
+    effective = resolve_system_mode() if normalized == "system" else normalized
+    _ACTIVE_MODE = effective
+
+    font = QFont(app_font_family(), 10)
     font.setStyleHint(QFont.StyleHint.SansSerif)
     app.setFont(font)
-    app.setStyleSheet(build_stylesheet(active))
-    return active
+    app.setStyleSheet(build_stylesheet(effective))
+    return normalized

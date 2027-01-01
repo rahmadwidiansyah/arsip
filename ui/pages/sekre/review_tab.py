@@ -10,12 +10,14 @@ from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -34,6 +36,7 @@ from modules.sekre.checkboxes import (
 )
 from modules.sekre.service import build_sekre_disposisi_uraian, service as sekre_service
 from ui.async_utils import submit_task
+from ui.document_preview import load_document_into_viewer
 from ui.widgets.flow_layout import FlowLayout
 from ui.widgets.pdf_viewer import PdfViewerWidget
 
@@ -54,6 +57,7 @@ class SekreReviewTab(QWidget):
         super().__init__(parent)
         self._source_name = ""
         self._bundle_id: Optional[int] = None
+        self._document_id: Optional[int] = None
         self._syncing = False
         self._extra_penerima: List[str] = []
         self._penerima_checks: Dict[str, QCheckBox] = {}
@@ -90,7 +94,7 @@ class SekreReviewTab(QWidget):
         layout.addWidget(self.splitter, 1)
 
         footer = QVBoxLayout()
-        footer.setSpacing(6)
+        footer.setSpacing(8)
 
         self.status_label = QLabel("")
         self.status_label.setProperty("helper", True)
@@ -115,7 +119,7 @@ class SekreReviewTab(QWidget):
         bar.addWidget(sep_lbl)
         self.sep_combo = QComboBox()
         self.sep_combo.addItems([";", ","])
-        self.sep_combo.setMaximumWidth(56)
+        self.sep_combo.setFixedWidth(76)
         self.sep_combo.setToolTip("Pemisah argumen rumus TSV (; untuk lokal Indonesia, , untuk US)")
         self._load_separator_preference()
         self.sep_combo.currentTextChanged.connect(self._save_separator_preference)
@@ -147,15 +151,15 @@ class SekreReviewTab(QWidget):
     def _build_form_scroll(self) -> QWidget:
         host = QWidget()
         layout = QVBoxLayout(host)
-        layout.setContentsMargins(6, 4, 6, 8)
+        layout.setContentsMargins(8, 4, 8, 8)
         layout.setSpacing(8)
 
         def make_card(title_text: str):
             card = QFrame()
             card.setProperty("card", True)
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(12, 10, 12, 10)
-            card_layout.setSpacing(6)
+            card_layout.setContentsMargins(12, 8, 12, 8)
+            card_layout.setSpacing(8)
             title = QLabel(title_text)
             title.setProperty("sectionTitle", True)
             card_layout.addWidget(title)
@@ -179,7 +183,7 @@ class SekreReviewTab(QWidget):
             field = QWidget()
             field_layout = QVBoxLayout(field)
             field_layout.setContentsMargins(0, 0, 0, 0)
-            field_layout.setSpacing(2)
+            field_layout.setSpacing(4)
             label = QLabel(label_text)
             label.setProperty("fieldLabel", True)
             widget.setMinimumWidth(0)
@@ -222,7 +226,7 @@ class SekreReviewTab(QWidget):
 
         penerima_box = QWidget()
         p_grid = QGridLayout(penerima_box)
-        p_grid.setContentsMargins(0, 2, 0, 0)
+        p_grid.setContentsMargins(0, 4, 0, 0)
         p_grid.setHorizontalSpacing(12)
         p_grid.setVerticalSpacing(4)
         p_grid.setColumnStretch(0, 1)
@@ -264,7 +268,7 @@ class SekreReviewTab(QWidget):
         add_field(archive, 3, 1, "No. box", self.box_edit)
         add_field(archive, 4, 0, "No. folder", self.folder_edit)
         add_field(archive, 4, 1, "Nomor surat tugas", self.nomor_surat_tugas_edit)
-        add_field(archive, 5, 0, "Link digitalisasi", self.link_edit, 2)
+        add_field(archive, 5, 0, "Tautan digitalisasi", self.link_edit, 2)
         archive_layout.addWidget(self.digitalisasi_check)
         add_field(archive, 6, 0, "Keterangan", self.keterangan_edit, 2)
 
@@ -303,7 +307,7 @@ class SekreReviewTab(QWidget):
         items_layout.addWidget(self.items_table, 1)
 
         actions = QHBoxLayout()
-        actions.setSpacing(6)
+        actions.setSpacing(8)
         add_row_btn = QPushButton("Tambah item")
         add_row_btn.setProperty("role", "secondary")
         add_row_btn.clicked.connect(lambda: self.add_item_row())
@@ -334,6 +338,11 @@ class SekreReviewTab(QWidget):
         self._source_name = str(bundle.get("source_name") or "")
         raw_id = bundle.get("id")
         self._bundle_id = int(raw_id) if isinstance(raw_id, int) and raw_id > 0 else None
+        raw_doc = bundle.get("document_id")
+        try:
+            self._document_id = int(raw_doc) if raw_doc not in (None, "") else None
+        except (TypeError, ValueError):
+            self._document_id = None
         self._set_form(bundle)
         self._update_save_button_label()
         self._set_status("", "")
@@ -343,7 +352,14 @@ class SekreReviewTab(QWidget):
             "Periksa field ambigu: " + ", ".join(str(f) for f in (flags or [])) if flags else ""
         )
 
-        if pdf_path:
+        if self._document_id:
+            load_document_into_viewer(
+                self.viewer,
+                self._document_id,
+                on_relink=self._relink_pdf,
+                on_redownload=self._redownload_pdf,
+            )
+        elif pdf_path:
             self.viewer.load_pdf(
                 Path(pdf_path),
                 missing_hint="PDF tidak ditemukan.",
@@ -697,6 +713,49 @@ class SekreReviewTab(QWidget):
             self.add_item_row(item)
         self._update_item_nav()
 
+    def _refresh_document_preview(self) -> None:
+        if not self._document_id:
+            return
+        load_document_into_viewer(
+            self.viewer,
+            self._document_id,
+            on_relink=self._relink_pdf,
+            on_redownload=self._redownload_pdf,
+        )
+
+    def _redownload_pdf(self) -> None:
+        if not self._document_id:
+            return
+        from core.documents import redownload_document
+
+        try:
+            redownload_document(
+                int(self._document_id),
+                drive_url=self.link_edit.text().strip(),
+            )
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Gagal mengunduh ulang", str(exc))
+            return
+        self._refresh_document_preview()
+
+    def _relink_pdf(self, file_path: Optional[str] = None) -> None:
+        if not self._document_id:
+            return
+        if not file_path:
+            file_path, _ = QFileDialog.getOpenFileName(
+                self, "Tautkan ulang file PDF", str(Path.home()), "PDF (*.pdf)"
+            )
+        if not file_path:
+            return
+        from core.documents import relink_document
+
+        try:
+            relink_document(int(self._document_id), file_path)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Gagal menautkan ulang file", str(exc))
+            return
+        self._refresh_document_preview()
+
     def _collect_payload(self) -> Dict[str, Any]:
         common = {
             "agenda_number": self.agenda_edit.text().strip(),
@@ -725,6 +784,7 @@ class SekreReviewTab(QWidget):
             "folder": self.folder_edit.text().strip(),
             "keterangan": self.keterangan_edit.toPlainText().strip(),
             "source_name": self._source_name,
+            "document_id": self._document_id,
             "tipe_dokumen": self.tipe_dokumen_combo.currentText(),
         }
         if self._bundle_id:

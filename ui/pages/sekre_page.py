@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QPushButton, QWidget
 
 from modules.sekre.service import service as sekre_service
 from ui.pages.sekre.data_tab import SekreDataTab
@@ -36,17 +37,35 @@ class SekrePage(ModuleWorkspaceShell):
         self.data_tab = SekreDataTab()
         self.settings_tab = SekreSettingsTab()
 
-        self.add_tab("tasks", "Tugas dan Proses", self.tasks_tab, icon="tasks")
+        # Sesuai sampel: sidebar modul Sekre = Tugas, Review, Data, Pengaturan.
+        self.add_tab("tasks", "Tugas", self.tasks_tab, icon="tasks")
         self.add_tab("review", "Review", self.review_tab, icon="review", visible=False)
-        self.add_tab("data", "Data Tersimpan", self.data_tab, icon="database")
+        self.add_tab("data", "Data", self.data_tab, icon="database")
         self.add_tab("settings", "Pengaturan", self.settings_tab, icon="settings")
+        self.set_tab_header("settings", "Pengaturan Sekretariat")
 
-        self.tasks_tab.result_ready.connect(self._on_process_result)
+        # Tombol "＋ Tugas baru" di samping h1, hanya di tab Tugas (sesuai sampel).
+        new_task_btn = QPushButton("＋ Tugas baru")
+        new_task_btn.setProperty("role", "primary")
+        new_task_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        new_task_btn.clicked.connect(self.tasks_tab.open_new_job_dialog)
+        self.new_task_btn = new_task_btn
+        self.add_header_action("tasks", new_task_btn)
+
         self.tasks_tab.open_bundle_requested.connect(self._open_bundle_payload)
         self.tasks_tab.data_changed.connect(self._on_tasks_data_changed)
         self.tasks_tab.sync_bundle_requested.connect(self._sync_bundle_by_id)
+        self.tasks_tab.jobs_created.connect(self._on_jobs_created)
         self.data_tab.load_into_review_requested.connect(self.open_bundle)
         self.data_tab.bundle_changed.connect(self._on_data_changed)
+
+        # Setup per modul: banner muncul sampai pengguna menyelesaikan/lewat.
+        from ui.pages.module_setup import ModuleSetupBanner
+
+        self.setup_banner = ModuleSetupBanner("sekre")
+        self.setup_banner.setup_requested.connect(self.open_setup_dialog)
+        self.setup_banner.skip_requested.connect(lambda _mid: self._on_setup_finished())
+        self.insert_widget_above_tabs(self.setup_banner)
         self.review_tab.bundle_saved.connect(self._on_review_saved)
         self.review_tab.back_requested.connect(lambda: self.set_current_tab("tasks"))
         self.data_tab.refresh()
@@ -55,6 +74,19 @@ class SekrePage(ModuleWorkspaceShell):
     # ------------------------------------------------------------------
     # API publik
     # ------------------------------------------------------------------
+    def open_setup_dialog(self) -> None:
+        """Buka wizard setup modul Sekretariat (pengaturan dasar)."""
+        from ui.pages.module_setup import ModuleSetupDialog
+
+        dialog = ModuleSetupDialog("sekre", parent=self)
+        dialog.finished_setup.connect(lambda _mid: self._on_setup_finished())
+        dialog.exec()
+
+    def _on_setup_finished(self) -> None:
+        self.settings_tab.refresh()
+        if getattr(self, "setup_banner", None) is not None:
+            self.setup_banner.refresh()
+
     def open_bundle(
         self,
         bundle: Dict[str, Any],
@@ -71,7 +103,10 @@ class SekrePage(ModuleWorkspaceShell):
     # API pembaruan (guardrail Velopack): dipanggil MainWindow
     # ------------------------------------------------------------------
     def is_busy(self) -> bool:
-        return bool(self.tasks_tab.is_busy())
+        return bool(
+            self.tasks_tab.is_busy()
+            or getattr(self.tasks_tab, "has_active_jobs", lambda: False)()
+        )
 
     def has_unsaved_review(self) -> bool:
         return self._review_dirty
@@ -97,14 +132,6 @@ class SekrePage(ModuleWorkspaceShell):
             flags=list(payload.get("flags") or []),
         )
 
-    def _on_process_result(self, payload: Dict[str, Any]) -> None:
-        result = payload.get("result") or {}
-        self.open_bundle(
-            payload.get("bundle") or {},
-            pdf_path=str(payload.get("pdf_path") or ""),
-            flags=list(result.get("review_flags") or []),
-        )
-
     def _on_review_saved(self, res: Dict[str, Any]) -> None:
         self._review_dirty = False
         agenda = (res or {}).get("agenda_number")
@@ -112,6 +139,10 @@ class SekrePage(ModuleWorkspaceShell):
             self.tasks_tab.mark_agenda_saved(agenda)
         bid = (res or {}).get("bundle_id")
         if bid is not None:
+            try:
+                sekre_service.complete_job_for_bundle(int(bid))
+            except Exception:  # noqa: BLE001
+                pass
             self.tasks_tab.sync_finished()
         self.tasks_tab.refresh()
         self.data_tab.refresh()
@@ -124,6 +155,11 @@ class SekrePage(ModuleWorkspaceShell):
         except Exception:  # noqa: BLE001
             return
         self.review_tab.save_bundle_and_sync(bundle)
+
+    def _on_jobs_created(self, _jobs: Any = None) -> None:
+        self.tasks_tab.refresh()
+        self.data_tab.refresh()
+        self.settings_tab.refresh()
 
     def _on_data_changed(self) -> None:
         self.tasks_tab.refresh()

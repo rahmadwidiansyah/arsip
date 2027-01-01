@@ -11,12 +11,13 @@ proses UI tidak memuat mesin OCR hanya untuk daftar job.
 
 from __future__ import annotations
 
+import logging
+
 import time
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from src.config import OUTPUT_XLSX_FILE, load_settings
-from src.dib_export import (
+from core.engine.config import OUTPUT_XLSX_FILE, load_settings
+from core.engine.dib_export import (
     build_tsv_from_db,
     build_tsv_from_rows,
     export_workbook_from_db,
@@ -24,13 +25,12 @@ from src.dib_export import (
     reset_output_data,
     save_payload_to_db,
 )
-from src.drive_fetcher import extract_drive_file_id
-from src.jobs import (
+from modules import job_service
+from core.engine.jobs import (
     STATUS_COMPLETED,
     STATUS_REVIEW,
     append_event,
     cleanup_jobs,
-    create_job,
     delete_job,
     get_job,
     list_dib_rows_sorted,
@@ -45,8 +45,12 @@ from src.jobs import (
     update_job,
     claim_next_job,
 )
-from src.master_loader import load_master_data
-from src.xlsx_exporter import FIRST_DATA_ROW
+from core.engine.master_loader import load_master_data
+from core.engine.xlsx_exporter import FIRST_DATA_ROW
+
+
+
+logger = logging.getLogger("ocr-arsip.tu.service")
 
 
 class TuServiceError(RuntimeError):
@@ -73,7 +77,7 @@ class TuService:
     # ------------------------------------------------------------------
     def get_init_data(self) -> Dict[str, Any]:
         """Setara GET /api/init: pengaturan, master, status output, Telegram."""
-        from src import notifications as telegram_notifier
+        from core.engine import notifications as telegram_notifier
 
         settings = load_settings(path=self._settings_path)
         master = load_master_data()
@@ -108,55 +112,47 @@ class TuService:
         raw = str(source or drive_url or "").strip()
         if not raw:
             raise TuServiceError("Sumber PDF kosong. Isi tautan Google Drive atau pilih file PDF lokal.")
-
-        local_candidate = Path(raw)
-        if local_candidate.exists() or local_candidate.suffix.lower() == ".pdf":
-            from src.drive_fetcher import ingest_local_pdf
-
-            _pdf_path, file_id, canonical = ingest_local_pdf(local_candidate)
-            name = (name or "").strip() or local_candidate.name or f"Menyiapkan {file_id}"
-            job = create_job(
-                drive_url=canonical,
+        try:
+            return job_service.create_job_for_source(
+                job_service.MODULE_TU,
+                source=raw,
                 name=name,
                 no_berkas_override=no_berkas_override,
-                force_redownload=False,
+                force_redownload=force_redownload,
             )
-            from src.jobs import update_job
-            updated = update_job(job["id"], file_id=file_id, name=name)
-            return updated or job
-
-        file_id = extract_drive_file_id(raw)
-        name = (name or "").strip() or f"Menyiapkan {file_id}"
-        return create_job(
-            drive_url=raw,
-            name=name,
-            no_berkas_override=no_berkas_override,
-            force_redownload=force_redownload,
-        )
+        except job_service.BatchValidationError as exc:
+            raise ValueError(str(exc)) from exc
 
     def create_jobs_batch(self, entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        items = entries or []
-        if len(items) > 10:
-            raise ValueError("Maksimal 10 file per batch.")
-        jobs: List[Dict[str, Any]] = []
-        for entry in items:
-            if not isinstance(entry, dict):
+        """Buat job untuk entri valid; baris gagal tidak membatalkan baris lain.
+
+        Bila seluruh entri gagal, error pertama dilempar agar pemanggilan satu
+        entri tidak valid tetap memberi umpan balik jelas (kompatibel lama).
+        """
+        result = job_service.create_jobs_batch_detailed(
+            entries or [], module=job_service.MODULE_TU
+        )
+        self.last_batch_errors = result["failed"]
+        self.last_batch_results = result["results"]
+        if not result["jobs"] and result["failed"]:
+            failure = result["failed"][0]
+            exc = failure.get("exception")
+            if isinstance(exc, TuServiceError):
+                raise exc
+            if failure.get("error") == "Format entri batch tidak valid.":
                 raise TuServiceError("Format entri batch tidak valid.")
-            source = str(entry.get("source") or entry.get("drive_url") or "").strip()
-            jobs.append(
-                self.create_job(
-                    source=source,
-                    name=str(entry.get("name") or ""),
-                    no_berkas_override=str(entry.get("no_berkas_override") or ""),
-                    force_redownload=bool(entry.get("force_redownload", False)),
-                )
-            )
-        return jobs
+            if isinstance(exc, Exception):
+                raise ValueError(str(exc)) from exc
+            raise ValueError(str(failure.get("error") or "Gagal membuat tugas."))
+        return result["jobs"]
 
     def list_jobs(
-        self, limit: int = 50, include_events: bool = False
+        self,
+        limit: int = 50,
+        include_events: bool = False,
+        module: Optional[str] = job_service.MODULE_TU,
     ) -> List[Dict[str, Any]]:
-        return list_jobs(limit=limit, include_events=include_events)
+        return list_jobs(limit=limit, include_events=include_events, module=module)
 
     def get_job(self, job_id: str) -> Dict[str, Any]:
         job = get_job(job_id)
@@ -164,8 +160,8 @@ class TuService:
             raise TuNotFoundError("Job tidak ditemukan.")
         return job
 
-    def file_index(self) -> Dict[str, Dict[str, Any]]:
-        return list_file_index()
+    def file_index(self, module: Optional[str] = job_service.MODULE_TU) -> Dict[str, Dict[str, Any]]:
+        return list_file_index(module=module)
 
     def update_label(self, job_id: str, label: str) -> Dict[str, Any]:
         job = set_label(job_id, label.strip())
@@ -196,7 +192,11 @@ class TuService:
     def cleanup_jobs(
         self, statuses: Optional[List[str]] = None, remove_cache: bool = True
     ) -> Dict[str, Any]:
-        return cleanup_jobs(statuses or ["completed"], remove_cache=remove_cache)
+        return cleanup_jobs(
+            statuses or ["completed"],
+            remove_cache=remove_cache,
+            module=job_service.MODULE_TU,
+        )
 
     def claim_next_job(self) -> Optional[Dict[str, Any]]:
         """Worker mengambil job antrean berikutnya secara atomik."""
@@ -220,6 +220,10 @@ class TuService:
     def _persist_job_payload(
         self, job_id: str, payload: Dict[str, Any]
     ) -> Dict[str, Any]:
+        payload = dict(payload)
+        job_before = get_job(job_id)
+        if not payload.get("document_id") and job_before and job_before.get("document_id"):
+            payload["document_id"] = job_before.get("document_id")
         result = save_payload_to_db(job_id, payload)
         update_job(
             job_id,
@@ -246,6 +250,8 @@ class TuService:
         payload = dict(payload)
         if not payload.get("drive_url"):
             payload["drive_url"] = job.get("drive_url", "")
+        if not payload.get("document_id") and job.get("document_id"):
+            payload["document_id"] = job.get("document_id")
         return self._persist_job_payload(job_id, payload)
 
     def build_result_payload(self, job: Dict[str, Any]) -> Dict[str, Any]:
@@ -277,6 +283,7 @@ class TuService:
             "no_box": "",
             "no_folder": "",
             "drive_url": job.get("drive_url", ""),
+            "document_id": job.get("document_id"),
             "row_override": None,
             "items": items,
         }
@@ -360,15 +367,30 @@ class TuService:
         force_redownload: bool = False,
     ) -> Dict[str, Any]:
         """Jalankan download, OCR, AI, dan validasi secara sinkron."""
-        from src.archive_agent import run_extraction_agent
-        from src.drive_fetcher import download_pdf_from_drive
-        from src.ocr_processor import extract_pdf_pages
-        from src.validator import validate_extraction
+        from core.engine.archive_agent import run_extraction_agent
+        from core.engine.drive_fetcher import download_pdf_from_drive
+        from core.engine.ocr_processor import extract_pdf_pages
+        from core.engine.validator import validate_extraction
 
         settings = load_settings(path=self._settings_path)
         pdf_path, file_id, canonical_url = download_pdf_from_drive(
             drive_url, force_redownload=force_redownload
         )
+        document_id = None
+        try:
+            from core.documents import SOURCE_DRIVE, SOURCE_LOCAL, store_document_from_file
+            from core.engine.drive_fetcher import resolve_pdf_name
+
+            doc = store_document_from_file(
+                pdf_path,
+                original_name=resolve_pdf_name(file_id, canonical_url),
+                source_type=SOURCE_LOCAL if str(drive_url).startswith("local://") else SOURCE_DRIVE,
+                source_url=canonical_url,
+            )
+            document_id = int(doc["id"])
+        except Exception:  # noqa: BLE001
+            logger.exception("Gagal menyimpan dokumen permanen TU: %s", pdf_path)
+            document_id = None
         ocr_result = extract_pdf_pages(pdf_path)
         extraction = run_extraction_agent(
             ocr_result=ocr_result,
@@ -379,6 +401,7 @@ class TuService:
         validated = validate_extraction(extraction, ocr_result, settings)
         return {
             "file_id": file_id,
+            "document_id": document_id,
             "drive_url": canonical_url,
             "ocr_meta": {
                 "total_pages": ocr_result["total_pages"],
@@ -397,7 +420,7 @@ class TuService:
 
         Dipanggil worker; tidak menyentuh HTTP. Error disimpan ke job.
         """
-        from src.pipeline import run_pipeline
+        from core.engine.pipeline import run_pipeline
 
         job_id = job["id"]
         try:

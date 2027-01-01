@@ -34,17 +34,17 @@ from core.backup import create_backup_archive, restore_backup_archive
 from core.paths import CONFIG_DIR, DATA_DIR
 from core.secrets import secret_backend_status
 from core.settings import load_public_settings, save_settings as save_core_settings
-from src.llm.pool import manager as ai_manager
-from src.llm.pool.resolver import resolve as routing_resolve
-from src.notifications import (
+from core.engine.llm.pool import manager as ai_manager
+from core.engine.llm.pool.resolver import resolve as routing_resolve
+from core.engine.notifications import (
     get_public_settings as telegram_get_public_settings,
     save_settings as telegram_save_settings,
     test_connection as telegram_test_connection,
 )
-from src.ocr_processor import _get_ocr_engine
+from core.engine.ocr_processor import _get_ocr_engine
 from ui.async_utils import FunctionTask, submit_task
 from ui.pages.ai_account_dialog import AccountDialog
-from ui.theme import active_palette, apply_theme
+from ui.theme import ROW_HEIGHT, active_palette, apply_theme
 
 
 def _set_tone(widget: QWidget, tone: str) -> None:
@@ -125,7 +125,7 @@ class SettingsGlobalPage(QWidget):
         content = QWidget()
         scroll.setWidget(content)
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(0, 0, 10, 12)
+        layout.setContentsMargins(0, 0, 8, 12)
         layout.setSpacing(16)
 
         layout.addWidget(self._build_secret_card())
@@ -172,7 +172,7 @@ class SettingsGlobalPage(QWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 16, 0, 0)
-        layout.setSpacing(14)
+        layout.setSpacing(16)
 
         toolbar = QHBoxLayout()
         toolbar.setSpacing(8)
@@ -210,8 +210,8 @@ class SettingsGlobalPage(QWidget):
         accounts_card = QFrame()
         accounts_card.setProperty("card", True)
         accounts_layout = QVBoxLayout(accounts_card)
-        accounts_layout.setContentsMargins(16, 14, 16, 16)
-        accounts_layout.setSpacing(10)
+        accounts_layout.setContentsMargins(16, 16, 16, 16)
+        accounts_layout.setSpacing(8)
 
         header = QHBoxLayout()
         accounts_title = QLabel("Akun AI")
@@ -238,7 +238,7 @@ class SettingsGlobalPage(QWidget):
         self.accounts_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.accounts_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.accounts_table.verticalHeader().setVisible(False)
-        self.accounts_table.verticalHeader().setDefaultSectionSize(38)
+        self.accounts_table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self.accounts_table.setShowGrid(False)
         self.accounts_table.setAlternatingRowColors(True)
         self.accounts_table.setWordWrap(False)
@@ -254,8 +254,8 @@ class SettingsGlobalPage(QWidget):
         models_card = QFrame()
         models_card.setProperty("card", True)
         models_layout = QVBoxLayout(models_card)
-        models_layout.setContentsMargins(16, 14, 16, 16)
-        models_layout.setSpacing(10)
+        models_layout.setContentsMargins(16, 16, 16, 16)
+        models_layout.setSpacing(8)
 
         models_header = QHBoxLayout()
         models_title = QLabel("Model akun terpilih")
@@ -282,7 +282,7 @@ class SettingsGlobalPage(QWidget):
         self.models_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.models_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.models_table.verticalHeader().setVisible(False)
-        self.models_table.verticalHeader().setDefaultSectionSize(34)
+        self.models_table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self.models_table.setShowGrid(False)
         self.models_table.setAlternatingRowColors(True)
         self.models_table.setMinimumHeight(220)
@@ -302,12 +302,12 @@ class SettingsGlobalPage(QWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 16, 0, 0)
-        layout.setSpacing(14)
+        layout.setSpacing(16)
 
         card = QFrame()
         card.setProperty("card", True)
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(18, 16, 18, 18)
+        card_layout.setContentsMargins(16, 16, 16, 16)
         card_layout.setSpacing(12)
 
         title = QLabel("Kebijakan routing model")
@@ -341,7 +341,7 @@ class SettingsGlobalPage(QWidget):
         card_layout.addWidget(self.routing_allow_paid_check)
 
         counts_row = QHBoxLayout()
-        counts_row.setSpacing(14)
+        counts_row.setSpacing(16)
         self.routing_max_candidates_spin = QSpinBox()
         self.routing_max_candidates_spin.setRange(1, 12)
         self.routing_max_candidates_spin.setValue(12)
@@ -927,13 +927,13 @@ class SettingsGlobalPage(QWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 16, 0, 0)
-        layout.setSpacing(14)
+        layout.setSpacing(16)
 
         card = QFrame()
         card.setProperty("card", True)
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(18, 16, 18, 18)
-        card_layout.setSpacing(10)
+        card_layout.setContentsMargins(16, 16, 16, 16)
+        card_layout.setSpacing(8)
 
         title = QLabel("Notifikasi Telegram")
         title.setProperty("sectionTitle", True)
@@ -1052,13 +1052,13 @@ class SettingsGlobalPage(QWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 16, 0, 0)
-        layout.setSpacing(14)
+        layout.setSpacing(16)
 
         theme_card = QFrame()
         theme_card.setProperty("card", True)
         theme_layout = QVBoxLayout(theme_card)
-        theme_layout.setContentsMargins(18, 16, 18, 18)
-        theme_layout.setSpacing(10)
+        theme_layout.setContentsMargins(16, 16, 16, 16)
+        theme_layout.setSpacing(8)
         theme_title = QLabel("Tampilan")
         theme_title.setProperty("sectionTitle", True)
         theme_layout.addWidget(theme_title)
@@ -1072,8 +1072,8 @@ class SettingsGlobalPage(QWidget):
         ocr_card = QFrame()
         ocr_card.setProperty("card", True)
         ocr_layout = QVBoxLayout(ocr_card)
-        ocr_layout.setContentsMargins(18, 16, 18, 18)
-        ocr_layout.setSpacing(10)
+        ocr_layout.setContentsMargins(16, 16, 16, 16)
+        ocr_layout.setSpacing(8)
         ocr_title = QLabel("Mesin OCR")
         ocr_title.setProperty("sectionTitle", True)
         ocr_layout.addWidget(ocr_title)
@@ -1093,8 +1093,8 @@ class SettingsGlobalPage(QWidget):
         data_card = QFrame()
         data_card.setProperty("card", True)
         data_layout = QVBoxLayout(data_card)
-        data_layout.setContentsMargins(18, 16, 18, 18)
-        data_layout.setSpacing(10)
+        data_layout.setContentsMargins(16, 16, 16, 16)
+        data_layout.setSpacing(8)
         data_title = QLabel("Data & Backup")
         data_title.setProperty("sectionTitle", True)
         data_layout.addWidget(data_title)
@@ -1216,7 +1216,7 @@ class SettingsGlobalPage(QWidget):
     def _on_ocr_probe_result(self, result: Dict[str, Any]) -> None:
         if result.get("ok"):
             self.ocr_status_label.setText(
-                f"Mesin OCR {result.get('api')} siap dipakai untuk halaman scan."
+                f"Mesin OCR {result.get('api')} siap dipakai untuk halaman pindai."
             )
             _set_tone(self.ocr_status_label, "success")
             self._set_activity("Mesin OCR siap dipakai.", "success")

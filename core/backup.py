@@ -34,6 +34,7 @@ def _default_include_paths() -> List[Path]:
         root / "data" / DATABASE_PATH.name,
         root / "data" / SECRET_VAULT_PATH.name,
         root / "data" / SECRET_KEY_PATH.name,
+        root / "documents",
     ]
 
 
@@ -83,18 +84,25 @@ def create_backup_archive(
     with tempfile.TemporaryDirectory() as td:
         staging = Path(td)
         files_root = staging / "files"
-        for src in items:
-            src = Path(src)
-            if not src.exists() or not src.is_file():
+        for item in items:
+            src = Path(item)
+            if not src.exists():
                 continue
-            rel = _safe_rel(src, runtime_root)
-            out = files_root / rel
-            out.parent.mkdir(parents=True, exist_ok=True)
-            if src.resolve() == default_db.resolve():
-                _backup_sqlite(src, out)
+            if src.is_dir():
+                files = [p for p in sorted(src.rglob("*")) if p.is_file()]
+            elif src.is_file():
+                files = [src]
             else:
-                shutil.copy2(src, out)
-            manifest["files"].append({"path": rel, "bytes": out.stat().st_size})
+                continue
+            for src_file in files:
+                rel = _safe_rel(src_file, runtime_root)
+                out = files_root / rel
+                out.parent.mkdir(parents=True, exist_ok=True)
+                if src_file.resolve() == default_db.resolve():
+                    _backup_sqlite(src_file, out)
+                else:
+                    shutil.copy2(src_file, out)
+                manifest["files"].append({"path": rel, "bytes": out.stat().st_size})
 
         (staging / BACKUP_MANIFEST).write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2),

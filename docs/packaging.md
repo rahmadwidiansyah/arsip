@@ -10,6 +10,12 @@ powershell -ExecutionPolicy Bypass -File packaging/build_windows.ps1
 ```
 Output: `dist/OCRArsip/`
 
+Set env opsional sebelum build agar fitur Google Sheets API langsung aktif:
+`GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (di CI dari GitHub Secrets).
+Skrip `packaging/embed_google_credentials.py` menulis
+`core/engine/_google_build_config.py` (diabaikan `.gitignore`, tidak di-commit,
+nilai tidak dicetak ke log). Tanpa keduanya, fitur Google nonaktif.
+
 ### Linux
 ```bash
 ./packaging/build_linux.sh
@@ -27,8 +33,8 @@ Setelah PyInstaller menghasilkan `dist/OCRArsip/`, bangun paket di host Linux de
 
 - Paket memasang aplikasi ke `/opt/ocr-arsip`, symlink `/usr/bin/ocr-arsip`, desktop entry, ikon, dan penanda `/usr/share/ocr-arsip/install-method`.
 - Hanya arsitektur `amd64` dan `arm64`; tidak ada build 32-bit.
-- CI menguji `.deb` dengan memasang paket di runner arsitektur masing-masing lalu menjalankan `--smoke`.
-- Pembaruan `.deb` tidak memakai Velopack: cek GitHub Releases, unduh sesuai arsitektur, verifikasi `SHA256SUMS` (SHA-256), lalu pasang via `pkexec dpkg -i`.
+- CI menguji `.deb` dengan memasang paket via `apt-get install` di runner arsitektur masing-masing lalu menjalankan `--smoke`.
+- Pembaruan `.deb` tidak memakai Velopack: cek GitHub Releases, unduh sesuai arsitektur, verifikasi `SHA256SUMS` (SHA-256), lalu pasang via `pkexec` + `apt-get install` (dependensi ikut terpasang; fallback `dpkg -i` bila `apt-get` tidak tersedia).
 
 ### ARM64 eksperimental
 

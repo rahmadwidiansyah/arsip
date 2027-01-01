@@ -1,0 +1,10 @@
+[Unit]
+Description=Jadwal backup harian OCR Arsip (02:30)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+Unit=ocr-arsip-backup.service
+
+[Install]
+WantedBy=timers.target

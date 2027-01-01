@@ -112,6 +112,7 @@ class PdfViewerWidget(QWidget):
         self._fit_kind: str = "page"  # "page" | "width"
         self._missing: str = ""
         self._redownload: Optional[Callable[[], None]] = None
+        self._relink: Optional[Callable[[], None]] = None
 
         self._build_ui()
         self._render()
@@ -127,8 +128,8 @@ class PdfViewerWidget(QWidget):
         toolbar = QWidget()
         toolbar.setObjectName("pdfToolbar")
         bar = QHBoxLayout(toolbar)
-        bar.setContentsMargins(6, 4, 6, 4)
-        bar.setSpacing(2)
+        bar.setContentsMargins(8, 4, 8, 4)
+        bar.setSpacing(4)
 
         def make_divider() -> QFrame:
             div = QFrame()
@@ -220,10 +221,18 @@ class PdfViewerWidget(QWidget):
             bar.addWidget(widget)
         bar.addStretch(1)
 
+        self._btn_relink = QPushButton("Tautkan ulang file")
+        self._btn_relink.setProperty("role", "secondary")
+        self._btn_relink.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._btn_relink.clicked.connect(self._on_relink_clicked)
+        self._btn_relink.setVisible(False)
+        bar.addWidget(self._btn_relink)
+
         self._btn_redownload = QPushButton("Unduh ulang")
         self._btn_redownload.setProperty("role", "secondary")
         self._btn_redownload.setCursor(Qt.CursorShape.PointingHandCursor)
         self._btn_redownload.clicked.connect(self._on_redownload_clicked)
+        self._btn_redownload.setVisible(False)
         bar.addWidget(self._btn_redownload)
 
         self._refresh_toolbar_icons()
@@ -250,12 +259,15 @@ class PdfViewerWidget(QWidget):
         path: Optional[Path],
         missing_hint: str = "",
         on_redownload: Optional[Callable[[], None]] = None,
+        on_relink: Optional[Callable[[], None]] = None,
     ) -> None:
         """Muat PDF dari path. Bila PDF tidak ada/hilang, tampilkan pesan ramah."""
         self._close_doc()
         self._redownload = on_redownload
+        self._relink = on_relink
         self._missing = ""
         self._btn_redownload.setVisible(on_redownload is not None)
+        self._btn_relink.setVisible(on_relink is not None)
 
         target = Path(path) if path is not None else Path()
         if path is None or not target.exists():
@@ -353,6 +365,8 @@ class PdfViewerWidget(QWidget):
         """Tutup dokumen dan kosongkan tampilan."""
         self._close_doc()
         self._missing = ""
+        self._redownload = None
+        self._relink = None
         self._render()
 
     def missing_message(self) -> str:
@@ -360,6 +374,9 @@ class PdfViewerWidget(QWidget):
 
     def redownload_button(self) -> QPushButton:
         return self._btn_redownload
+
+    def relink_button(self) -> QPushButton:
+        return self._btn_relink
 
     # ------------------------------------------------------------------
     # Event filter: wheel langsung di pratinjau
@@ -458,6 +475,10 @@ class PdfViewerWidget(QWidget):
         if self._redownload is not None:
             self._redownload()
 
+    def _on_relink_clicked(self) -> None:
+        if self._relink is not None:
+            self._relink()
+
     def _prev_page(self) -> None:
         self.set_page(self._page - 1)
 
@@ -512,6 +533,11 @@ class PdfViewerWidget(QWidget):
             "download",
             ink if self._btn_redownload.isEnabled() else disabled,
         )
+        apply(
+            self._btn_relink,
+            "review",
+            ink if self._btn_relink.isEnabled() else disabled,
+        )
 
     def _render(self) -> None:
         has_doc = self.has_document()
@@ -527,6 +553,8 @@ class PdfViewerWidget(QWidget):
         self._btn_rotate.setEnabled(has_doc)
         self._btn_redownload.setVisible(self._redownload is not None)
         self._btn_redownload.setEnabled(self._redownload is not None)
+        self._btn_relink.setVisible(self._relink is not None)
+        self._btn_relink.setEnabled(self._relink is not None)
         self._refresh_toolbar_icons()
         self._canvas.setCursor(
             Qt.CursorShape.OpenHandCursor if has_doc else Qt.CursorShape.ArrowCursor

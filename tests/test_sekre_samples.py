@@ -73,7 +73,7 @@ class SekreSample1898Tests(unittest.TestCase):
     @unittest.skipUnless(REFERENSI_AVAILABLE, "Folder referensi/ tidak tersedia")
     def test_sample_1898_checkboxes_and_page2_scan_detection(self) -> None:
         from modules.sekre.checkboxes import detect_disposition_checkboxes
-        from src.ocr_processor import extract_pdf_pages
+        from core.engine.ocr_processor import extract_pdf_pages
 
         pdf = _sample_path("1898")
         out = detect_disposition_checkboxes(pdf)
@@ -84,7 +84,7 @@ class SekreSample1898Tests(unittest.TestCase):
 
         # Halaman 1 digital + halaman 2 scan; mesin OCR di-patch agar deterministik.
         with patch(
-            "src.ocr_processor._run_rapidocr_on_pixmap",
+            "core.engine.ocr_processor._run_rapidocr_on_pixmap",
             return_value="Ditandatangani Kepala TVRI Stasiun Jawa Tengah",
         ):
             ocr = extract_pdf_pages(pdf)

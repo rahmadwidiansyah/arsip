@@ -1,0 +1,16 @@
+[Unit]
+Description=OCR Arsip — backup database + dokumen
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=ocr-arsip
+Group=ocr-arsip
+WorkingDirectory=/opt/ocr-arsip/app
+EnvironmentFile=/etc/ocr-arsip/server.env
+ExecStart=/opt/ocr-arsip/app/.venv/bin/python -m server.backup backup --out /var/lib/ocr-arsip/backup
+ExecStartPost=/opt/ocr-arsip/app/.venv/bin/python -m server.backup prune --dir /var/lib/ocr-arsip/backup --keep 14
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ocr-arsip

@@ -35,8 +35,9 @@ from PySide6.QtWidgets import (
 )
 
 from modules.tu import service as tu_service
-from ui.theme import active_palette, score_band_label, score_tone
+from ui.theme import ROW_HEIGHT, active_palette, score_band_label, score_tone
 from ui.widgets.flow_layout import FlowLayout
+from ui.widgets.row_hover import install_table_row_hover
 
 _MSG_YES = QMessageBox.StandardButton.Yes
 _DRAWER_MAX_WIDTH = 420
@@ -70,15 +71,52 @@ _FILTER_CHOICES = (
 )
 
 _PIPELINE_STEPS = (
-    ("download", "Download"),
+    ("download", "Unduh"),
     ("ocr", "OCR"),
     ("extract", "AI"),
     ("validate", "Validasi"),
 )
 
+# Label UI Bahasa Indonesia untuk identifier tahap internal (nilai DB tetap).
+STAGE_LABELS = {
+    "queued": "Antre",
+    "downloading": "Mengunduh",
+    "download": "Mengunduh",
+    "fetch": "Mengunduh",
+    "local": "Berkas lokal",
+    "ocr": "OCR",
+    "rapidocr": "OCR",
+    "scan": "Pindai",
+    "extracting": "Ekstraksi AI",
+    "extract": "Ekstraksi AI",
+    "ai": "Ekstraksi AI",
+    "llm": "Ekstraksi AI",
+    "classify": "Klasifikasi AI",
+    "validating": "Validasi",
+    "validation": "Validasi",
+    "validate": "Validasi",
+    "review": "Perlu review",
+    "saving": "Menyimpan",
+    "saved": "Selesai",
+    "completed": "Selesai",
+    "done": "Selesai",
+    "running": "Diproses",
+    "failed": "Gagal",
+    "cancelled": "Dibatalkan",
+}
+
+
+def _stage_text(stage: Any) -> str:
+    """Teks tahap untuk UI; identifier internal tidak diubah."""
+    key = str(stage or "").strip().lower()
+    if not key:
+        return "-"
+    return STAGE_LABELS.get(key, str(stage))
+
 
 def _status_text(status: str) -> str:
-    return STATUS_LABELS.get(status, status or "-")
+    key = str(status or "").strip().lower()
+    return STATUS_LABELS.get(key, status or "-")
 
 
 def _status_tone(status: str) -> str:
@@ -248,17 +286,18 @@ class TuTasksTab(QWidget):
         self.jobs_table.setShowGrid(False)
         self.jobs_table.setWordWrap(False)
         self.jobs_table.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.jobs_table.verticalHeader().setDefaultSectionSize(44)
-        self.jobs_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.jobs_table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
+        self.jobs_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         header = self.jobs_table.horizontalHeader()
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         header.setMinimumSectionSize(68)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col, width in ((1, 132), (2, 92), (3, 124), (4, 108), (5, 118)):
+        for col, width in ((1, 132), (2, 116), (3, 124), (4, 108), (5, 118)):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
             self.jobs_table.setColumnWidth(col, width)
 
+        install_table_row_hover(self.jobs_table)
         self.jobs_table.itemSelectionChanged.connect(self._on_row_selected)
         self.jobs_table.cellClicked.connect(self._on_cell_clicked)
         layout.addWidget(self.jobs_table)
@@ -326,7 +365,7 @@ class TuTasksTab(QWidget):
         self.error_banner.setObjectName("errorBanner")
         err_layout = QVBoxLayout(self.error_banner)
         err_layout.setContentsMargins(12, 8, 12, 8)
-        err_layout.setSpacing(2)
+        err_layout.setSpacing(4)
         self.error_banner_label = QLabel("")
         self.error_banner_label.setWordWrap(True)
         err_layout.addWidget(self.error_banner_label)
@@ -385,10 +424,10 @@ class TuTasksTab(QWidget):
 
         primary_actions = QHBoxLayout()
         primary_actions.setSpacing(8)
-        self.review_btn = QPushButton("Buka Review")
+        self.review_btn = QPushButton("Tinjau")
         self.review_btn.setProperty("role", "primary")
         self.review_btn.clicked.connect(lambda: self.request_review(preview=False))
-        self.preview_btn = QPushButton("Preview")
+        self.preview_btn = QPushButton("Pratinjau")
         self.preview_btn.setProperty("role", "secondary")
         self.preview_btn.clicked.connect(lambda: self.request_review(preview=True))
         self.save_direct_btn = QPushButton("Simpan Langsung")
@@ -422,7 +461,7 @@ class TuTasksTab(QWidget):
         panel = QFrame()
         panel.setProperty("card", True)
         row = QHBoxLayout(panel)
-        row.setContentsMargins(16, 10, 16, 10)
+        row.setContentsMargins(16, 8, 16, 8)
         row.setSpacing(12)
         self.cleanup_check = QCheckBox("Hapus juga berkas cache PDF")
         self.cleanup_btn = QPushButton("Bersihkan tugas selesai")
@@ -443,7 +482,7 @@ class TuTasksTab(QWidget):
         box.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         lay = QVBoxLayout(box)
         lay.setContentsMargins(8, 4, 8, 4)
-        lay.setSpacing(2)
+        lay.setSpacing(4)
 
         name_lbl = QLabel(name)
         name_lbl.setProperty("bodyText", True)
@@ -454,7 +493,7 @@ class TuTasksTab(QWidget):
         if status == "failed" and error:
             err_lbl = QLabel(" ".join(str(error).split())[:96])
             err_lbl.setProperty("tone", "danger")
-            err_lbl.setStyleSheet("font-size: 11px;")
+            err_lbl.setProperty("errorText", True)
             err_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             err_lbl.setToolTip(str(error))
             lay.addWidget(err_lbl)
@@ -516,7 +555,7 @@ class TuTasksTab(QWidget):
         btn.setProperty("role", role)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.setFixedHeight(28)
-        btn.setStyleSheet("padding: 2px 10px; font-size: 12px;")
+        btn.setProperty("tableAction", True)
         btn.clicked.connect(lambda _checked=False, fn=handler: fn())
         lay.addWidget(btn)
         return box
@@ -524,13 +563,13 @@ class TuTasksTab(QWidget):
     def _quick_action_spec(self, job_id: str, status: str):
         if status == "review":
             return (
-                "Review",
+                "Tinjau",
                 "warnSoft",
                 lambda: self._emit_review_for_id(job_id, preview=False),
             )
         if status == "completed":
             return (
-                "Preview",
+                "Pratinjau",
                 "successSoft",
                 lambda: self._emit_review_for_id(job_id, preview=True),
             )
@@ -656,7 +695,7 @@ class TuTasksTab(QWidget):
                 row = self.jobs_table.rowCount()
                 self.jobs_table.insertRow(row)
                 error = str(job.get("error") or "").strip()
-                self.jobs_table.setRowHeight(row, 54 if status == "failed" and error else 44)
+                self.jobs_table.setRowHeight(row, ROW_HEIGHT + 2 if status == "failed" and error else ROW_HEIGHT)
 
                 # Simpan teks/UserRole di item agar pencarian/test tetap kompatibel.
                 id_item = QTableWidgetItem("")
@@ -667,7 +706,7 @@ class TuTasksTab(QWidget):
                 self.jobs_table.setItem(row, 1, QTableWidgetItem(""))
                 self.jobs_table.setCellWidget(row, 1, self._make_status_cell(status, status_text))
 
-                stage_item = QTableWidgetItem(str(job.get("stage") or "-"))
+                stage_item = QTableWidgetItem(_stage_text(job.get("stage")))
                 self.jobs_table.setItem(row, 2, stage_item)
 
                 progress = int(job.get("progress") or 0)
@@ -936,7 +975,7 @@ class TuTasksTab(QWidget):
 
         stage = str(job.get("stage") or "-")
         progress = int(job.get("progress") or 0)
-        self.stage_label.setText(f"Tahap: {stage} ({progress}%)")
+        self.stage_label.setText(f"Tahap: {_stage_text(stage)} ({progress}%)")
         queue_position = self._queue_position(str(job.get("id") or ""))
         if queue_position is not None:
             pos, total = queue_position
@@ -950,7 +989,7 @@ class TuTasksTab(QWidget):
 
         error_text = str(job.get("error") or "").strip()
         self.error_banner.setVisible(bool(error_text))
-        self.error_banner_label.setText(f"Error: {error_text}" if error_text else "")
+        self.error_banner_label.setText(f"Kesalahan: {error_text}" if error_text else "")
 
         result = job.get("result") or {}
         ocr_meta = job.get("ocr_meta") or {}
@@ -970,7 +1009,7 @@ class TuTasksTab(QWidget):
         if isinstance(ocr_meta, dict) and ocr_meta.get("total_pages") is not None:
             score_parts.append(f"{ocr_meta.get('total_pages')} hal")
         if isinstance(ocr_meta, dict) and ocr_meta.get("scan_pages") is not None:
-            score_parts.append(f"{ocr_meta.get('scan_pages')} scan")
+            score_parts.append(f"{ocr_meta.get('scan_pages')} pindaian")
         self.score_label.setText("  •  ".join(score_parts) if score_parts else "Skor AI: -")
         self.score_label.setProperty("tone", score_tone(confidence))
         _repolish(self.score_label)
@@ -997,11 +1036,12 @@ class TuTasksTab(QWidget):
         lines = []
         for event in events:
             time_txt = _fmt_time(event.get("created_at"))
-            stage_txt = str(event.get("stage") or "-")
-            status_txt = str(event.get("status") or "-")
+            stage_txt = _stage_text(event.get("stage"))
+            status_txt = _status_text(str(event.get("status") or "-"))
             detail_txt = str(event.get("detail") or "")
             prefix = f"[{time_txt}]" if time_txt != "-" else ""
-            lines.append(f"{prefix} [{status_txt}] {stage_txt} {detail_txt}".strip())
+            body = detail_txt if stage_txt == status_txt else f"{stage_txt} {detail_txt}"
+            lines.append(f"{prefix} [{status_txt}] {body}".strip())
         self.events_box.setPlainText("\n".join(lines))
 
     def copy_events_log(self) -> None:

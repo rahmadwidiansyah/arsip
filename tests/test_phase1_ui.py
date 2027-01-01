@@ -7,12 +7,12 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from core.references import MasterReferenceStatus  # noqa: E402
 from modules import get_module, list_modules  # noqa: E402
-from src.llm.pool import manager as ai_manager  # noqa: E402
+from core.engine.llm.pool import manager as ai_manager  # noqa: E402
 from ui.pages.ai_account_dialog import AccountDialog  # noqa: E402
 from ui.pages.settings_global import SettingsGlobalPage  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
@@ -253,13 +253,19 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertEqual(back_calls, [True])
 
     def test_apply_theme_supports_light_and_dark_palettes(self) -> None:
-        from ui.theme import PALETTES, apply_theme
+        from ui.theme import PALETTES, apply_theme, resolve_system_mode
+
         self.assertIn("light", PALETTES)
         self.assertIn("dark", PALETTES)
-        self.assertEqual(PALETTES["light"]["accent"], "#4F46E5")
-        self.assertEqual(PALETTES["dark"]["navy"], "#0F172A")
+        self.assertEqual(PALETTES["light"]["accent"], "#2F55A4")
+        self.assertEqual(PALETTES["dark"]["navy"], "#17213C")
+        self.assertEqual(PALETTES["light"]["sidebar"], "#1F3566")
+        self.assertEqual(PALETTES["dark"]["sidebar"], "#17213C")
         self.assertEqual(apply_theme(self.app, mode="dark"), "dark")
         self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
+        # Mode "Ikut sistem" diterima dan diresolusi ke terang/gelap.
+        self.assertEqual(apply_theme(self.app, mode="system"), "system")
+        self.assertIn(resolve_system_mode(), ("light", "dark"))
         self.assertEqual(apply_theme(self.app, mode="light"), "light")
 
     def test_settings_page_shows_accounts_models_routing_and_toggles_model(self) -> None:
@@ -461,8 +467,8 @@ class UiHeadlessTests(unittest.TestCase):
         patches = self._patch_manager()
         # Data ringkasan Beranda di-patch agar tidak menyentuh DB asli.
         patches += (
-            patch("src.jobs.list_jobs", return_value=[]),
-            patch("src.dib_export.get_output_state_from_db", return_value={"total_rows": 0, "last_row": None}),
+            patch("core.engine.jobs.list_jobs", return_value=[]),
+            patch("core.engine.dib_export.get_output_state_from_db", return_value={"total_rows": 0, "last_row": None}),
             patch.object(__import__("modules.sekre.service", fromlist=["service"]).service, "list_bundles", return_value=[]),
         )
         for item in patches:
@@ -477,26 +483,29 @@ class UiHeadlessTests(unittest.TestCase):
         )
         self.assertEqual(window.current_page_key(), "home")
         self.assertEqual(set(window.home_page.module_cards), {"tu", "sekre", "humas"})
-        self.assertFalse(window.warning_banner.isHidden())
+        # PR 3: peringatan master berscope modul TU; Beranda tidak memaksanya.
+        self.assertTrue(window.warning_banner.isHidden())
         self.assertIn("config/master_reference.xlsx", window.warning_guidance.text())
         self.assertEqual(window.master_status_label.text(), "Master referensi belum ada")
         self.assertEqual(window.worker_status_label.text(), "Worker belum dijalankan")
 
         window.show()
         self.app.processEvents()
-        self.assertTrue(window.warning_banner.isVisible())
+        self.assertTrue(window.warning_banner.isHidden())
 
-        # Klik kartu Tata Usaha -> workspace modul TU; lalu kembali ke Beranda.
+        # Klik pill Tata Usaha -> workspace modul TU; banner master muncul di sini.
         window.home_page.module_cards["tu"].click()
         self.app.processEvents()
         self.assertIsNot(window.stack.currentWidget(), window.home_page)
         tu_page = window.module_pages.get("tu")
         self.assertIsNotNone(tu_page)
+        self.assertTrue(window.warning_banner.isVisible())
         window.show_home()
         self.app.processEvents()
         self.assertIs(window.stack.currentWidget(), window.home_page)
+        self.assertTrue(window.warning_banner.isHidden())
 
-        # Toggle tema harus mengganti mode dan menyimpan ke settings.
+        # Toggle tema: siklus Terang -> Gelap -> Sistem -> Terang (disimpan ke settings).
         with (
             patch("core.settings.load_public_settings", return_value={"theme": "light"}),
             patch("ui.main_window.load_public_settings", return_value={"theme": "light"}),
@@ -508,26 +517,113 @@ class UiHeadlessTests(unittest.TestCase):
                 self.assertEqual(window.current_theme(), "dark")
                 self.assertEqual(saved.get("theme"), "dark")
                 window.toggle_theme()
+                self.assertEqual(window.current_theme(), "system")
+                self.assertEqual(saved.get("theme"), "system")
+                window.toggle_theme()
                 self.assertEqual(window.current_theme(), "light")
                 self.assertEqual(saved.get("theme"), "light")
 
-        # Toggle sidebar collapse/expand
+        # Toggle sidebar collapse/expand (lebar 232 / 72 sesuai PR 3)
         self.assertFalse(window.is_sidebar_collapsed())
         window.sidebar_toggle_btn.click()
         self.app.processEvents()
         self.assertTrue(window.is_sidebar_collapsed())
-        self.assertEqual(window._sidebar.width(), 64)
+        self.assertEqual(window._sidebar.width(), 72)
         self.assertTrue(window._brand_block.isHidden())
         window.sidebar_toggle_btn.click()
         self.app.processEvents()
         self.assertFalse(window.is_sidebar_collapsed())
-        self.assertEqual(window._sidebar.width(), 240)
+        self.assertEqual(window._sidebar.width(), 232)
         self.assertFalse(window._brand_block.isHidden())
 
         window.open_settings()
         self.assertIs(window.stack.currentWidget(), window.settings_page)
         window.close()
         self.app.processEvents()
+
+    def test_sidebar_ciut_ikon_menu_aktif_memakai_warna_aktif(self) -> None:
+        from unittest.mock import patch
+
+        from PySide6.QtCore import QSize
+        from PySide6.QtGui import QColor
+
+        from ui.main_window import MainWindow
+        from ui.theme import PALETTES
+
+        missing = MasterReferenceStatus(
+            exists=True,
+            path=__import__("pathlib").Path("/tmp/master-ada.xlsx"),
+            message="Master referensi tersedia.",
+            guidance="",
+        )
+        patches = list(self._patch_manager()) + [
+            patch("core.engine.jobs.list_jobs", return_value=[]),
+            patch("core.engine.dib_export.get_output_state_from_db", return_value={"total_rows": 0, "last_row": None}),
+            patch.object(__import__("modules.sekre.service", fromlist=["service"]).service, "list_bundles", return_value=[]),
+            patch("modules.sekre.service.service.list_jobs", return_value=[]),
+            patch("modules.tu.service.service.list_jobs", return_value=[]),
+        ]
+        for item in patches:
+            item.start()
+        self.addCleanup(lambda: [item.stop() for item in reversed(patches)])
+
+        def dominan(button) -> QColor:
+            image = button.icon().pixmap(QSize(32, 32)).toImage()
+            counts: dict[tuple[int, int, int], int] = {}
+            for y in range(image.height()):
+                for x in range(image.width()):
+                    color = image.pixelColor(x, y)
+                    if color.alpha() > 200:
+                        key = (color.red(), color.green(), color.blue())
+                        counts[key] = counts.get(key, 0) + 1
+            self.assertTrue(counts, "ikon harus punya piksel tampak")
+            rgb = max(counts, key=counts.get)
+            return QColor(*rgb)
+
+        def rgb(hex_color: str) -> tuple[int, int, int]:
+            c = QColor(hex_color)
+            return (c.red(), c.green(), c.blue())
+
+        window = MainWindow(worker_controller=None, master_status=missing)
+        self.addCleanup(window.close)
+        home_btn = window._nav_buttons["home"]
+        self.assertTrue(home_btn.isChecked())
+        window.sidebar_toggle_btn.click()
+        self.app.processEvents()
+        self.assertTrue(window.is_sidebar_collapsed())
+        self.assertEqual(home_btn.text(), "")
+        for mode in ("light", "dark"):
+            with patch("ui.main_window.active_palette", return_value=PALETTES[mode]):
+                window._theme = mode
+                window._sync_theme_button()
+                active = rgb(PALETTES[mode]["sidebar_active_text"])
+                inactive = rgb(PALETTES[mode]["sidebar_text"])
+                self.assertNotEqual(active, inactive)
+                self.assertEqual(
+                    (dominan(home_btn).red(), dominan(home_btn).green(), dominan(home_btn).blue()),
+                    active,
+                )
+                self.assertEqual(
+                    (dominan(window._nav_buttons["settings"]).red(),
+                     dominan(window._nav_buttons["settings"]).green(),
+                     dominan(window._nav_buttons["settings"]).blue()),
+                    inactive,
+                )
+                # Menu subhalaman modul aktif juga memakai warna aktif saat ciut.
+                window.open_module("tu")
+                self.app.processEvents()
+                active_module_btn = next(
+                    b for b in window._module_nav_buttons.values() if b.isChecked()
+                )
+                self.assertEqual(active_module_btn.text(), "")
+                self.assertEqual(
+                    (dominan(active_module_btn).red(),
+                     dominan(active_module_btn).green(),
+                     dominan(active_module_btn).blue()),
+                    active,
+                )
+                window.show_home()
+                self.app.processEvents()
 
     def test_first_run_wizard_can_skip_all_steps(self) -> None:
         from unittest.mock import patch
@@ -673,8 +769,8 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertIn("light", PALETTES)
         self.assertIn("dark", PALETTES)
         self.assertIs(PALETTE, PALETTES["light"])
-        self.assertEqual(PALETTES["light"]["accent"], "#4F46E5")
-        self.assertEqual(PALETTES["dark"]["navy"], "#0F172A")
+        self.assertEqual(PALETTES["light"]["accent"], "#2F55A4")
+        self.assertEqual(PALETTES["dark"]["navy"], "#17213C")
         self.assertEqual(apply_theme(self.app, mode="dark"), "dark")
         self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
         self.assertEqual(apply_theme(self.app, mode="light"), "light")
@@ -683,6 +779,275 @@ class UiHeadlessTests(unittest.TestCase):
             self.assertIn(PALETTES["dark"]["paper"], self.app.styleSheet())
         # Kembalikan ke light agar state QApplication bersih untuk test lain.
         apply_theme(self.app, mode="light")
+
+
+class BerandaRedesignTests(unittest.TestCase):
+    """Beranda PR 3: kartu modul, riwayat QTableView + model, filter, cari, keadaan kosong/gagal."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _make_page(self):
+        from ui.pages.home_page import HomePage
+
+        page = HomePage()
+        self.addCleanup(page.deleteLater)
+        return page
+
+    @staticmethod
+    def _fake_jobs():
+        import time
+        from datetime import datetime, timedelta
+
+        now = datetime.now()
+        today = now.replace(hour=9, minute=0, second=0, microsecond=0)
+        yesterday = today - timedelta(days=1)
+        older = today - timedelta(days=5)
+        t_today = time.mktime(today.timetuple())
+        t_y15 = time.mktime(yesterday.replace(hour=15).timetuple())
+        t_y9 = time.mktime(yesterday.replace(hour=9).timetuple())
+        t_old = time.mktime(older.replace(hour=8).timetuple())
+        return [
+            {
+                "id": "j1", "module": "tu", "label": "Permohonan Produksi Iklan",
+                "name": "", "drive_url": "", "no_berkas_override": "1900",
+                "status": "review", "progress": 50, "stage_detail": "",
+                "created_at": t_today,
+            },
+            {
+                "id": "j2", "module": "sekre", "label": "Agenda 1901",
+                "name": "", "drive_url": "https://drive.google.com/file/d/abc123/x",
+                "no_berkas_override": "1901", "status": "failed", "progress": 100,
+                "stage_detail": "Halaman 2 tidak terbaca", "created_at": t_y15,
+            },
+            {
+                "id": "j3", "module": "tu", "label": "", "name": "surat_pemasukan.pdf",
+                "drive_url": "", "no_berkas_override": "", "status": "completed", "progress": 100,
+                "stage_detail": "", "created_at": t_y9,
+            },
+            {
+                "id": "j4", "module": "humas", "label": "", "name": "",
+                "drive_url": "https://drive.google.com/file/d/xyz789/view",
+                "no_berkas_override": "", "status": "queued", "progress": 0,
+                "stage_detail": "", "created_at": t_old,
+            },
+        ]
+
+    def test_history_model_groups_by_day(self) -> None:
+        from ui.pages.home_page import HistoryModel
+
+        model = HistoryModel()
+        entries = [
+            {
+                "module": "tu", "job_id": "j1", "title": "Surat A", "subtitle": "Agenda 1900",
+                "status": "review", "module_label": "Tata Usaha",
+                "created_at": 1.0, "day": "Hari ini",
+            },
+            {
+                "module": "sekre", "job_id": "j2", "title": "Surat B", "subtitle": "",
+                "status": "failed", "module_label": "Sekretariat",
+                "created_at": 0.5, "day": "Hari ini",
+            },
+            {
+                "module": "sekre", "job_id": "j3", "title": "Surat C", "subtitle": "Agenda 1901",
+                "status": "completed", "module_label": "Sekretariat",
+                "created_at": 100.0, "day": "Kemarin",
+            },
+        ]
+        model.set_entries(entries)
+        self.assertEqual(model.columnCount(), 5)
+        # 2 grup hari + 3 baris tugas.
+        self.assertEqual(model.rowCount(), 5)
+        self.assertEqual(
+            [e["job_id"] for e in model.entries_in_view()],
+            ["j1", "j2", "j3"],
+        )
+
+    def test_refresh_summary_cards_and_filtering(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        self.assertEqual(len(page._entries), 4)
+        # Kartu ringkasan modul: gagal diprioritaskan, lalu perlu review; Humas placeholder.
+        self.assertEqual(page.module_cards["tu"].value(), "1 perlu review")
+        self.assertEqual(page.module_cards["sekre"].value(), "1 gagal")
+        self.assertEqual(page.module_cards["humas"].value(), "Segera hadir")
+        # Baris: 3 grup hari + 4 tugas (timestamp deterministik).
+        self.assertEqual(page._history_model.rowCount(), 7)
+        # Filter "Perlu review".
+        page._set_filter("review")
+        self.assertEqual(
+            [e["job_id"] for e in page._history_model.entries_in_view()], ["j1"]
+        )
+        # Filter "Gagal".
+        page._set_filter("failed")
+        self.assertEqual(
+            [e["job_id"] for e in page._history_model.entries_in_view()], ["j2"]
+        )
+        # Kembali "Semua".
+        page._set_filter("all")
+        self.assertEqual(len(page._history_model.entries_in_view()), 4)
+        # Tombol lihat semua.
+        page._toggle_show_all()
+        self.assertEqual(page._show_all_btn.text(), "Tampilkan 10 terbaru")
+        page._toggle_show_all()
+        self.assertEqual(page._show_all_btn.text(), "Lihat semua")
+
+    def test_home_search_filters_entries(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        page._search_edit.setText("Permohonan")
+        self.assertEqual(
+            [e["job_id"] for e in page._history_model.entries_in_view()], ["j1"]
+        )
+        # Subtitle juga ikut dicari (case-insensitif).
+        page._search_edit.setText("agenda 1901")
+        self.assertEqual(
+            [e["job_id"] for e in page._history_model.entries_in_view()], ["j2"]
+        )
+        # Kosongkan kembali.
+        page._search_edit.clear()
+        self.assertEqual(len(page._history_model.entries_in_view()), 4)
+
+    def test_history_row_heights_explicit(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        view = page.history_view
+        for r in range(page._history_model.rowCount()):
+            kind = page._history_model.data(page._history_model.index(r, 0), Qt.ItemDataRole.UserRole + 2)
+            expected = 32 if kind == "group" else 52
+            self.assertEqual(view.rowHeight(r), expected, f"baris {r}")
+
+    def test_action_column_hit_test(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        page.resize(1000, 600)
+        page.show()
+        self.app.processEvents()
+        # Baris tugas pertama (j1 = grup hari ini, lalu j1).
+        from ui.pages.home_page import _action_button_rects
+
+        model = page._history_model
+        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        index = model.index(row, 4)
+        rect = page.history_view.visualRect(index)
+        filt = page._action_filter
+        boxes = [box for _a, box in _action_button_rects(rect)]
+        self.assertEqual(filt._hit_action(index, boxes[0].center()), "review")
+        self.assertEqual(filt._hit_action(index, boxes[1].center()), "retry")
+        self.assertEqual(filt._hit_action(index, boxes[2].center()), "delete")
+        # Di luar tombol (celah 4px antara tombol 1 dan 2) -> tidak ada aksi.
+        gap_x = rect.center().x() - 18
+        self.assertIsNone(filt._hit_action(index, QPoint(gap_x, rect.center().y())))
+        # Kolom selain Aksi -> tidak ada aksi.
+        self.assertIsNone(filt._hit_action(model.index(row, 0), boxes[0].center()))
+
+    def test_action_retry_requeues_job(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        model = page._history_model
+        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        with patch("core.engine.jobs.retry_job", return_value=True) as mock_retry:
+            page._on_action_clicked(row, "retry")
+        mock_retry.assert_called_once_with("j1")
+
+    def test_action_review_emits_open_job(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        model = page._history_model
+        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        emitted: list = []
+        page.open_job_requested.connect(lambda j: emitted.append(j))
+        page._on_action_clicked(row, "review")
+        self.assertEqual(emitted, ["j1"])
+
+    def test_action_delete_confirms_and_deletes(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        model = page._history_model
+        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        with patch.object(page, "_confirm_delete", return_value=True), patch(
+            "core.engine.jobs.delete_job", return_value=True
+        ) as mock_del, patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+            page._on_action_clicked(row, "delete")
+        mock_del.assert_called_once_with("j1")
+        # Batal dikonfirmasi -> tidak hapus.
+        with patch.object(page, "_confirm_delete", return_value=False), patch(
+            "core.engine.jobs.delete_job"
+        ) as mock_cancel, patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+            # Jalur batal: tidak ada hapus, tidak ada refresh -> baris tetap valid.
+            page._on_action_clicked(row, "delete")
+        mock_cancel.assert_not_called()
+
+    def test_status_label_with_progress(self) -> None:
+        from ui.pages.home_page import _status_label
+
+        self.assertEqual(_status_label({"status": "running", "progress": 60}), "Diproses 60%")
+        self.assertEqual(_status_label({"status": "running", "progress": 0}), "Diproses")
+        self.assertEqual(_status_label({"status": "failed"}), "Gagal")
+        self.assertEqual(_status_label({"status": "review"}), "Perlu review")
+
+    def test_home_empty_and_error_states(self) -> None:
+        from unittest.mock import patch
+
+        page = self._make_page()
+        with patch("core.engine.jobs.list_jobs", return_value=[]):
+            page.refresh_summary()
+        # isVisible() bergantung parent ter-shown; periksa flag sendiri lewat isHidden().
+        self.assertFalse(page._empty_state.isHidden())
+        self.assertTrue(page.history_view.isHidden())
+        self.assertTrue(page._error_state.isHidden())
+
+        with patch("core.engine.jobs.list_jobs", side_effect=RuntimeError("DB offline")):
+            page.refresh_summary()
+        self.assertFalse(page._error_state.isHidden())
+        self.assertIn("DB offline", page._error_label.text())
+        self.assertTrue(page._empty_state.isHidden())
+
+        # Jalur "Coba lagi": refresh sukses menghilangkan state error.
+        with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+            page.refresh_summary()
+        self.assertTrue(page._error_state.isHidden())
+        self.assertFalse(page.history_view.isHidden())
+
+    def test_job_title_fallback_to_file_name(self) -> None:
+        from ui.pages.home_page import _job_title
+
+        self.assertEqual(_job_title({"label": "", "name": "folder/surat_masuk.pdf"}), "surat_masuk.pdf")
+        self.assertEqual(
+            _job_title({"label": "", "name": "https://drive.google.com/file/d/abc123/x", "drive_url": ""}),
+            "Tanpa judul",
+        )
+        self.assertEqual(_job_title({"label": "Perihal A"}), "Perihal A")
+
+    def test_time_label_format(self) -> None:
+        import time
+
+        from ui.pages.home_page import _time_label
+
+        self.assertRegex(_time_label(time.time()), r"^\d{2}\.\d{2}$")
+        self.assertEqual(_time_label(0), "-")
 
 
 if __name__ == "__main__":

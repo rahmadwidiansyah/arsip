@@ -11,6 +11,9 @@
 # - data RapidOCR (model .onnx + YAML) dan pustaka native onnxruntime
 #
 # Jangan masukkan: referensi/, workbook kantor, PDF sampel, .env, atau token.
+# core/engine/_google_build_config.py dibuat saat build oleh
+# packaging/embed_google_credentials.py (diabaikan .gitignore) dan ikut
+# dianalisis PyInstaller karena diimpor google_credentials.py.
 
 from pathlib import Path
 
@@ -34,6 +37,10 @@ a = Analysis(
         (str(project_root / 'pyproject.toml'), '.'),
         (str(project_root / 'skills'), 'skills'),
         (str(project_root / 'ui' / 'assets'), 'ui/assets'),
+        # PyInstaller: tujuan adalah nama folder; berkas disalin dengan nama
+        # aslinya. Menulis 'design/tokens.json' membuat folder bernama
+        # tokens.json, bukan berkas.
+        (str(project_root / 'design' / 'tokens.json'), 'design'),
     ] + rapidocr_datas,
     hiddenimports=[
         'sqlalchemy.sql.default_comparator',
@@ -65,6 +72,7 @@ exe = EXE(
     strip=False,
     upx=True,
     console=False,
+    icon=str(project_root / 'packaging' / 'ocr-arsip.ico'),
 )
 coll = COLLECT(
     exe,

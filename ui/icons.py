@@ -26,12 +26,6 @@ _ICON_PATHS: Dict[str, str] = {
     "back": (
         '<path d="M19 12H5M11 6l-6 6 6 6" stroke="{c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'
     ),
-    "dashboard": (
-        '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5" stroke="{c}" stroke-width="1.75"/>'
-        '<rect x="13.5" y="3.5" width="7" height="7" rx="1.5" stroke="{c}" stroke-width="1.75"/>'
-        '<rect x="3.5" y="13.5" width="7" height="7" rx="1.5" stroke="{c}" stroke-width="1.75"/>'
-        '<rect x="13.5" y="13.5" width="7" height="7" rx="1.5" stroke="{c}" stroke-width="1.75"/>'
-    ),
     "tasks": (
         '<path d="M9 6h11M9 12h11M9 18h11" stroke="{c}" stroke-width="1.75" stroke-linecap="round"/>'
         '<circle cx="4.5" cy="6" r="1.2" fill="{c}"/>'
@@ -68,6 +62,13 @@ _ICON_PATHS: Dict[str, str] = {
     "chevron_left": (
         '<path d="M15 6l-6 6 6 6" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
     ),
+    "circle_half": (
+        '<circle cx="12" cy="12" r="8.5" stroke="{c}" stroke-width="1.75"/>'
+        '<path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="{c}" stroke="{c}" stroke-width="1.75"/>'
+    ),
+    "play": (
+        '<path d="M8 5.5v13l10.5-6.5z" stroke="{c}" stroke-width="1.75" stroke-linejoin="round" fill="{c}"/>'
+    ),
     "chevron_right": (
         '<path d="M9 6l6 6-6 6" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
     ),
@@ -94,10 +95,17 @@ _ICON_PATHS: Dict[str, str] = {
         '<path d="M12 4v11M7.5 11.5L12 16l4.5-4.5M5 19.5h14" '
         'stroke="{c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'
     ),
+    "edit": (
+        '<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" '
+        'stroke="{c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'
+    ),
+    "close": (
+        '<path d="M6 6l12 12M18 6L6 18" stroke="{c}" stroke-width="1.75" stroke-linecap="round"/>'
+    ),
 }
 
 
-def make_icon(name: str, color: str = "#E5E7EB", size: int = 16) -> QIcon:
+def make_icon(name: str, color: str, size: int = 16) -> QIcon:
     body = _ICON_PATHS.get(name, "").format(c=color)
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">{body}</svg>'

@@ -39,7 +39,7 @@ class TsvExportDialog(QDialog):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 14)
+        layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(12)
 
         form = QFormLayout()

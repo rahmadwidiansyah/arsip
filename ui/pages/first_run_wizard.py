@@ -198,7 +198,7 @@ class FirstRunWizard(QDialog):
         if self._created_account_id is not None and api_key == self._saved_api_key:
             return True
         alias = self.alias_edit.text().strip() or "Akun Utama"
-        from src.llm.pool import manager as ai_manager
+        from core.engine.llm.pool import manager as ai_manager
 
         try:
             if self._created_account_id is None:
@@ -251,7 +251,7 @@ class FirstRunWizard(QDialog):
         self.accept()
 
     def _run_connection_test(self) -> None:
-        from src.llm.pool import manager as ai_manager
+        from core.engine.llm.pool import manager as ai_manager
 
         try:
             target_id = self._created_account_id

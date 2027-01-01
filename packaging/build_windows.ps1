@@ -11,6 +11,9 @@ python -m pip install -r requirements.txt pyinstaller
 # Pastikan folder runtime ada
 New-Item -ItemType Directory -Force -Path data, cache, output | Out-Null
 
+# Opsional: tanam Client ID/secret Google dari env (tidak dicetak ke log).
+python packaging/embed_google_credentials.py
+
 python -m PyInstaller --noconfirm --clean packaging/ocr-arsip.spec
 
 Write-Host "Selesai. Output ada di dist/OCRArsip/"

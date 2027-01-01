@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal
@@ -11,12 +12,14 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QCompleter,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
+    QMessageBox,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -28,10 +31,11 @@ from PySide6.QtWidgets import (
 )
 
 from modules.tu import service as tu_service
-from src import drive_fetcher
-from src.archive_agent import build_uraian_informasi
-from src.config import load_settings
-from src.dib_export import build_rows
+from core.engine import drive_fetcher
+from core.engine.archive_agent import build_uraian_informasi
+from core.engine.config import load_settings
+from core.engine.dib_export import build_rows
+from ui.document_preview import load_document_into_viewer
 from ui.theme import score_band_label, score_tone
 from ui.widgets.pdf_viewer import PdfViewerWidget
 
@@ -125,13 +129,13 @@ class TuReviewTab(QWidget):
     def _build_form_scroll(self) -> QWidget:
         host = QWidget()
         layout = QVBoxLayout(host)
-        layout.setContentsMargins(6, 4, 6, 8)
+        layout.setContentsMargins(8, 4, 8, 8)
         layout.setSpacing(8)
 
         verification_card = QFrame()
         verification_card.setProperty("card", True)
         verification_layout = QVBoxLayout(verification_card)
-        verification_layout.setContentsMargins(12, 8, 12, 10)
+        verification_layout.setContentsMargins(12, 8, 12, 8)
         verification_layout.setSpacing(8)
         verification_header = QHBoxLayout()
         verification_header.setSpacing(8)
@@ -180,8 +184,8 @@ class TuReviewTab(QWidget):
         berkas_card = QFrame()
         berkas_card.setProperty("card", True)
         berkas_layout = QVBoxLayout(berkas_card)
-        berkas_layout.setContentsMargins(12, 10, 12, 10)
-        berkas_layout.setSpacing(6)
+        berkas_layout.setContentsMargins(12, 8, 12, 8)
+        berkas_layout.setSpacing(8)
         berkas_title = QLabel("Identitas Berkas & Lokasi Simpan")
         berkas_title.setProperty("sectionTitle", True)
         berkas_layout.addWidget(berkas_title)
@@ -215,7 +219,7 @@ class TuReviewTab(QWidget):
         self.no_folder_edit = QLineEdit()
         self.drive_url_edit = QLineEdit()
         self.drive_url_edit.setReadOnly(True)
-        self.drive_url_edit.setPlaceholderText("Link PDF sumber")
+        self.drive_url_edit.setPlaceholderText("Tautan PDF sumber")
         self.save_index2_check = QCheckBox("Simpan indeks 2 baru ke master")
 
         def add_field(row: int, col: int, label_text: str, widget: QWidget, span: int = 1) -> None:
@@ -240,19 +244,19 @@ class TuReviewTab(QWidget):
         add_field(3, 1, "No. rak", self.rack_edit)
         add_field(4, 0, "No. box", self.no_box_edit)
         add_field(4, 1, "No. folder", self.no_folder_edit)
-        add_field(5, 0, "Link Drive PDF", self.drive_url_edit, 2)
+        add_field(5, 0, "Tautan Drive PDF", self.drive_url_edit, 2)
         berkas_layout.addLayout(berkas)
         layout.addWidget(berkas_card)
 
         self.suggested_codes_row = QWidget()
         sc_layout = QHBoxLayout(self.suggested_codes_row)
         sc_layout.setContentsMargins(0, 0, 0, 0)
-        sc_layout.setSpacing(6)
+        sc_layout.setSpacing(8)
         sc_label = QLabel("Saran kode:")
         sc_label.setProperty("fieldLabel", True)
         sc_layout.addWidget(sc_label)
         self._suggested_chips_layout = QHBoxLayout()
-        self._suggested_chips_layout.setSpacing(6)
+        self._suggested_chips_layout.setSpacing(8)
         sc_layout.addLayout(self._suggested_chips_layout)
         sc_layout.addStretch(1)
         self.suggested_codes_row.setVisible(False)
@@ -264,12 +268,12 @@ class TuReviewTab(QWidget):
         item_card = QFrame()
         item_card.setProperty("card", True)
         item_layout = QVBoxLayout(item_card)
-        item_layout.setContentsMargins(12, 10, 12, 10)
-        item_layout.setSpacing(6)
+        item_layout.setContentsMargins(12, 8, 12, 8)
+        item_layout.setSpacing(8)
 
         # --- Item ---
         item_header = QHBoxLayout()
-        item_header.setSpacing(6)
+        item_header.setSpacing(8)
         item_title = QLabel("Item Dokumen")
         item_title.setProperty("sectionTitle", True)
         self.item_count_label = QLabel("0 item")
@@ -551,15 +555,32 @@ class TuReviewTab(QWidget):
 
         file_id = str(self._job.get("file_id") or "")
         self.drive_url_edit.setText(str(self._job.get("drive_url") or ""))
-        on_redownload = self._redownload_pdf if self._job.get("drive_url", "").startswith("http") and file_id else None
-        pdf_path = drive_fetcher.CACHE_DIR / f"{file_id}.pdf" if file_id else None
-        self.viewer.load_pdf(
-            pdf_path,
-            missing_hint="PDF cache tidak ditemukan.",
-            on_redownload=on_redownload,
-        )
+        document_id = self._job.get("document_id")
+        if document_id:
+            load_document_into_viewer(
+                self.viewer,
+                document_id,
+                on_relink=self._relink_pdf,
+                on_redownload=self._redownload_pdf,
+            )
+        else:
+            on_redownload = (
+                self._redownload_pdf
+                if self._job.get("drive_url", "").startswith("http") and file_id
+                else None
+            )
+            pdf_path = drive_fetcher.CACHE_DIR / f"{file_id}.pdf" if file_id else None
+            self.viewer.load_pdf(
+                pdf_path,
+                missing_hint="PDF cache tidak ditemukan.",
+                on_redownload=on_redownload,
+            )
 
         name = self._job.get("label") or self._job.get("name") or self._job_id
+        task_label = str(self._job.get("task_label") or "")
+        if task_label and task_label != name:
+            # Nama tugas tetap; nama berkas asli ditampilkan terpisah.
+            name = f"{name} • berkas: {task_label}"
         flags = (result.get("review_flags") or []) if isinstance(result, dict) else []
         confidence = result.get("confidence_score") if isinstance(result, dict) else None
         ocr_quality = ocr_meta.get("ocr_quality_score") if isinstance(ocr_meta, dict) else None
@@ -852,6 +873,7 @@ class TuReviewTab(QWidget):
             "no_box": self.no_box_edit.text().strip(),
             "no_folder": self.no_folder_edit.text().strip(),
             "drive_url": self._job.get("drive_url", ""),
+            "document_id": self._job.get("document_id"),
             "row_override": None,
             "items": self._items,
         }
@@ -982,10 +1004,42 @@ class TuReviewTab(QWidget):
             self.select_item(self._current + 1)
 
     def _redownload_pdf(self) -> None:
-        from src.drive_fetcher import download_pdf_from_drive
+        document_id = self._job.get("document_id")
+        if document_id:
+            from core.documents import redownload_document
+
+            try:
+                redownload_document(
+                    int(document_id), drive_url=str(self._job.get("drive_url") or "")
+                )
+            except Exception as exc:  # noqa: BLE001
+                QMessageBox.warning(self, "Gagal mengunduh ulang", str(exc))
+                return
+            self.load_job(self._job_id, preview=self._preview)
+            return
+        from core.engine.drive_fetcher import download_pdf_from_drive
 
         try:
             download_pdf_from_drive(str(self._job.get("drive_url") or ""))
         except Exception:  # noqa: BLE001
+            return
+        self.load_job(self._job_id, preview=self._preview)
+
+    def _relink_pdf(self, file_path: Optional[str] = None) -> None:
+        document_id = self._job.get("document_id")
+        if not document_id:
+            return
+        if not file_path:
+            file_path, _ = QFileDialog.getOpenFileName(
+                self, "Tautkan ulang file PDF", str(Path.home()), "PDF (*.pdf)"
+            )
+        if not file_path:
+            return
+        from core.documents import relink_document
+
+        try:
+            relink_document(int(document_id), file_path)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "Gagal menautkan ulang file", str(exc))
             return
         self.load_job(self._job_id, preview=self._preview)

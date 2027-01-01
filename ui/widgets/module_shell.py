@@ -39,6 +39,8 @@ class ModuleWorkspaceShell(QWidget):
         self._tab_icons: Dict[str, str] = {}
         self._tab_visible: Dict[str, bool] = {}
         self._tab_buttons: Dict[str, QPushButton] = {}
+        self._tab_header_overrides: Dict[str, str] = {}
+        self._header_actions: List[tuple[str, QWidget]] = []
         self._sidebar_hosted = False
 
         layout = QVBoxLayout(self)
@@ -62,7 +64,7 @@ class ModuleWorkspaceShell(QWidget):
         row.setSpacing(12)
 
         titles = QVBoxLayout()
-        titles.setSpacing(2)
+        titles.setSpacing(4)
         self._title_label = QLabel(title)
         self._title_label.setObjectName("pageTitle")
         self._subtitle_label = QLabel("")
@@ -72,6 +74,15 @@ class ModuleWorkspaceShell(QWidget):
         titles.addWidget(self._title_label)
         titles.addWidget(self._subtitle_label)
         row.addLayout(titles, 1)
+
+        self._header_actions_host = QWidget()
+        self._header_actions_host.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+        self._header_actions_host.setMinimumWidth(0)
+        self._header_actions_layout = QHBoxLayout(self._header_actions_host)
+        self._header_actions_layout.setContentsMargins(0, 0, 0, 0)
+        self._header_actions_layout.setSpacing(8)
+        self._header_actions_host.setLayout(self._header_actions_layout)
+        row.addWidget(self._header_actions_host, 0, Qt.AlignmentFlag.AlignTop)
 
         self._back_button = QPushButton("Kembali ke Modul")
         self._back_button.setProperty("role", "secondary")
@@ -145,6 +156,14 @@ class ModuleWorkspaceShell(QWidget):
             self._sync_header()
         self.nav_changed.emit()
 
+    def insert_widget_above_tabs(self, widget: QWidget) -> None:
+        """Sisipkan widget (mis. banner setup) di antara header dan baris tab."""
+        self.layout().insertWidget(1, widget)
+
+    def open_setup_dialog(self) -> None:
+        """Buka dialog setup modul ini (diimplementasi halaman modul)."""
+        return None
+
     def set_tab_visible(self, key: str, visible: bool) -> None:
         if key not in self._tab_buttons:
             return
@@ -173,6 +192,24 @@ class ModuleWorkspaceShell(QWidget):
             for key in self._tab_keys
         ]
 
+    def set_tab_header(self, key: str, text: str) -> None:
+        """Ganti teks h1 untuk tab tertentu (mis. 'Pengaturan Tata Usaha')."""
+        if key not in self._tab_buttons:
+            return
+        self._tab_header_overrides[key] = text
+        if self.current_tab_key() == key:
+            self._sync_header()
+
+    def add_header_action(self, key: str, widget: QWidget) -> None:
+        """Tampilkan ``widget`` di samping h1 hanya saat tab ``key`` aktif."""
+        if key not in self._tab_buttons:
+            return
+        widget.hide()
+        self._header_actions.append((key, widget))
+        self._header_actions_layout.addWidget(widget)
+        if self.current_tab_key() == key:
+            widget.show()
+
     def set_current_tab(self, key: str) -> None:
         """Pindah tab berdasarkan kunci; kunci tidak dikenal diabaikan."""
         if key not in self._tab_buttons:
@@ -184,6 +221,8 @@ class ModuleWorkspaceShell(QWidget):
         self.stack.setCurrentIndex(index)
         self._sync_header()
         self.tab_changed.emit(key)
+        # Sinkronkan sorotan menu sidebar host dengan tab yang aktif.
+        self.nav_changed.emit()
 
     def tab_keys(self) -> List[str]:
         return list(self._tab_keys)
@@ -209,11 +248,15 @@ class ModuleWorkspaceShell(QWidget):
             self.stack.setCurrentIndex(index)
             self._sync_header()
             self.tab_changed.emit(key)
+            # Sinkronkan sorotan menu sidebar host dengan tab yang aktif.
+            self.nav_changed.emit()
 
     def _sync_header(self) -> None:
         key = self.current_tab_key()
-        label = self._tab_labels.get(key) or self._title
+        label = self._tab_header_overrides.get(key) or self._tab_labels.get(key) or self._title
         self._title_label.setText(label)
+        for action_key, widget in self._header_actions:
+            widget.setVisible(action_key == key)
 
     def _back_clicked(self) -> None:
         if self._on_back is not None:

@@ -58,7 +58,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           python -m pip install "pytest>=8.0"
       - name: Run test suite
         env:
@@ -193,7 +193,7 @@ jobs:
         if: ${{ !matrix.pyclipper_from_source }}
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           python -m pip install "pyinstaller==6.22.3"
         shell: bash
 
@@ -202,7 +202,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install --no-binary=pyclipper pyclipper
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
           python -m pip install "pyinstaller==6.22.3"
         shell: bash
 
@@ -213,15 +213,15 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Verify vpk version matches requirements.txt
+      - name: Verify vpk version matches requirements-desktop.txt
         if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
         run: |
-          pinned="$(grep -E '^velopack==' requirements.txt | cut -d= -f3)"
+          pinned="$(grep -E '^velopack==' requirements-desktop.txt | cut -d= -f3)"
           if [ "$pinned" != "${{ env.VPEL }}" ]; then
-            echo "GAGAL: env.VPEL=${{ env.VPEL }} tidak sama dengan velopack==$pinned di requirements.txt"
+            echo "GAGAL: env.VPEL=${{ env.VPEL }} tidak sama dengan velopack==$pinned di requirements-desktop.txt"
             exit 1
           fi
-          echo "vpk dikunci ke versi $pinned (sama dengan requirements.txt)"
+          echo "vpk dikunci ke versi $pinned (sama dengan requirements-desktop.txt)"
         shell: bash
 
       - name: Install vpk (versi sama dengan paket velopack)
@@ -230,6 +230,28 @@ jobs:
           dotnet tool install -g vpk --version ${{ env.VPEL }}
           dotnet tool list -g | grep -i vpk
           $HOME/.dotnet/tools/vpk --help > /dev/null
+        shell: bash
+
+      # Client ID/secret OAuth Google ditanam ke modul build yang di-ignore.
+      # Nilai tidak pernah dicetak; PR dari fork mendapat nilai kosong (fitur
+      # Google nonaktif) dan jalur Apps Script tetap bekerja.
+      - name: Embed Google OAuth client from GitHub Secrets
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: python packaging/embed_google_credentials.py
+        shell: bash
+
+      - name: Verify Google build config is not tracked by git
+        run: |
+          if git ls-files --error-unmatch core/engine/_google_build_config.py >/dev/null 2>&1; then
+            echo "ERROR: core/engine/_google_build_config.py tidak boleh di-commit"
+            exit 1
+          fi
+          git check-ignore -q core/engine/_google_build_config.py || {
+            echo "ERROR: core/engine/_google_build_config.py harus diabaikan .gitignore"
+            exit 1
+          }
         shell: bash
 
       - name: Build with PyInstaller (onedir)
@@ -324,9 +346,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          deb="$(ls releases/ocr-arsip_*_${{ matrix.deb_arch }}.deb)"
+          deb="$(realpath "$(ls releases/ocr-arsip_*_${{ matrix.deb_arch }}.deb)")"
           test -f "$deb"
-          sudo dpkg -i "$deb"
+          # apt-get (bukan dpkg -i) agar dependensi paket ikut diselesaikan,
+          # sama seperti jalur pembaruan .deb di aplikasi.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb"
           installed_version="$(dpkg-query -W -f='${Version}' ocr-arsip)"
           case "$installed_version" in
             "${{ needs.version.outputs.version }}"*) ;;
@@ -337,7 +361,7 @@ jobs:
           export XDG_DATA_HOME="$(mktemp -d)"
           export OCR_ARSIP_DISABLE_KEYRING=1
           /opt/ocr-arsip/OCRArsip --smoke
-          sudo dpkg -r ocr-arsip
+          sudo apt-get remove -y ocr-arsip
 
       - name: Smoke test the built app
         run: |
@@ -350,11 +374,14 @@ jobs:
         shell: bash
 
       - name: Upload build artifacts
-        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
+        # Build PR / build_only juga diunggah agar hasil build Windows/Linux
+        # bisa diperiksa tanpa menerbitkan rilis.
         uses: actions/upload-artifact@v4
         with:
           name: ocr-arsip-${{ matrix.artifact_suffix }}-${{ needs.version.outputs.tag }}
-          path: releases/**
+          path: |
+            dist/OCRArsip/**
+            releases/**
           if-no-files-found: error
 
       - name: Ringkasan build ARM gagal
@@ -560,7 +587,7 @@ jobs:
               printf '%s\n' ""
               printf '%s\n' "- Paket **Windows ARM64** dan **Linux ARM64** (\`.deb\` arm64) bersifat eksperimental dan **belum diuji di perangkat asli**."
               printf '%s\n' "- Paket **x64** tetap jalur utama dan wajib untuk rilis."
-              printf '%s\n' "- Pembaruan \`.deb\` memeriksa GitHub Releases, mengunduh sesuai arsitektur, memverifikasi checksum SHA-256, lalu memasang via \`pkexec\` (tanpa Velopack)."
+              printf '%s\n' "- Pembaruan \`.deb\` memeriksa GitHub Releases, mengunduh sesuai arsitektur, memverifikasi checksum SHA-256, lalu memasang via \`pkexec\` + \`apt-get\` (tanpa Velopack)."
             fi
           } > release-notes.md
           gh release edit "$tag" --notes-file release-notes.md

@@ -14,7 +14,6 @@ os.environ.setdefault("OCR_ARSIP_DISABLE_KEYRING", "1")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from modules.tu import service as tu_service  # noqa: E402
-from ui.pages.tu.dashboard_tab import TuDashboardTab  # noqa: E402
 from ui.pages.tu.new_job_dialog import NewJobDialog  # noqa: E402
 from ui.pages.tu.saved_rows_tab import TuSavedRowsTab  # noqa: E402
 from ui.pages.tu.tasks_tab import TuTasksTab  # noqa: E402
@@ -172,26 +171,6 @@ class TuUiHeadlessTests(unittest.TestCase):
             self.addCleanup(p.stop)
         return patches
 
-    def test_dashboard_renders_counts_and_recent_jobs(self) -> None:
-        self._start_patches()
-        tab = TuDashboardTab()
-        self.addCleanup(tab.deleteLater)
-
-        self.assertIn("2", tab.jobs_count_label.text())
-        self.assertIn("1", tab.pending_label.text())  # hanya job-1 berstatus review
-        self.assertEqual(tab.recent_list.count(), 2)
-
-        requests: list[tuple[str, bool]] = []
-        tab.new_job_requested.connect(lambda: requests.append(("new", True)))
-        tab.view_tasks_requested.connect(lambda: requests.append(("tasks", True)))
-        tab.open_job_requested.connect(lambda jid: requests.append((jid, True)))
-
-        tab.new_job_button().click()
-        tab.view_tasks_button().click()
-        first_recent = tab.recent_list.item(0)
-        tab._open_recent_job(first_recent)
-        self.assertEqual(requests, [("new", True), ("tasks", True), ("job-1", True)])
-
     def test_new_job_dialog_flags_duplicate_drive_id_and_accepts_local_pdfs(self) -> None:
         self._start_patches()
         dialog = NewJobDialog()
@@ -206,7 +185,8 @@ class TuUiHeadlessTests(unittest.TestCase):
         dialog._rows[1].url_edit.setText("https://drive.google.com/file/d/abc123DEF45ghij/view?usp=sharing")
         dialog._validate_entries()
         self.assertTrue(dialog.has_duplicate_warning())
-        self.assertFalse(dialog._next_btn.isEnabled())
+        self.assertIn("DILEWATI", dialog.duplicate_warning.text())
+        self.assertTrue(dialog._next_btn.isEnabled())
 
         # ubah baris kedua ke ID berbeda -> peringatan hilang
         dialog._rows[1].url_edit.setText("https://drive.google.com/file/d/xyz987XYZ65ghij/view")
@@ -448,9 +428,9 @@ class TuUiHeadlessTests(unittest.TestCase):
             doc.close()
 
         patches = [
-            patch("src.drive_fetcher.CACHE_DIR", root),
+            patch("core.engine.drive_fetcher.CACHE_DIR", root),
             patch.object(tu_service, "get_job", return_value=dict(REVIEW_JOB)),
-            patch("src.dib_export.load_master_data", return_value={"classifications": []}),
+            patch("core.engine.dib_export.load_master_data", return_value={"classifications": []}),
             patch(
                 "ui.pages.tu.review_tab.load_settings",
                 return_value={
@@ -577,8 +557,8 @@ class TuUiHeadlessTests(unittest.TestCase):
 
             saved: list[dict] = []
             patches = [
-                patch("src.skills_store.SKILL_FILE", skill),
-                patch("src.skills_store.DEFAULT_SKILL_FILE", default_skill),
+                patch("core.engine.skills_store.SKILL_FILE", skill),
+                patch("core.engine.skills_store.DEFAULT_SKILL_FILE", default_skill),
                 patch(
                     "ui.pages.tu.settings_tab.load_public_settings",
                     return_value=dict(DEFAULT_SETTINGS),
@@ -609,6 +589,67 @@ class TuUiHeadlessTests(unittest.TestCase):
             tab.reset_skill()
             self.assertEqual(skill.read_text(encoding="utf-8"), content)
 
+    def test_tu_settings_master_card_saves_source_and_refresh(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from core.settings import DEFAULT_SETTINGS
+        from ui.pages.tu.settings_tab import TuSettingsTab
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            skill = root / "skill.md"
+            default_skill = root / "default-skill.md"
+            content = "---\ndescription: skill uji\n---\nPrompt bawaan."
+            skill.write_text(content, encoding="utf-8")
+            default_skill.write_text(content, encoding="utf-8")
+            master_file = root / "master.xlsx"
+
+            saved: list[dict] = []
+            patches = [
+                patch("core.engine.skills_store.SKILL_FILE", skill),
+                patch("core.engine.skills_store.DEFAULT_SKILL_FILE", default_skill),
+                patch(
+                    "ui.pages.tu.settings_tab.load_public_settings",
+                    return_value=dict(DEFAULT_SETTINGS),
+                ),
+                patch(
+                    "ui.pages.tu.settings_tab.save_settings",
+                    side_effect=lambda s: saved.append(dict(s)) or s,
+                ),
+                patch("ui.pages.tu.settings_tab.MASTER_XLSX_FILE", master_file),
+            ]
+            for p in patches:
+                p.start()
+            self.addCleanup(lambda: [p.stop() for p in reversed(patches)])
+
+            tab = TuSettingsTab()
+            self.addCleanup(tab.deleteLater)
+            self.assertEqual(tab.master_updated_edit.text(), "Belum ada")
+
+            # Kartu master: pilih sumber, unit, dan lokasi lalu simpan.
+            tab.master_source_combo.setCurrentIndex(1)
+            tab.default_unit_edit.setText("Tata Usaha")
+            tab.default_location_edit.setText("Drive Kesekretariatan")
+            tab.save_master_card()
+            self.assertEqual(saved[-1]["tu_master_source"], "sheets")
+            self.assertEqual(saved[-1]["default_unit"], "Tata Usaha")
+            self.assertEqual(saved[-1]["default_location"], "Drive Kesekretariatan")
+            self.assertIn("tersimpan", tab.status_label.text())
+
+            # Perbarui master saat sumber Google: integrasi belum tersedia.
+            tab.refresh_master_source()
+            self.assertIn("belum tersedia", tab.status_label.text())
+
+            # Perbarui master xlsx tanpa file: pesan kegagalan.
+            tab.master_source_combo.setCurrentIndex(0)
+            with patch(
+                "ui.pages.tu.settings_tab.load_master_data",
+                side_effect=FileNotFoundError("master hilang"),
+            ):
+                tab.refresh_master_source()
+            self.assertIn("Gagal memuat ulang master", tab.status_label.text())
+
     # ------------------------------------------------------------------
     # Task 6: TuPage shell
     # ------------------------------------------------------------------
@@ -622,7 +663,7 @@ class TuUiHeadlessTests(unittest.TestCase):
         self.addCleanup(page.deleteLater)
         self.assertIsInstance(page, ModuleWorkspaceShell)
         self.assertEqual(
-            page.tab_keys(), ["dashboard", "tasks", "review", "saved", "settings"]
+            page.tab_keys(), ["tasks", "review", "data", "settings"]
         )
 
         page.open_job_by_id("job-1")
@@ -636,6 +677,28 @@ class TuUiHeadlessTests(unittest.TestCase):
 
         page.review_tab.back_requested.emit()
         self.assertEqual(page.current_tab_key(), "tasks")
+
+    def test_tu_page_header_actions_and_settings_h1(self) -> None:
+        from ui.pages.tu_page import TuPage
+
+        self._start_patches()
+        self._make_review_env()
+        page = TuPage()
+        self.addCleanup(page.deleteLater)
+        page.set_sidebar_hosted(True)
+
+        self.assertEqual(page.current_tab_key(), "tasks")
+        self.assertEqual(page._title_label.text(), "Tugas")
+        self.assertEqual(page.new_task_btn.text(), "＋ Tugas baru")
+        self.assertFalse(page.new_task_btn.isHidden())
+
+        page.set_current_tab("settings")
+        self.assertEqual(page._title_label.text(), "Pengaturan Tata Usaha")
+        self.assertTrue(page.new_task_btn.isHidden())
+
+        page.set_current_tab("data")
+        self.assertEqual(page._title_label.text(), "Data")
+        self.assertTrue(page.new_task_btn.isHidden())
 
     # ------------------------------------------------------------------
     # Baris Tersimpan: pilih baris & salin TSV terpilih

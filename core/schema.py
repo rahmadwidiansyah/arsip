@@ -20,7 +20,7 @@ from sqlalchemy.engine import Engine
 logger = logging.getLogger("ocr-arsip.schema")
 
 # Versi skema saat ini. Naikkan 1 untuk tiap perubahan struktur skema.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 5
 
 
 def get_schema_version(engine: Engine) -> int:
@@ -71,8 +71,14 @@ def migrate_schema(
         try:
             restore_backup_archive(backup_path)
             logger.warning("Backup skema dipulihkan dari: %s", backup_path)
-        except Exception:  # noqa: BLE001
+        except Exception as restore_exc:  # noqa: BLE001
             logger.exception("Pulihkan backup skema juga gagal.")
+            raise RuntimeError(
+                "Migrasi skema gagal dan pemulihan backup juga gagal. "
+                f"Arsip backup: {backup_path}"
+            ) from restore_exc
+        # Migrasi gagal setelah backup dipulihkan: jangan lanjut dengan
+        # anggapan skema sudah mutakhir; pemanggil harus melaporkan gagal.
         raise
     logger.info("Skema dimigrasi ke versi %s (user_version).", target)
     return str(backup_path)

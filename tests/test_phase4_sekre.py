@@ -167,7 +167,7 @@ class SekreAcceptanceTests(unittest.TestCase):
             self.addCleanup(p.stop)
 
         # create tables on temp engine
-        from modules.sekre.models import SekreBundle, SekreItem
+        from core.sekre_models import SekreBundle, SekreItem
         SekreBundle.__table__.create(bind=eng, checkfirst=True)
         SekreItem.__table__.create(bind=eng, checkfirst=True)
 
@@ -180,6 +180,10 @@ class SekreAcceptanceTests(unittest.TestCase):
             # agenda/nomor surat
             self.assertIn(str(sample["common"]["agenda_number"]), kk.split("\t")[1])  # kolom B
             self.assertIn(sample["common"]["kode_klasifikasi"], dib)
+            # Placeholder "-" pada TSV tetap "-" (bukan "'-").
+            self.assertEqual(kk.split("\t")[6], "-")  # kolom G lampiran
+            self.assertNotIn("'-", kk)
+            self.assertNotIn("'-", dib)
 
             # nomor surat normalized (sample 1900 has spaces)
             if sample["name"] == "1900":
@@ -220,7 +224,7 @@ class SekreAcceptanceTests(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        from modules.sekre.models import SekreBundle, SekreItem
+        from core.sekre_models import SekreBundle, SekreItem
         SekreBundle.__table__.create(bind=eng, checkfirst=True)
         SekreItem.__table__.create(bind=eng, checkfirst=True)
 
@@ -383,7 +387,7 @@ class SekreCheckboxTests(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        from modules.sekre.models import SekreBundle, SekreItem
+        from core.sekre_models import SekreBundle, SekreItem
         SekreBundle.__table__.create(bind=eng, checkfirst=True)
         SekreItem.__table__.create(bind=eng, checkfirst=True)
 
@@ -580,101 +584,97 @@ class SekreUiTests(unittest.TestCase):
         return sekre_service
 
     # ------------------------------------------------------------------
-    def test_sekre_page_has_four_tabs_and_runs_process_pdf_async(self) -> None:
-        import pymupdf
+    def test_sekre_tasks_uses_new_job_dialog_and_queue_without_old_source_form(self) -> None:
+        from PySide6.QtWidgets import QLabel, QPushButton
 
         from ui.pages.sekre_page import SekrePage
         from ui.widgets.module_shell import ModuleWorkspaceShell
 
-        root = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: shutil.rmtree(str(root), ignore_errors=True))
-        pdf = root / "sekre-test.pdf"
-        doc = pymupdf.open()
-        try:
-            for _ in range(2):
-                doc.new_page()
-            doc.save(pdf)
-        finally:
-            doc.close()
-
-        process_result = {
-            "ok": True,
-            "ocr_meta": {"total_pages": 2, "scan_pages": 1},
-            "result": {"review_flags": ["nomor agenda samar"]},
-            "bundle": dict(self.BUNDLE_1898),
-        }
+        jobs = [
+            {
+                "id": "sekre-fail",
+                "module": "sekre",
+                "name": "Gagal diulang",
+                "status": "failed",
+                "stage": "ocr",
+                "progress": 0,
+                "error": "OCR error",
+                "created_at": 1.0,
+            }
+        ]
         from modules.sekre.service import service as sekre_service
-        process_patch = patch.object(sekre_service, "process_pdf", return_value=process_result)
-        self._start_service_patches((process_patch,))
-        captured: dict = {}
 
-        def fake_submit(fn, **kwargs):
-            captured["fn"] = fn
-            captured["kwargs"] = kwargs
-            return MagicMock()
-
-        patcher = patch("ui.pages.sekre.tasks_tab.submit_task", fake_submit)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
+        self._start_service_patches((
+            patch.object(sekre_service, "list_jobs", return_value=jobs),
+        ))
         page = SekrePage()
         self.addCleanup(page.deleteLater)
+        try:
+            page.tasks_tab._timer.stop()
+        except Exception:  # noqa: BLE001
+            pass
         self.assertIsInstance(page, ModuleWorkspaceShell)
         self.assertEqual(page.tab_keys(), ["tasks", "review", "data", "settings"])
         self.assertEqual(page.current_tab_key(), "tasks")
 
-        page.tasks_tab.source_edit.setText(str(pdf))
-        page.tasks_tab.process()
-        self.assertTrue(page.tasks_tab.is_busy())
-        self.assertIn("fn", captured)
+        # Form lama "Sumber dokumen PDF" sudah dihapus; CTA resmi ada di header.
+        self.assertFalse(hasattr(page.tasks_tab, "source_edit"))
+        self.assertFalse(hasattr(page.tasks_tab, "process_btn"))
+        self.assertFalse(hasattr(page.tasks_tab, "pick_pdf"))
+        texts = [label.text() for label in page.tasks_tab.findChildren(QLabel)]
+        self.assertFalse(any("Sumber dokumen PDF" in text for text in texts))
+        self.assertEqual(page.new_task_btn.text(), "＋ Tugas baru")
+        self.assertFalse(page.new_task_btn.isHidden())
+        self.assertIn("Tugas baru", page.tasks_tab.empty_label.text())
 
-        result = captured["fn"]()
-        self.assertEqual(result["ocr_meta"]["total_pages"], 2)
-        captured["kwargs"]["on_success"](result)
-        captured["kwargs"]["on_finished"]()
-        self.assertFalse(page.tasks_tab.is_busy())
-        self.assertEqual(page.current_tab_key(), "review")
-        self.assertEqual(page.review_tab.agenda_edit.text(), "1898")
-        self.assertEqual(page.review_tab.viewer.page_count(), 2)
-        self.assertIn("nomor agenda samar", page.review_tab.flags_text())
-        # Hasil proses sekarang dipersist ke DB (auto-save), jadi tidak lagi
-        # berupa sesi in-memory; riwayat menampilkan baris "Perlu review".
-        self.assertEqual(page.tasks_tab.session_count(), 0)
-        self.assertEqual(page.tasks_tab.tasks_table.item(0, 1).text(), "1898")
+        # "+ Tugas baru" memakai dialog bersama modul Sekre dan menambah antrean.
+        created: list[dict] = []
+        page.tasks_tab.jobs_created.connect(lambda items: created.extend(items))
+        fake_dialog = MagicMock()
+        fake_dialog.exec.return_value = True
+        fake_dialog.created_jobs.return_value = [{"id": "baru", "module": "sekre"}]
+        with patch("ui.widgets.new_job_dialog.NewJobDialog", return_value=fake_dialog) as ctor:
+            page.new_task_btn.click()
+        ctor.assert_called_once()
+        self.assertEqual(ctor.call_args.kwargs.get("module"), "sekre")
+        self.assertEqual(created, [{"id": "baru", "module": "sekre"}])
+        self.assertIn("1 tugas", page.tasks_tab.status_text())
 
-        page.tasks_tab.process()
-        captured["fn"]()
-        captured["kwargs"]["on_error"]("gagal OCR")
-        captured["kwargs"]["on_finished"]()
-        self.assertFalse(page.tasks_tab.is_busy())
-        self.assertIn("gagal OCR", page.tasks_tab.status_text())
-        self.assertEqual(page.tasks_tab.tasks_table.item(0, 3).text(), "")
-        # Drag & drop PDF lokal mengisi source_edit
-        from PySide6.QtCore import QMimeData, QPointF, QUrl, Qt
-        from PySide6.QtGui import QDragEnterEvent, QDropEvent
+        # Tugas gagal di antrean bisa diulang lewat aksi tabel.
+        self.assertEqual(page.tasks_tab.tasks_table.rowCount(), 1)
+        with patch.object(sekre_service, "retry_job", return_value=dict(jobs[0])) as retry:
+            page.tasks_tab._on_entry_action(
+                {"kind": "job", "job_id": "sekre-fail", "job_status": "failed"}
+            )
+        retry.assert_called_once_with("sekre-fail")
+        self.assertIn("diantrekan ulang", page.tasks_tab.status_text().lower())
+        buttons = page.tasks_tab.tasks_table.cellWidget(0, 4).findChildren(QPushButton)
+        self.assertEqual([b.text() for b in buttons], ["Ulangi"])
 
-        mime = QMimeData()
-        mime.setUrls([QUrl.fromLocalFile(str(pdf))])
-        enter_ev = QDragEnterEvent(
-            QPointF(10, 10).toPoint(),
-            Qt.DropAction.CopyAction,
-            mime,
-            Qt.MouseButton.LeftButton,
-            Qt.KeyboardModifier.NoModifier,
-        )
-        page.tasks_tab.dragEnterEvent(enter_ev)
-        self.assertTrue(enter_ev.isAccepted())
-        page.tasks_tab.source_edit.clear()
-        drop_ev = QDropEvent(
-            QPointF(10, 10),
-            Qt.DropAction.CopyAction,
-            mime,
-            Qt.MouseButton.LeftButton,
-            Qt.KeyboardModifier.NoModifier,
-        )
-        page.tasks_tab.dropEvent(drop_ev)
-        self.assertTrue(drop_ev.isAccepted())
-        self.assertEqual(page.tasks_tab.source_edit.text(), str(pdf))
+    def test_sekre_page_header_actions_and_settings_h1(self) -> None:
+        from ui.pages.sekre.data_tab import SekreDataTab
+        from ui.pages.sekre.settings_tab import SekreSettingsTab
+        from ui.pages.sekre_page import SekrePage
+
+        with (
+            patch.object(SekreDataTab, "refresh"),
+            patch.object(SekreSettingsTab, "refresh"),
+        ):
+            page = SekrePage()
+            self.addCleanup(page.deleteLater)
+        page.set_sidebar_hosted(True)
+
+        self.assertEqual(page.current_tab_key(), "tasks")
+        self.assertEqual(page._title_label.text(), "Tugas")
+        self.assertFalse(page.new_task_btn.isHidden())
+
+        page.set_current_tab("settings")
+        self.assertEqual(page._title_label.text(), "Pengaturan Sekretariat")
+        self.assertTrue(page.new_task_btn.isHidden())
+
+        page.set_current_tab("tasks")
+        self.assertEqual(page._title_label.text(), "Tugas")
+        self.assertFalse(page.new_task_btn.isHidden())
 
     def test_sekre_review_exposes_persisted_metadata_and_deletes_selected_item(self) -> None:
         from ui.pages.sekre.review_tab import SekreReviewTab
@@ -726,7 +726,7 @@ class SekreUiTests(unittest.TestCase):
 
     # ------------------------------------------------------------------
     def test_sekre_data_tab_exports_kk_and_dib_tsv_with_separator(self) -> None:
-        from modules.sekre.models import SekreBundle, SekreItem
+        from core.sekre_models import SekreBundle, SekreItem
         from ui.pages.sekre.data_tab import SekreDataTab
 
         factory, root = _make_temp_db(self)
@@ -795,7 +795,7 @@ class SekreUiTests(unittest.TestCase):
     def test_sekre_save_updates_existing_bundle_and_sheets_client(self) -> None:
         from modules.sekre import sheets_client
         from modules.sekre.formulas import build_dib_formulas, build_kk_classification_formula
-        from modules.sekre.models import SekreBundle, SekreItem
+        from core.sekre_models import SekreBundle, SekreItem
         from ui.pages.sekre.review_tab import SekreReviewTab
 
         factory, _root = _make_temp_db(self)
@@ -857,6 +857,43 @@ class SekreUiTests(unittest.TestCase):
         # Hapus bundle berjalan bersih.
         self.assertTrue(sekre_service.delete_bundle(first["bundle_id"]))
         self.assertEqual(sekre_service.list_bundles(), [])
+
+    def test_sekre_settings_tab_menyimpan_baris_contoh_dropdown(self) -> None:
+        from ui.pages.sekre.settings_tab import SekreSettingsTab
+
+        settings = {
+            "sekre_uraian_disposisi_nomor": "nomor_surat",
+            "sekre_sheet_kk_example_row": 4,
+            "sekre_sheet_dib_example_row": 20,
+        }
+        saved: Dict[str, Any] = {}
+        skill = {"name": "skill", "description": "uji", "content": "prompt"}
+        self._start_service_patches((
+            patch(
+                "ui.pages.sekre.settings_tab.load_settings",
+                return_value=settings,
+            ),
+            patch(
+                "ui.pages.sekre.settings_tab.save_settings",
+                side_effect=lambda s: saved.update(s) or True,
+            ),
+            patch("ui.pages.sekre.settings_tab.read_skill", return_value=skill),
+        ))
+        tab = SekreSettingsTab()
+        self.addCleanup(tab.deleteLater)
+        self.assertEqual(tab.sheet_kk_example_spin.value(), 4)
+        self.assertEqual(tab.sheet_dib_example_spin.value(), 20)
+        tab.sheet_kk_example_spin.setValue(5)
+        tab.sheet_dib_example_spin.setValue(22)
+        tab.save_defaults()
+        self.assertEqual(saved.get("sekre_sheet_kk_example_row"), 5)
+        self.assertEqual(saved.get("sekre_sheet_dib_example_row"), 22)
+        # Bawaan saat pengaturan lama belum punya kunci: baris 2 dan 17.
+        settings.clear()
+        settings["sekre_uraian_disposisi_nomor"] = "nomor_surat"
+        tab.refresh()
+        self.assertEqual(tab.sheet_kk_example_spin.value(), 2)
+        self.assertEqual(tab.sheet_dib_example_spin.value(), 17)
 
     def test_sekre_settings_tab_shows_and_saves_skill_prompt(self) -> None:
         from ui.pages.sekre.settings_tab import SekreSettingsTab

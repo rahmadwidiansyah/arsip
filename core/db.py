@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from typing import Optional
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
@@ -20,6 +21,7 @@ class Base(DeclarativeBase):
 
 # Data permanen pengguna: tidak boleh terhapus oleh pembersihan job/cache.
 PERMANENT_TABLES = (
+    "documents",
     "dib_rows",
     "ai_index2_entries",
     "ai_accounts",
@@ -40,16 +42,14 @@ _init_db_in_progress = False
 
 
 def _resolve_database_url() -> str:
+    """URL database dari ``DATABASE_URL``, jatuh ke SQLite lokal bila kosong.
+
+    Aplikasi desktop memakai SQLite. ``DATABASE_URL`` dipertahankan agar
+    instalasi server (Fase 7+) dapat memakai PostgreSQL tanpa mengubah kode.
+    """
     raw = (os.environ.get("DATABASE_URL") or "").strip()
     if not raw:
         return f"sqlite:///{SQLITE_PATH}"
-
-    # Kompatibilitas container web lama; akan dihapus pada Fase 3.
-    if os.environ.get("IN_DOCKER", "").lower() in {"1", "true", "yes"}:
-        for host in ("@localhost", "@127.0.0.1"):
-            if host in raw:
-                raw = raw.replace(host, "@host.docker.internal", 1)
-                break
     return raw
 
 
@@ -75,14 +75,23 @@ if IS_SQLITE:
         cursor.close()
 
 
-def _migrate_jobs_columns() -> None:
-    inspector = inspect(engine)
-    if "jobs" not in inspector.get_table_names():
+def _ensure_column(engine_: Engine, table: str, column: str, ddl: str) -> None:
+    inspector = inspect(engine_)
+    if table not in inspector.get_table_names():
         return
-    existing = {column["name"] for column in inspector.get_columns("jobs")}
-    if "routing" not in existing:
-        with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE jobs ADD COLUMN routing TEXT"))
+    existing = {col["name"] for col in inspector.get_columns(table)}
+    if column not in existing:
+        with engine_.begin() as connection:
+            connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+
+
+def _migrate_jobs_columns(engine_: Optional[Engine] = None) -> None:
+    target = engine_ or engine
+    _ensure_column(target, "jobs", "task_label", "VARCHAR(512) DEFAULT '' NOT NULL")
+    _ensure_column(target, "jobs", "routing", "TEXT")
+    _ensure_column(target, "jobs", "module", "TEXT NOT NULL DEFAULT 'tu'")
+    for table in ("jobs", "dib_rows", "review_corrections"):
+        _ensure_column(target, table, "document_id", "INTEGER")
 
 
 def init_db() -> None:
@@ -92,20 +101,26 @@ def init_db() -> None:
     _init_db_in_progress = True
     try:
         # Impor model lama agar seluruh tabel terdaftar pada Base yang sama.
-        from src import jobs  # noqa: F401
-        from src import notifications  # noqa: F401
-        from src.llm.pool import models  # noqa: F401
+        from core.engine import jobs  # noqa: F401
+        from core.engine import notifications  # noqa: F401
+        from core.engine.llm.pool import models  # noqa: F401
+        from core import documents as _documents  # noqa: F401
 
         def _steps(engine_, current: int) -> int:
             # DDL idempoten: buat tabel + tambahkan kolom yang hilang.
             Base.metadata.create_all(bind=engine_)
-            _migrate_jobs_columns()
-            try:
-                from modules.sekre.service import service as sekre_service
+            _migrate_jobs_columns(engine_)
+            # Tabel Sekre kini bagian inti: tidak ada lagi impor modul/UI dari
+            # lapisan database. Kegagalan migrasi tetap tidak ditelan.
+            from .sekre_schema import ensure_sekre_tables
 
-                sekre_service.ensure_tables()
-            except Exception:  # noqa: BLE001
-                logger.exception("Migrasi kolom sekre gagal (ditangani terpisah).")
+            ensure_sekre_tables(engine_)
+            factory = sessionmaker(
+                bind=engine_, autoflush=False, expire_on_commit=False
+            )
+            # Kegagalan migrasi tidak boleh ditelan: backup otomatis akan
+            # dipulihkan dan aplikasi diberi tahu agar migrasi dicoba lagi.
+            _documents.migrate_legacy_documents(session_factory=factory)
             from core.schema import SCHEMA_VERSION
 
             return SCHEMA_VERSION
@@ -137,3 +152,7 @@ def table_counts(session_factory=None) -> dict[str, int]:
                 session.execute(text(f'SELECT COUNT(*) FROM "{table}"')).scalar() or 0
             )
         return counts
+
+
+# Daftarkan model Document pada Base yang sama untuk semua pemakai.
+from . import documents as _documents  # noqa: E402,F401

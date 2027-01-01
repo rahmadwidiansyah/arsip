@@ -39,7 +39,7 @@ def bootstrap_application(
     if migrate_secrets is None:
         from .migrations import migrate_legacy_secrets as migrate_secrets  # type: ignore[no-redef]
     if recover_jobs is None:
-        from src.jobs import recover_orphaned_running_jobs as recover_jobs  # type: ignore[no-redef]
+        from core.engine.jobs import recover_orphaned_running_jobs as recover_jobs  # type: ignore[no-redef]
     if check_master is None:
         check_master = check_master_reference
 
