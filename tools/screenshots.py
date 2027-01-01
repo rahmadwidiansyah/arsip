@@ -640,6 +640,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         shot("beranda")
 
         # --- Pengaturan Global (4 tab) ---
+        from PySide6.QtWidgets import QScrollArea
+
         window.set_current_page("settings")
         _settle(app)
         settings_page = window.settings_page
@@ -649,6 +651,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             settings_page.tabs.setCurrentIndex(idx)
             _settle(app)
             shot(f"pengaturan-{name}")
+
+        # Kartu Google kini di tab Tampilan: ambil bagian atas tab itu.
+        settings_page.tabs.setCurrentIndex(3)
+        _settle(app)
+        settings_scroll = settings_page.findChild(QScrollArea)
+        google_card = getattr(settings_page, "google_card", None)
+        if settings_scroll is not None and google_card is not None:
+            _scroll_to(settings_scroll, 0)
+            _settle(app)
+            shot("pengaturan-google")
 
         # --- Modul Tata Usaha ---
         window.open_module("tu")
@@ -671,7 +683,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         tu_page.set_current_tab("settings")
         _settle(app)
         shot("tu-pengaturan")
-        from PySide6.QtWidgets import QScrollArea
 
         tu_scroll = tu_page.settings_tab.findChild(QScrollArea)
         if tu_scroll is not None:
@@ -707,14 +718,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         sekre_page.set_current_tab("settings")
         _settle(app)
         shot("sekre-pengaturan")
-        google_card = getattr(sekre_page.settings_tab, "google_card", None)
-        if google_card is not None:
-            sekre_scroll = sekre_page.settings_tab.findChild(QScrollArea)
-            if sekre_scroll is not None:
-                _scroll_to(sekre_scroll, max(0, google_card.y() - 24))
-                _settle(app)
-                shot("sekre-pengaturan-google")
-                _scroll_to(sekre_scroll, 0)
 
         # --- Modul Humas (placeholder) ---
         window.open_module("humas")

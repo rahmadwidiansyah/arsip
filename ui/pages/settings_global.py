@@ -45,6 +45,7 @@ from core.engine.ocr_processor import _get_ocr_engine
 from ui.async_utils import FunctionTask, submit_task
 from ui.pages.ai_account_dialog import AccountDialog
 from ui.theme import ROW_HEIGHT, active_palette, apply_theme
+from ui.widgets.google_connection import GoogleConnectionCard
 
 
 def _set_tone(widget: QWidget, tone: str) -> None:
@@ -497,6 +498,8 @@ class SettingsGlobalPage(QWidget):
         self.load_routing()
         self.refresh_telegram()
         self.refresh_theme_tab()
+        if hasattr(self, "google_card"):
+            self.google_card.refresh()
 
     def refresh_accounts(self, select_id: Optional[int] = None) -> None:
         previous = select_id
@@ -1053,6 +1056,11 @@ class SettingsGlobalPage(QWidget):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 16, 0, 0)
         layout.setSpacing(16)
+
+        # Koneksi Google (OAuth + Sheets API) milik aplikasi: satu koneksi
+        # dipakai lintas modul, jadi dikelola di Pengaturan Global.
+        self.google_card = GoogleConnectionCard()
+        layout.addWidget(self.google_card)
 
         theme_card = QFrame()
         theme_card.setProperty("card", True)

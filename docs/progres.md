@@ -375,6 +375,26 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   lama dihapus. Test baru `tests/test_fase4_app_icon.py` (4 test). Suite:
   **344 lulus**, 1 warning, `ruff check .` bersih.
 
+- 2027-01-01 Perbaikan UI Google (rilis v0.3.2, lanjutan keluhan AppImage
+  v0.3.1): koneksi Google dipindah ke **Pengaturan Global → Tampilan, OCR dan
+  Data** (`ui/widgets/google_connection.py`, `GoogleConnectionCard`). Form
+  Client ID/secret **tidak lagi ditampilkan** karena kredensial ditanam saat
+  build dari GitHub Secrets; form hanya muncul pada build tanpa kredensial
+  (dev/lokal). Kartu di Pengaturan Sekre kini hanya ringkasan status + tombol
+  "Buka Pengaturan Global" (menghapus `google_client_edit`,
+  `google_secret_edit`, `connect_google`, `test_google_access`,
+  `save_google_config`, `disconnect_google` dari `settings_tab.py`).
+  Penyebab "crash" saat klik "Hubungkan Google": `LoopbackServer.wait_result`
+  (busy-wait hingga 180 dtk) dijalankan di thread GUI sehingga jendela
+  membeku; kini seluruh alur OAuth + uji akses berjalan di thread latar
+  (`submit_task`) dengan `on_error`, dan `state` OAuth benar-benar diisi
+  (`expected_state`) sehingga callback tidak selalu ditolak. Gating tombol
+  memakai cache kredensial per `refresh()` agar `textChanged` tidak menyentuh
+  SecretStore tiap ketikan. Test `tests/test_fase5_google_gating.py` ditulis
+  ulang (16 test: penempatan, form tersembunyi, thread latar, error aman,
+  Apps Script tetap aktif). Suite: **351 lulus**, `ruff check .` bersih.
+  BELUM TERVERIFIKASI: OAuth/Sheets Google sungguhan di mesin pengguna.
+
 ## Status akhir sesi (2027-01-01)
 
 - Fase 1–6 selesai; **Fase 7–9 sebagian** (server **eksperimental, belum siap

@@ -182,7 +182,7 @@ def get_access_token(
     if not (client_id and client_secret and refresh):
         raise GoogleAuthError(
             "Belum terhubung ke Google. Lengkapi Client ID dan Client secret "
-            "OAuth lalu hubungkan akun di Pengaturan modul Sekre."
+            "OAuth lalu hubungkan akun di Pengaturan Global."
         )
     data = refresh_access_token(
         client_id,

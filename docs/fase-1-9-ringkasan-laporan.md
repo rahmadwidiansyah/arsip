@@ -190,6 +190,13 @@ Screenshot `sekre-tugas-*` diperbarui setelah form lama dihapus.
   Akses Spreadsheet" **nonaktif** disertai pesan yang mengarahkan ke Apps
   Script; kartu Integrasi Apps Script tetap aktif. Template Apps Script tidak
   dihapus. Uji: `tests/test_fase5_google_gating.py`.
+- **UI Google (v0.3.2)** — kartu "Hubungkan Google" pindah ke **Pengaturan
+  Global → Tampilan, OCR dan Data** (koneksi Google bersifat aplikasi);
+  Pengaturan Sekre hanya menampilkan ringkasan + tombol menuju Pengaturan
+  Global. Form Client ID/secret disembunyikan karena kredensial ditanam saat
+  build (GitHub Secrets); hanya muncul pada build tanpa kredensial. Otorisasi
+  berjalan di thread latar sehingga klik "Hubungkan Google" tidak membekukan
+  jendela. Uji: `tests/test_fase5_google_gating.py`.
 - **Migrasi dari v0.2.0 (poin 6)** — fixture DB dibuat dari tag `v0.2.0`
   (`user_version=3`, data dummy) dan `init_db()` diuji: naik ke versi 5, kolom
   baru tersedia, data lama utuh, migrasi `documents` berjalan, dan idempoten.
