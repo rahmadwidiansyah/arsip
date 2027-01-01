@@ -9,7 +9,8 @@ merge. Koreksi laporan berlaku: akun AI/model/routing **GLOBAL**,
 **BELUM TERVERIFIKASI**; template Apps Script tidak dihapus sebelum Google
 terbukti jalan. Screenshot UI Terang/Gelap disiapkan di akhir.
 
-Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
+Terakhir diperbarui: 2027-01-01 — Fase 1–9, revisi pengguna (poin 1–6),
+screenshot semua halaman, siap push + PR draft.
 
 ## Status fase
 
@@ -25,7 +26,7 @@ Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
 | 7 Server dasar | ✅ 258 test lulus | `7b35601` |
 | 8 Server Sekre + service account | ✅ 293 test lulus | `b8745b2`, `df8901a` |
 | 9 Deploy/backup/panduan | ✅ 312 test lulus | `00d1ce5` |
-| Screenshot & PR | ✅ screenshot siap; PR menyusul | `d472499` |
+| Screenshot & PR | ✅ 34 screenshot Terang/Gelap; PR draft menyusul | `d472499`, `8a0b9d0` |
 
 ## Referensi commit WIP (dipakai ulang selektif, bukan merge)
 
@@ -231,19 +232,43 @@ rilis, panduan pengguna/admin, uji restore berkala (script + test).
   `beranda-dark.png`. Tombol tema memakai siklus
   terang→gelap→sistem (label berubah sesuai mode) — perilaku lama dipertahankan.
 
+- 2027-01-01 Revisi pengguna (poin 3): `368eebc` — baris duplikat di dialog
+  Tugas Baru dilewati dengan peringatan (`DILEWATI`), baris valid lain tetap
+  dibuat (menggantikan blokir batch). Test `tests/test_fase2_duplicate_skip.py`
+  (4 test). BELUM TERVERIFIKASI: keputusan ini menunggu konfirmasi akhir
+  pengguna; perilaku lama memblokir batch sudah tidak dipakai.
+- 2027-01-01 Revisi pengguna (poin 5): `fa7910f`, `c4ca8eb` — tanpa OAuth
+  Client ID, tombol "Hubungkan Google" dan "Uji Akses Spreadsheet" nonaktif
+  dengan pesan yang mengarahkan ke Apps Script; kartu Apps Script tetap
+  aktif dan template tidak dihapus. Test `tests/test_fase5_google_gating.py`
+  (5 test).
+- 2027-01-01 Revisi pengguna (poin 6): `7bced39` — fixture
+  `tests/fixtures/v0.2.0-ocr_arsip.db` dibuat dari tag `v0.2.0` (user_version
+  3, data dummy) dan `tests/test_fase1_migrasi_v020.py` (3 test subprocess
+  `init_db`) memverifikasi user_version 5, kolom baru, data lama, migrasi
+  `documents`, dan idempotensi. Suite: 324 lulus.
+- 2027-01-01 Revisi pengguna (poin 2): `tools/screenshots.py` diperluas —
+  runtime sementara + data rekaan (job TU/Sekre beragam status, baris DIB,
+  bundle KK/DIB, akun AI palsu, Telegram nonaktif, PDF rekaan) dan mengambil
+  17 tampilan × 2 tema = 34 PNG ke `docs/screenshots/` (Beranda; Pengaturan
+  Global 4 tab; TU Tugas/Review/Data/Pengaturan + bagian bawah; Sekre
+  Tugas/Review/Data KK/DIB/Pengaturan + kartu Google; Humas). Perubahan kecil
+  `ui/widgets/module_shell.py`: `set_current_tab` memancarkan `nav_changed`
+  agar sorotan sidebar ikut berpindah. Suite tetap 324 lulus, ruff bersih.
+- 2027-01-01 Revisi pengguna (poin 1): `.github/workflows/release.yml` —
+  upload artifact kini juga berjalan untuk PR dan `workflow_dispatch`
+  `build_only=true`, berisi `dist/OCRArsip/**` dan `releases/**` (`.deb`).
+- 2027-01-01 Revisi pengguna (poin 4): penjelasan systemd+nginx vs Docker
+  Compose+Caddy ditulis di `docs/fase-1-9-ringkasan-laporan.md`; tidak ada
+  perubahan kode deploy.
+
 ## Status akhir sesi (2027-01-01)
 
-- Fase 1–9 selesai di branch `feat/fase-1-sampai-9` (38 commit, HEAD
-  `d594444`). Suite penuh: **312 test lulus**, `ruff check` bersih.
-- Semua commit masih **lokal**; belum di-push ke `origin` atas keputusan
-  pengguna. PR `feat:` akan dibuat setelah push disetujui:
-  ```bash
-  git push -u origin feat/fase-1-sampai-9
-  gh pr create --base main --head feat/fase-1-sampai-9 \
-    --title "feat: Fase 1-9 (dokumen, tugas, setup, UI, Sheets, inti/UI, server, Sekre server, deploy)" \
-    --body-file <isi PR>
-  ```
-- Screenshot akhir (Terang/Gelap): `/tmp/opencode/screenshots-final/beranda-{light,dark}.png`
-  — salin ke lokasi permanen sebelum hilang (folder /tmp).
-- Ringkasan TERVERIFIKASI vs BELUM TERVERIFIKASI ada di bagian akhir file ini
-  dan di `deploy/README.md`.
+- Fase 1–9 selesai di branch `feat/fase-1-sampai-9`; suite penuh **324 test
+  lulus**, `ruff check .` bersih.
+- Screenshot akhir semua halaman (Terang/Gelap) ada di `docs/screenshots/`.
+- Branch di-push ke `origin`, PR dibuka sebagai **DRAFT**; tidak di-merge.
+- Hasil CI PR + build-only Windows/Linux beserta tautan artifact dicatat di
+  laporan PR/ringkasan akhir.
+- Ringkasan TERVERIFIKASI vs BELUM TERVERIFIKASI ada di
+  `docs/fase-1-9-ringkasan-laporan.md` dan `deploy/README.md`.

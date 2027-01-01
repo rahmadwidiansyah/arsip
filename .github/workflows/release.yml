@@ -352,11 +352,14 @@ jobs:
         shell: bash
 
       - name: Upload build artifacts
-        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
+        # Build PR / build_only juga diunggah agar hasil build Windows/Linux
+        # bisa diperiksa tanpa menerbitkan rilis.
         uses: actions/upload-artifact@v4
         with:
           name: ocr-arsip-${{ matrix.artifact_suffix }}-${{ needs.version.outputs.tag }}
-          path: releases/**
+          path: |
+            dist/OCRArsip/**
+            releases/**
           if-no-files-found: error
 
       - name: Ringkasan build ARM gagal

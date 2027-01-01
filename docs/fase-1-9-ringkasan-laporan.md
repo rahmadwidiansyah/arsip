@@ -1,9 +1,10 @@
 # Ringkasan Fase 1–9 — laporan penutup
 
 Branch: `feat/fase-1-sampai-9` (dari `main`, commit `43a9222` updater fix
-disertakan sebagai `a0eb0d4`). Status: **belum di-push**, belum ada PR.
+disertakan sebagai `a0eb0d4`). Pull request dibuka sebagai **DRAFT**; tidak
+di-merge.
 
-Suite akhir: **312 test lulus**, 2 warning (pytest-asyncio loop scope,
+Suite akhir: **324 test lulus**, 2 warning (Starlette TestClient,
 `QDragEnterEvent` deprecated). `ruff check .` bersih.
 
 ## Commit per fase
@@ -11,25 +12,78 @@ Suite akhir: **312 test lulus**, 2 warning (pytest-asyncio loop scope,
 | Fase | Isi | Commit |
 | --- | --- | --- |
 | Pra | Updater fix `43a9222` | `a0eb0d4` |
-| 1 | Migrasi dokumen tidak ditelan, backup dipulihkan | `ca04b0e`, `797f64c` |
-| 2 | Identitas tugas (`task_label`), nama tugas tidak tertimpa | `7e431ce`, `88dfba7` |
+| 1 | Migrasi dokumen tidak ditelan, backup dipulihkan; uji migrasi DB v0.2.0 | `ca04b0e`, `797f64c`, `7bced39` |
+| 2 | Identitas tugas (`task_label`), nama tugas tidak tertimpa; duplikat dilewati | `7e431ce`, `88dfba7`, `368eebc` |
 | 3 | Wizard setup per modul, akun AI tetap global | `94524a9`, `742d7a6` |
 | 4 | Redesain UI, token di `design/tokens.json` | `39d0e9b`…`d36f635`, `7fe642d` |
-| 5 | Google OAuth Desktop PKCE + Sheets API langsung | `d23e79b`, `5a8fd6e`, `58e37ce` |
+| 5 | Google OAuth Desktop PKCE + Sheets API langsung; gating tanpa Client ID | `d23e79b`, `5a8fd6e`, `58e37ce`, `fa7910f`, `c4ca8eb` |
 | 6 | `src/` → `core/engine/`, `desktop/`, batas arsitektur | `4606c1a`, `6fea1ad`, `5b2ca16`, `ba91189`, `113bdd1`, `248a25e` |
 | 7 | Server dasar FastAPI (Argon2, sesi, CSRF, rate-limit, skema portabel) | `7b35601`, `a20bf40` |
 | 8 | Server Sekre + service account + worker antrean | `b8745b2`, `df8901a`, `ef0d2f8` |
 | 9 | Deploy systemd/nginx, backup/restore, panduan | `00d1ce5`, `843b268` |
-| Akhir | Alat screenshot + status | `d472499`, `d594444`, `d21107f` |
+| Akhir | Alat screenshot (semua halaman terang/gelap) + status | `d472499`, `d594444`, `d21107f`, `8a0b9d0` |
+
+## Keputusan atas pertanyaan pengguna
+
+- **Duplikat di dialog Tugas Baru (poin 3)** — baris duplikat **dilewati
+  dengan peringatan** (`DILEWATI`), baris valid lain tetap dibuat (bukan lagi
+  memblokir seluruh batch). Uji: `tests/test_fase2_duplicate_skip.py`.
+- **Google tanpa Client ID (poin 5)** — tombol "Hubungkan Google" dan "Uji
+  Akses Spreadsheet" **nonaktif** disertai pesan yang mengarahkan ke Apps
+  Script; kartu Integrasi Apps Script tetap aktif. Template Apps Script tidak
+  dihapus. Uji: `tests/test_fase5_google_gating.py`.
+- **Migrasi dari v0.2.0 (poin 6)** — fixture DB dibuat dari tag `v0.2.0`
+  (`user_version=3`, data dummy) dan `init_db()` diuji: naik ke versi 5, kolom
+  baru tersedia, data lama utuh, migrasi `documents` berjalan, dan idempoten.
+  Uji: `tests/test_fase1_migrasi_v020.py`.
+- **Screenshot (poin 2)** — semua halaman utama diambil Terang & Gelap dengan
+  data rekaan (34 berkas) di `docs/screenshots/`; dapat dibuat ulang dengan
+  `QT_QPA_PLATFORM=offscreen .venv/bin/python -m tools.screenshots --out docs/screenshots`.
+- **Build-only (poin 1)** — `.github/workflows/release.yml` kini mengunggah
+  artifact juga untuk PR/build_only (`dist/OCRArsip/**` dan `releases/**`),
+  sehingga hasil build Windows/Linux dapat diunduh tanpa menerbitkan rilis.
+
+## Mengapa systemd + nginx, bukan Docker Compose + Caddy (poin 4)
+
+Rekomendasi saat ini **tanpa mengubah kode**:
+
+1. **Konteks PC kantor** — server berjalan di satu PC kantor bersama layanan
+   lain; tim/Dinas sudah familier `systemd` dan `nginx`. Menambah Docker
+   berarti memasang & memelihara runtime container, izin volume, dan
+   pembaruan image. Tidak ada kebutuhan orkestrasi multi-host.
+2. **Unit yang sudah ada** — `ocr-arsip-server.service` memakai
+   `NoNewPrivileges`, `ProtectSystem=strict`, hanya bind ke loopback;
+   `worker` dan `backup` sudah berupa timer systemd. Ini setara batas
+   keamanan container untuk kebutuhan saat ini.
+3. **Backup/restore sederhana** — PostgreSQL & dokumen dipanggil langsung
+   dari host lewat `pg_dump`/`pg_restore` dan folder dokumen; tidak perlu
+   backup volume Docker atau menjembatani pg_dump ke container.
+4. **Caddy vs nginx** — Caddy memang lebih otomatis untuk HTTPS (ACME),
+   tetapi nginx sudah dipahami tim dan konfigurasi TLS/Certbot teruji manual;
+   nginx juga menangani `client_max_body_size 21m`, buffering, dan header
+   keamanan secara eksplisit. Caddy belum diperlukan untuk satu domain internal.
+5. **PostgreSQL native** — instalasi apt/distro sudah menyediakan
+   `postgresql`, `pg_dump`, dan `pg_restore`; memakai container menambah
+   lapisan kerumitan tanpa manfaat fungsional.
+
+**Kapan beralih ke Docker Compose + Caddy**: bila server dipindah ke mesin
+baru yang dikelola tim ops berbasis container, butuh beberapa layanan
+terpisah/lingkungan staging-produksi identik, butuh HTTPS otomatis ACME
+tanpa pengelolaan manual, atau instalasi harus sepenuhnya portabel dipindah
+antar-OS. Perubahan itu tidak dilakukan sekarang.
 
 ## TERVERIFIKASI (diuji otomatis)
 
-- Migrasi dokumen gagal tidak menelan galat; backup otomatis dipulihkan.
-- Nama tugas tidak tertimpa saat sinkronisasi label berkas.
+- Migrasi dokumen gagal tidak menelan galat; backup otomatis dipulihkan;
+  migrasi dari fixture DB v0.2.0 (skema 3 → 5) mempertahankan data lama dan
+  idempoten.
+- Nama tugas tidak tertimpa saat sinkronisasi label berkas; baris duplikat
+  dilewati dengan peringatan dan baris valid lain tetap dibuat.
 - Wizard setup per modul: status `tu_setup_completed`/`sekre_setup_completed`.
 - Token desain sebagai sumber tunggal; jarak kelipatan 4; baris tabel 52px;
   chip radius pil; tema Terang/Gelap.
-- Google OAuth Desktop PKCE + kontrak HTTP Sheets (transport palsu).
+- Google OAuth Desktop PKCE + kontrak HTTP Sheets (transport palsu); tanpa
+  Client ID tombol Google nonaktif sedangkan Apps Script tetap aktif.
 - Batas arsitektur: `core`/`modules` bebas PySide6/UI; `src` hilang;
   `core/db.py` bebas `modules`; migrasi Sekre di `core/sekre_schema.py`
   (Inspector, bukan `PRAGMA table_info`).
@@ -49,6 +103,8 @@ Suite akhir: **312 test lulus**, 2 warning (pytest-asyncio loop scope,
 - Artefak deploy: unit systemd (NoNewPrivileges, ProtectSystem=strict,
   loopback), timer worker/backup, nginx (21 MB, tanpa CORS), contoh env tanpa
   rahasia asli.
+- Screenshot offscreen semua halaman (Beranda, TU, Sekre, Pengaturan Global,
+  Humas) dalam mode Terang & Gelap dengan data rekaan, bukan data pengguna.
 
 ## BELUM TERVERIFIKASI (butuh kredensial/perangkat pengguna)
 
@@ -65,15 +121,11 @@ Suite akhir: **312 test lulus**, 2 warning (pytest-asyncio loop scope,
 6. **Ekstraksi OCR di server** — worker diuji dengan pipeline dipalsukan;
    RapidOCR nyata di server belum dijalankan.
 7. **Updater di perangkat asli** (Windows/AppImage/`.deb`) — menunggu rilis.
-8. **Screenshot di layar fisik** — gambar diambil offscreen
-   (`/tmp/opencode/screenshots-final/beranda-{light,dark}.png`); tampilan di
+8. **Screenshot di layar fisik** — gambar diambil offscreen; tampilan di
    monitor HiDPI/Windows perlu dicek pengguna.
 
 ## Catatan terbuka
 
-- Perilaku duplikat di dialog Tugas Baru (laporan Fase 0 §3.3.4) masih
-  memblokir seluruh batch; menunggu keputusan pengguna apakah cukup
-  memblokir baris yang duplikat.
 - `core/worker.py` masih memanggil `modules.sekre.service` untuk pipeline
   Sekre; dicatat sebagai pengecualian tunggal di
   `tests/test_fase6_architecture.py`.
@@ -81,12 +133,6 @@ Suite akhir: **312 test lulus**, 2 warning (pytest-asyncio loop scope,
   Sheets API terbukti jalan di kantor.
 - Folder `docker/` lama dihapus karena menunjuk `web/`/`run.py` yang tidak ada;
   deploy resmi sekarang `deploy/` (systemd + nginx).
-
-## Perintah PR (setelah push disetujui)
-
-```bash
-git push -u origin feat/fase-1-sampai-9
-gh pr create --base main --head feat/fase-1-sampai-9 \
-  --title "feat: Fase 1-9 — dokumen, tugas, setup, UI, Sheets, inti/UI, server, Sekre server, deploy" \
-  --body-file docs/fase-1-9-ringkasan-laporan.md
-```
+- Artifact build-only/PR berisi `dist/OCRArsip/**` (hasil PyInstaller) dan
+  `releases/**` (`.deb` Linux); paket Velopack tetap hanya dibuat saat rilis
+  sungguhan.
