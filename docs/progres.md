@@ -20,8 +20,7 @@ Terakhir diperbarui: 2027-01-01 — baru mulai Fase 1.
 | 2 Form bersama + antrean Sekre | ✅ 166 test lulus | `7e431ce`, `88dfba7` |
 | 3 Setup per modul | ✅ 171 test lulus | `94524a9` |
 | 4 Redesain UI | ✅ 203 test lulus | `39d0e9b`, `13dbbd9`, `249a260`, `ce9849a`, `7c29af2`, `0c55523`, `00147b1`, `b8af7d6`, `d36f635` |
-| 4 Redesain UI | ⬜ | — |
-| 5 Google + Sheets | ⬜ | — |
+| 5 Google + Sheets | ✅ 214 test lulus | `d23e79b` |
 | 6 Pisahkan inti/UI | ⬜ | — |
 | 7 Server dasar | ⬜ | — |
 | 8 Server Sekre + service account | ⬜ | — |
