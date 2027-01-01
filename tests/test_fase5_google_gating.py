@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import unittest
-from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("OCR_ARSIP_DISABLE_KEYRING", "1")
