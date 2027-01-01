@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.3.3 (2027-01-01)
+
+### Bug Fixes
+
+- Konsistenkan progres tugas dan dialog akun AI
+  ([`78847da`](https://github.com/rahmadwidiansyah/arsip/commit/78847dafcd012de4a562ff1e3a4963aa29f7242f))
+
+
 ## v0.3.1 (2027-01-01)
 
 ### Bug Fixes
