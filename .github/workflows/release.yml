@@ -373,15 +373,26 @@ jobs:
           "$exe" --smoke
         shell: bash
 
+      # Artefak inspeksi (dist/) dan artefak publish (releases/) DIPISAH.
+      # actions/upload-artifact menyimpan path relatif terhadap leluhur
+      # bersama; bila keduanya di satu artefak, hasil unduhan menjadi
+      # releases/<channel>/releases/... dan vpk upload gagal menemukan
+      # assets.<channel>.json.
       - name: Upload build artifacts
         # Build PR / build_only juga diunggah agar hasil build Windows/Linux
         # bisa diperiksa tanpa menerbitkan rilis.
         uses: actions/upload-artifact@v4
         with:
           name: ocr-arsip-${{ matrix.artifact_suffix }}-${{ needs.version.outputs.tag }}
-          path: |
-            dist/OCRArsip/**
-            releases/**
+          path: dist/OCRArsip/**
+          if-no-files-found: error
+
+      - name: Upload Velopack release artifacts
+        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.build_only == true)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocr-arsip-${{ matrix.artifact_suffix }}-${{ needs.version.outputs.tag }}-releases
+          path: releases/**
           if-no-files-found: error
 
       - name: Ringkasan build ARM gagal
@@ -430,27 +441,27 @@ jobs:
       - name: Download Windows build (x64)
         uses: actions/download-artifact@v4
         with:
-          name: ocr-arsip-win-x64-${{ needs.version.outputs.tag }}
+          name: ocr-arsip-win-x64-${{ needs.version.outputs.tag }}-releases
           path: releases/win-x64
 
       - name: Download Linux build (x64)
         uses: actions/download-artifact@v4
         with:
-          name: ocr-arsip-linux-x64-${{ needs.version.outputs.tag }}
+          name: ocr-arsip-linux-x64-${{ needs.version.outputs.tag }}-releases
           path: releases/linux-x64
 
       - name: Download Windows build (ARM, opsional)
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: ocr-arsip-win-arm64-${{ needs.version.outputs.tag }}
+          name: ocr-arsip-win-arm64-${{ needs.version.outputs.tag }}-releases
           path: releases/win-arm64
 
       - name: Download Linux build (ARM, opsional)
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: ocr-arsip-linux-arm64-${{ needs.version.outputs.tag }}
+          name: ocr-arsip-linux-arm64-${{ needs.version.outputs.tag }}-releases
           path: releases/linux-arm64
 
       - name: Ringkasan status target ARM
