@@ -28,10 +28,14 @@ class BackupRestoreTests(unittest.TestCase):
             conn.close()
 
             settings = src / "settings.json"
-            settings.write_text(json.dumps({"llm_provider": "gemini"}), encoding="utf-8")
+            settings.write_text(
+                json.dumps({"llm_provider": "gemini"}), encoding="utf-8"
+            )
 
             archive = root / "backup.zip"
-            out = create_backup_archive(destination=archive, include_paths=[settings, db])
+            out = create_backup_archive(
+                destination=archive, include_paths=[settings, db]
+            )
             self.assertTrue(out.exists())
 
             # restore into fresh target

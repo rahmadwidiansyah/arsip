@@ -144,7 +144,9 @@ class ModuleRegistryTests(unittest.TestCase):
     def test_builtin_modules_are_registered_in_order(self) -> None:
         modules = list_modules()
         self.assertEqual([module.id for module in modules], ["tu", "sekre", "humas"])
-        self.assertEqual([module.name for module in modules], ["Tata Usaha", "Sekretariat", "Humas"])
+        self.assertEqual(
+            [module.name for module in modules], ["Tata Usaha", "Sekretariat", "Humas"]
+        )
         self.assertEqual(get_module("humas").status_label, "Kartu persiapan")
         self.assertTrue(all(module.description for module in modules))
         with self.assertRaises(KeyError):
@@ -160,13 +162,26 @@ class UiHeadlessTests(unittest.TestCase):
         from unittest.mock import patch
 
         return (
-            patch("ui.pages.settings_global.secret_backend_status", return_value=dict(SECRET_STATUS)),
+            patch(
+                "ui.pages.settings_global.secret_backend_status",
+                return_value=dict(SECRET_STATUS),
+            ),
             patch.object(ai_manager, "list_accounts", return_value=[dict(ACCOUNT)]),
-            patch.object(ai_manager, "list_models", return_value=[dict(m) for m in MODELS]),
+            patch.object(
+                ai_manager, "list_models", return_value=[dict(m) for m in MODELS]
+            ),
             patch.object(ai_manager, "get_routing", return_value=dict(ROUTING)),
-            patch("ui.pages.settings_global.telegram_get_public_settings", return_value=dict(TELEGRAM)),
-            patch("ui.pages.settings_global.routing_resolve", return_value=dict(RESOLVE)),
-            patch("ui.pages.settings_global.probe_ocr_engine", return_value={"ok": True, "api": "rapidocr_v2"}),
+            patch(
+                "ui.pages.settings_global.telegram_get_public_settings",
+                return_value=dict(TELEGRAM),
+            ),
+            patch(
+                "ui.pages.settings_global.routing_resolve", return_value=dict(RESOLVE)
+            ),
+            patch(
+                "ui.pages.settings_global.probe_ocr_engine",
+                return_value={"ok": True, "api": "rapidocr_v2"},
+            ),
         )
 
     def test_module_pages_can_be_created(self) -> None:
@@ -267,7 +282,9 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertIn(PALETTES["light"]["paper"], self.app.styleSheet())
         self.assertEqual(apply_theme(self.app, mode="light"), "light")
 
-    def test_settings_page_shows_accounts_models_routing_and_toggles_model(self) -> None:
+    def test_settings_page_shows_accounts_models_routing_and_toggles_model(
+        self,
+    ) -> None:
         from unittest.mock import patch
 
         calls: list[tuple[int, bool]] = []
@@ -315,21 +332,30 @@ class UiHeadlessTests(unittest.TestCase):
         self.assertEqual(page.routing_max_attempts_spin.value(), 4)
         self.assertEqual(page.routing_primary_provider_combo.currentData(), "gemini")
         self.assertEqual(page.routing_primary_model_edit.text(), "gemini-2.5-flash")
-        self.assertEqual(
-            page.routing_fallback_edit.text(), "gemini-2.5-pro, Coding"
-        )
+        self.assertEqual(page.routing_fallback_edit.text(), "gemini-2.5-pro, Coding")
 
     def test_settings_page_empty_accounts_state(self) -> None:
         from unittest.mock import patch
 
         with (
-            patch("ui.pages.settings_global.secret_backend_status", return_value=dict(SECRET_STATUS)),
+            patch(
+                "ui.pages.settings_global.secret_backend_status",
+                return_value=dict(SECRET_STATUS),
+            ),
             patch.object(ai_manager, "list_accounts", return_value=[]),
             patch.object(ai_manager, "list_models", return_value=[]),
             patch.object(ai_manager, "get_routing", return_value=dict(ROUTING)),
-            patch("ui.pages.settings_global.telegram_get_public_settings", return_value=dict(TELEGRAM)),
-            patch("ui.pages.settings_global.routing_resolve", return_value=dict(RESOLVE)),
-            patch("ui.pages.settings_global.probe_ocr_engine", return_value={"ok": True, "api": "rapidocr_v2"}),
+            patch(
+                "ui.pages.settings_global.telegram_get_public_settings",
+                return_value=dict(TELEGRAM),
+            ),
+            patch(
+                "ui.pages.settings_global.routing_resolve", return_value=dict(RESOLVE)
+            ),
+            patch(
+                "ui.pages.settings_global.probe_ocr_engine",
+                return_value={"ok": True, "api": "rapidocr_v2"},
+            ),
         ):
             page = SettingsGlobalPage()
             self.addCleanup(page.deleteLater)
@@ -339,7 +365,9 @@ class UiHeadlessTests(unittest.TestCase):
             self.assertFalse(page.edit_btn.isEnabled())
             self.assertFalse(page.test_btn.isEnabled())
 
-    def test_settings_page_shows_active_routing_candidates_and_telegram_tab(self) -> None:
+    def test_settings_page_shows_active_routing_candidates_and_telegram_tab(
+        self,
+    ) -> None:
         import time
 
         from unittest.mock import patch
@@ -350,7 +378,8 @@ class UiHeadlessTests(unittest.TestCase):
         patches += (
             patch(
                 "ui.pages.settings_global.telegram_save_settings",
-                side_effect=lambda payload: saved.append(dict(payload)) or dict(TELEGRAM),
+                side_effect=lambda payload: saved.append(dict(payload))
+                or dict(TELEGRAM),
             ),
             patch(
                 "ui.pages.settings_global.telegram_test_connection",
@@ -367,16 +396,24 @@ class UiHeadlessTests(unittest.TestCase):
 
         self.assertEqual(
             [page.tabs.tabText(i) for i in range(page.tabs.count())],
-            ["Akun dan Model", "Routing AI", "Notifikasi Telegram", "Tampilan, OCR dan Data"],
+            [
+                "Akun dan Model",
+                "Routing AI",
+                "Notifikasi Telegram",
+                "Tampilan, OCR dan Data",
+            ],
         )
 
         # Kandidat aktif routing dirender
         candidate_texts = [
-            page.routing_candidates.item(i).text() for i in range(page.routing_candidates.count())
+            page.routing_candidates.item(i).text()
+            for i in range(page.routing_candidates.count())
         ]
         self.assertIn("gemini-2.5-flash", " ".join(candidate_texts))
         self.assertIn("gpt-4o-mini", " ".join(candidate_texts))
-        self.assertIn("difilter kebijakan model gratis", page.routing_skipped_label.text())
+        self.assertIn(
+            "difilter kebijakan model gratis", page.routing_skipped_label.text()
+        )
 
         # Tab Telegram: muat, simpan, tes kirim (async)
         self.assertTrue(page.telegram_enabled_check.isEnabled())
@@ -416,7 +453,11 @@ class UiHeadlessTests(unittest.TestCase):
                 ),
                 patch(
                     "ui.pages.settings_global.restore_backup_archive",
-                    return_value={"ok": True, "restored_files": ["config/settings.json"], "count": 1},
+                    return_value={
+                        "ok": True,
+                        "restored_files": ["config/settings.json"],
+                        "count": 1,
+                    },
                 ),
                 patch(
                     "ui.pages.settings_global.save_core_settings",
@@ -467,8 +508,15 @@ class UiHeadlessTests(unittest.TestCase):
         # Data ringkasan Beranda di-patch agar tidak menyentuh DB asli.
         patches += (
             patch("core.engine.jobs.list_jobs", return_value=[]),
-            patch("core.engine.dib_export.get_output_state_from_db", return_value={"total_rows": 0, "last_row": None}),
-            patch.object(__import__("modules.sekre.service", fromlist=["service"]).service, "list_bundles", return_value=[]),
+            patch(
+                "core.engine.dib_export.get_output_state_from_db",
+                return_value={"total_rows": 0, "last_row": None},
+            ),
+            patch.object(
+                __import__("modules.sekre.service", fromlist=["service"]).service,
+                "list_bundles",
+                return_value=[],
+            ),
         )
         for item in patches:
             item.start()
@@ -482,21 +530,23 @@ class UiHeadlessTests(unittest.TestCase):
         )
         self.assertEqual(window.current_page_key(), "home")
         self.assertEqual(set(window.home_page.module_cards), {"tu", "sekre", "humas"})
+
         def global_active() -> list[str]:
             return [
-                key
-                for key, button in window._nav_buttons.items()
-                if button.isChecked()
+                key for key, button in window._nav_buttons.items() if button.isChecked()
             ] + [
                 f"module:{key}"
                 for key, button in window._global_module_buttons.items()
                 if button.isChecked()
             ]
+
         self.assertEqual(global_active(), ["home"])
         # PR 3: peringatan master berscope modul TU; Beranda tidak memaksanya.
         self.assertTrue(window.warning_banner.isHidden())
         self.assertIn("config/master_reference.xlsx", window.warning_guidance.text())
-        self.assertEqual(window.master_status_label.text(), "Master referensi belum ada")
+        self.assertEqual(
+            window.master_status_label.text(), "Master referensi belum ada"
+        )
         self.assertEqual(window.worker_status_label.text(), "Worker belum dijalankan")
 
         window.show()
@@ -519,12 +569,19 @@ class UiHeadlessTests(unittest.TestCase):
 
         # Tombol sidebar beralih hanya antara terang dan gelap, selaras dengan Settings.
         with (
-            patch("core.settings.load_public_settings", return_value={"theme": "light"}),
-            patch("ui.main_window.load_public_settings", return_value={"theme": "light"}),
+            patch(
+                "core.settings.load_public_settings", return_value={"theme": "light"}
+            ),
+            patch(
+                "ui.main_window.load_public_settings", return_value={"theme": "light"}
+            ),
         ):
             window._theme = "light"
             saved: dict = {}
-            with patch("ui.main_window.save_settings", side_effect=lambda s: saved.update(s) or True):
+            with patch(
+                "ui.main_window.save_settings",
+                side_effect=lambda s: saved.update(s) or True,
+            ):
                 window.toggle_theme()
                 self.assertEqual(window.current_theme(), "dark")
                 self.assertEqual(saved.get("theme"), "dark")
@@ -580,8 +637,15 @@ class UiHeadlessTests(unittest.TestCase):
         )
         patches = list(self._patch_manager()) + [
             patch("core.engine.jobs.list_jobs", return_value=[]),
-            patch("core.engine.dib_export.get_output_state_from_db", return_value={"total_rows": 0, "last_row": None}),
-            patch.object(__import__("modules.sekre.service", fromlist=["service"]).service, "list_bundles", return_value=[]),
+            patch(
+                "core.engine.dib_export.get_output_state_from_db",
+                return_value={"total_rows": 0, "last_row": None},
+            ),
+            patch.object(
+                __import__("modules.sekre.service", fromlist=["service"]).service,
+                "list_bundles",
+                return_value=[],
+            ),
             patch("modules.sekre.service.service.list_jobs", return_value=[]),
             patch("modules.tu.service.service.list_jobs", return_value=[]),
         ]
@@ -622,13 +686,19 @@ class UiHeadlessTests(unittest.TestCase):
                 inactive = rgb(PALETTES[mode]["sidebar_text"])
                 self.assertNotEqual(active, inactive)
                 self.assertEqual(
-                    (dominan(home_btn).red(), dominan(home_btn).green(), dominan(home_btn).blue()),
+                    (
+                        dominan(home_btn).red(),
+                        dominan(home_btn).green(),
+                        dominan(home_btn).blue(),
+                    ),
                     active,
                 )
                 self.assertEqual(
-                    (dominan(window._nav_buttons["settings"]).red(),
-                     dominan(window._nav_buttons["settings"]).green(),
-                     dominan(window._nav_buttons["settings"]).blue()),
+                    (
+                        dominan(window._nav_buttons["settings"]).red(),
+                        dominan(window._nav_buttons["settings"]).green(),
+                        dominan(window._nav_buttons["settings"]).blue(),
+                    ),
                     inactive,
                 )
                 # Menu subhalaman modul aktif juga memakai warna aktif saat ciut.
@@ -639,9 +709,11 @@ class UiHeadlessTests(unittest.TestCase):
                 )
                 self.assertEqual(active_module_btn.text(), "")
                 self.assertEqual(
-                    (dominan(active_module_btn).red(),
-                     dominan(active_module_btn).green(),
-                     dominan(active_module_btn).blue()),
+                    (
+                        dominan(active_module_btn).red(),
+                        dominan(active_module_btn).green(),
+                        dominan(active_module_btn).blue(),
+                    ),
                     active,
                 )
                 window.show_home()
@@ -708,7 +780,6 @@ class UiHeadlessTests(unittest.TestCase):
             self.assertIn("gemini-2.5-flash", wizard.test_status.text())
 
     def test_main_window_with_existing_master_hides_banner(self) -> None:
-
         present = MasterReferenceStatus(
             exists=True,
             path=__import__("pathlib").Path("/tmp/master.xlsx"),
@@ -731,7 +802,9 @@ class UiHeadlessTests(unittest.TestCase):
 
         dialog._validate_and_accept()
         self.assertNotEqual(dialog.result(), 1)
-        self.assertTrue(dialog.error_label.isVisibleTo(dialog) or dialog.error_label.text())
+        self.assertTrue(
+            dialog.error_label.isVisibleTo(dialog) or dialog.error_label.text()
+        )
         self.assertIn("API key Gemini", dialog.error_label.text())
 
         dialog.alias_edit.setText("Akun Baru")
@@ -878,27 +951,52 @@ class BerandaRedesignTests(unittest.TestCase):
         t_old = time.mktime(older.replace(hour=8).timetuple())
         return [
             {
-                "id": "j1", "module": "tu", "label": "Permohonan Produksi Iklan",
-                "name": "", "drive_url": "", "no_berkas_override": "1900",
-                "status": "review", "progress": 50, "stage_detail": "",
+                "id": "j1",
+                "module": "tu",
+                "label": "Permohonan Produksi Iklan",
+                "name": "",
+                "drive_url": "",
+                "no_berkas_override": "1900",
+                "status": "review",
+                "progress": 50,
+                "stage_detail": "",
                 "created_at": t_today,
             },
             {
-                "id": "j2", "module": "sekre", "label": "Agenda 1901",
-                "name": "", "drive_url": "https://drive.google.com/file/d/abc123/x",
-                "no_berkas_override": "1901", "status": "failed", "progress": 100,
-                "stage_detail": "Halaman 2 tidak terbaca", "created_at": t_y15,
+                "id": "j2",
+                "module": "sekre",
+                "label": "Agenda 1901",
+                "name": "",
+                "drive_url": "https://drive.google.com/file/d/abc123/x",
+                "no_berkas_override": "1901",
+                "status": "failed",
+                "progress": 100,
+                "stage_detail": "Halaman 2 tidak terbaca",
+                "created_at": t_y15,
             },
             {
-                "id": "j3", "module": "tu", "label": "", "name": "surat_pemasukan.pdf",
-                "drive_url": "", "no_berkas_override": "", "status": "completed", "progress": 100,
-                "stage_detail": "", "created_at": t_y9,
+                "id": "j3",
+                "module": "tu",
+                "label": "",
+                "name": "surat_pemasukan.pdf",
+                "drive_url": "",
+                "no_berkas_override": "",
+                "status": "completed",
+                "progress": 100,
+                "stage_detail": "",
+                "created_at": t_y9,
             },
             {
-                "id": "j4", "module": "humas", "label": "", "name": "",
+                "id": "j4",
+                "module": "humas",
+                "label": "",
+                "name": "",
                 "drive_url": "https://drive.google.com/file/d/xyz789/view",
-                "no_berkas_override": "", "status": "queued", "progress": 0,
-                "stage_detail": "", "created_at": t_old,
+                "no_berkas_override": "",
+                "status": "queued",
+                "progress": 0,
+                "stage_detail": "",
+                "created_at": t_old,
             },
         ]
 
@@ -908,19 +1006,34 @@ class BerandaRedesignTests(unittest.TestCase):
         model = HistoryModel()
         entries = [
             {
-                "module": "tu", "job_id": "j1", "title": "Surat A", "subtitle": "Agenda 1900",
-                "status": "review", "module_label": "Tata Usaha",
-                "created_at": 1.0, "day": "Hari ini",
+                "module": "tu",
+                "job_id": "j1",
+                "title": "Surat A",
+                "subtitle": "Agenda 1900",
+                "status": "review",
+                "module_label": "Tata Usaha",
+                "created_at": 1.0,
+                "day": "Hari ini",
             },
             {
-                "module": "sekre", "job_id": "j2", "title": "Surat B", "subtitle": "",
-                "status": "failed", "module_label": "Sekretariat",
-                "created_at": 0.5, "day": "Hari ini",
+                "module": "sekre",
+                "job_id": "j2",
+                "title": "Surat B",
+                "subtitle": "",
+                "status": "failed",
+                "module_label": "Sekretariat",
+                "created_at": 0.5,
+                "day": "Hari ini",
             },
             {
-                "module": "sekre", "job_id": "j3", "title": "Surat C", "subtitle": "Agenda 1901",
-                "status": "completed", "module_label": "Sekretariat",
-                "created_at": 100.0, "day": "Kemarin",
+                "module": "sekre",
+                "job_id": "j3",
+                "title": "Surat C",
+                "subtitle": "Agenda 1901",
+                "status": "completed",
+                "module_label": "Sekretariat",
+                "created_at": 100.0,
+                "day": "Kemarin",
             },
         ]
         model.set_entries(entries)
@@ -991,7 +1104,9 @@ class BerandaRedesignTests(unittest.TestCase):
             page.refresh_summary()
         view = page.history_view
         for r in range(page._history_model.rowCount()):
-            kind = page._history_model.data(page._history_model.index(r, 0), Qt.ItemDataRole.UserRole + 2)
+            kind = page._history_model.data(
+                page._history_model.index(r, 0), Qt.ItemDataRole.UserRole + 2
+            )
             expected = 32 if kind == "group" else 52
             self.assertEqual(view.rowHeight(r), expected, f"baris {r}")
 
@@ -1008,7 +1123,11 @@ class BerandaRedesignTests(unittest.TestCase):
         from ui.pages.home_page import _action_button_rects
 
         model = page._history_model
-        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        row = next(
+            r
+            for r in range(model.rowCount())
+            if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job"
+        )
         index = model.index(row, 4)
         rect = page.history_view.visualRect(index)
         filt = page._action_filter
@@ -1029,7 +1148,11 @@ class BerandaRedesignTests(unittest.TestCase):
         with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         model = page._history_model
-        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        row = next(
+            r
+            for r in range(model.rowCount())
+            if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job"
+        )
         with patch("core.engine.jobs.retry_job", return_value=True) as mock_retry:
             page._on_action_clicked(row, "retry")
         mock_retry.assert_called_once_with("j1")
@@ -1041,7 +1164,11 @@ class BerandaRedesignTests(unittest.TestCase):
         with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         model = page._history_model
-        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
+        row = next(
+            r
+            for r in range(model.rowCount())
+            if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job"
+        )
         emitted: list = []
         page.open_job_requested.connect(lambda j: emitted.append(j))
         page._on_action_clicked(row, "review")
@@ -1054,16 +1181,24 @@ class BerandaRedesignTests(unittest.TestCase):
         with patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
             page.refresh_summary()
         model = page._history_model
-        row = next(r for r in range(model.rowCount()) if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job")
-        with patch.object(page, "_confirm_delete", return_value=True), patch(
-            "core.engine.jobs.delete_job", return_value=True
-        ) as mock_del, patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+        row = next(
+            r
+            for r in range(model.rowCount())
+            if model.data(model.index(r, 0), Qt.ItemDataRole.UserRole + 2) == "job"
+        )
+        with (
+            patch.object(page, "_confirm_delete", return_value=True),
+            patch("core.engine.jobs.delete_job", return_value=True) as mock_del,
+            patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()),
+        ):
             page._on_action_clicked(row, "delete")
         mock_del.assert_called_once_with("j1")
         # Batal dikonfirmasi -> tidak hapus.
-        with patch.object(page, "_confirm_delete", return_value=False), patch(
-            "core.engine.jobs.delete_job"
-        ) as mock_cancel, patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()):
+        with (
+            patch.object(page, "_confirm_delete", return_value=False),
+            patch("core.engine.jobs.delete_job") as mock_cancel,
+            patch("core.engine.jobs.list_jobs", return_value=self._fake_jobs()),
+        ):
             # Jalur batal: tidak ada hapus, tidak ada refresh -> baris tetap valid.
             page._on_action_clicked(row, "delete")
         mock_cancel.assert_not_called()
@@ -1071,8 +1206,12 @@ class BerandaRedesignTests(unittest.TestCase):
     def test_status_label_with_progress(self) -> None:
         from ui.pages.home_page import _status_label
 
-        self.assertEqual(_status_label({"status": "running", "progress": 60}), "Diproses 60%")
-        self.assertEqual(_status_label({"status": "running", "progress": 0}), "Diproses")
+        self.assertEqual(
+            _status_label({"status": "running", "progress": 60}), "Diproses 60%"
+        )
+        self.assertEqual(
+            _status_label({"status": "running", "progress": 0}), "Diproses"
+        )
         self.assertEqual(_status_label({"status": "failed"}), "Gagal")
         self.assertEqual(_status_label({"status": "review"}), "Perlu review")
 
@@ -1087,7 +1226,9 @@ class BerandaRedesignTests(unittest.TestCase):
         self.assertTrue(page.history_view.isHidden())
         self.assertTrue(page._error_state.isHidden())
 
-        with patch("core.engine.jobs.list_jobs", side_effect=RuntimeError("DB offline")):
+        with patch(
+            "core.engine.jobs.list_jobs", side_effect=RuntimeError("DB offline")
+        ):
             page.refresh_summary()
         self.assertFalse(page._error_state.isHidden())
         self.assertIn("DB offline", page._error_label.text())
@@ -1102,9 +1243,18 @@ class BerandaRedesignTests(unittest.TestCase):
     def test_job_title_fallback_to_file_name(self) -> None:
         from ui.pages.home_page import _job_title
 
-        self.assertEqual(_job_title({"label": "", "name": "folder/surat_masuk.pdf"}), "surat_masuk.pdf")
         self.assertEqual(
-            _job_title({"label": "", "name": "https://drive.google.com/file/d/abc123/x", "drive_url": ""}),
+            _job_title({"label": "", "name": "folder/surat_masuk.pdf"}),
+            "surat_masuk.pdf",
+        )
+        self.assertEqual(
+            _job_title(
+                {
+                    "label": "",
+                    "name": "https://drive.google.com/file/d/abc123/x",
+                    "drive_url": "",
+                }
+            ),
             "Tanpa judul",
         )
         self.assertEqual(_job_title({"label": "Perihal A"}), "Perihal A")

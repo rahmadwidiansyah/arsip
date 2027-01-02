@@ -127,7 +127,10 @@ def _validate_drive_url(raw: str) -> tuple[Optional[str], Optional[str]]:
             continue
         suffix = Path(candidate).suffix.lower()
         if suffix and suffix != ".pdf":
-            return None, f"Tautan Google Drive harus berupa file PDF (.pdf): {candidate}"
+            return (
+                None,
+                f"Tautan Google Drive harus berupa file PDF (.pdf): {candidate}",
+            )
     filename_values = parse_qs(parsed.query).get("filename") or []
     for value in filename_values:
         if Path(value).suffix.lower() not in {"", ".pdf"}:
@@ -189,7 +192,9 @@ def validate_entries(entries: Iterable[Any]) -> List[Dict[str, Any]]:
             results.append(result)
             continue
         if not source:
-            result["error"] = "Sumber PDF kosong. Isi tautan Google Drive atau pilih file PDF lokal."
+            result["error"] = (
+                "Sumber PDF kosong. Isi tautan Google Drive atau pilih file PDF lokal."
+            )
             results.append(result)
             continue
 
@@ -209,7 +214,9 @@ def validate_entries(entries: Iterable[Any]) -> List[Dict[str, Any]]:
             try:
                 result["content_hash"] = _sha256_file(path)
             except OSError as exc:
-                result["error"] = f"File PDF lokal tidak dapat dibaca: {path.name} ({exc})"
+                result["error"] = (
+                    f"File PDF lokal tidak dapat dibaca: {path.name} ({exc})"
+                )
                 results.append(result)
                 continue
             result["canonical_source"] = str(path)
@@ -276,7 +283,9 @@ def create_job_for_source(
     module_id = normalize_module(module or MODULE_TU)
     raw = str(source or "").strip()
     if not raw:
-        raise BatchValidationError("Sumber PDF kosong. Isi tautan Google Drive atau pilih file PDF lokal.")
+        raise BatchValidationError(
+            "Sumber PDF kosong. Isi tautan Google Drive atau pilih file PDF lokal."
+        )
 
     if is_local_source(raw):
         original_name = Path(raw).name

@@ -167,7 +167,9 @@ class UiConsistencyAuditTests(unittest.TestCase):
         missing = constants - set(stage_map.STAGE_LABELS)
         self.assertEqual(missing, set())
         self.assertEqual(stage_map.stage_index("tahap_aneh"), stage_map.STAGE_NONE)
-        self.assertEqual(stage_map.stage_label("tahap_aneh"), stage_map.LABEL_UNKNOWN_STAGE)
+        self.assertEqual(
+            stage_map.stage_label("tahap_aneh"), stage_map.LABEL_UNKNOWN_STAGE
+        )
         # Semua nilai STAGE_* punya indeks langkah yang valid.
         for value in constants:
             index = stage_map.stage_index(value)
@@ -177,8 +179,12 @@ class UiConsistencyAuditTests(unittest.TestCase):
             )
         self.assertEqual(stage_map.stage_label(jobs_mod.STAGE_SAVING), "Validasi")
         self.assertEqual(stage_map.stage_index(jobs_mod.STAGE_SAVING), 3)
-        self.assertEqual(stage_map.stage_index(jobs_mod.STAGE_REVIEW), stage_map.STAGE_ALL_DONE)
-        self.assertEqual(stage_map.stage_index(jobs_mod.STAGE_COMPLETED), stage_map.STAGE_ALL_DONE)
+        self.assertEqual(
+            stage_map.stage_index(jobs_mod.STAGE_REVIEW), stage_map.STAGE_ALL_DONE
+        )
+        self.assertEqual(
+            stage_map.stage_index(jobs_mod.STAGE_COMPLETED), stage_map.STAGE_ALL_DONE
+        )
         self.assertEqual(stage_map.stage_states("running", "analyzing")[2], "active")
         self.assertEqual(stage_map.stage_states("failed", "ocr")[1], "failed")
         self.assertEqual(
@@ -263,7 +269,11 @@ class UiConsistencyAuditTests(unittest.TestCase):
         jobs = self._jobs_fixture()
         with (
             patch.object(tu_service, "list_jobs", return_value=jobs),
-            patch.object(tu_service, "get_job", side_effect=lambda jid: next((j for j in jobs if j["id"] == jid), None)),
+            patch.object(
+                tu_service,
+                "get_job",
+                side_effect=lambda jid: next((j for j in jobs if j["id"] == jid), None),
+            ),
         ):
             tab = TuTasksTab()
             self.addCleanup(tab.deleteLater)
@@ -377,9 +387,7 @@ class UiConsistencyAuditTests(unittest.TestCase):
                 self.assertEqual(texts, visible, job_id)
                 # Hapus selalu ada, terpisah di kiri baris.
                 self.assertFalse(tab.delete_btn.isHidden())
-                self.assertIs(
-                    tab.action_row.itemAt(0).widget(), tab.delete_btn, job_id
-                )
+                self.assertIs(tab.action_row.itemAt(0).widget(), tab.delete_btn, job_id)
                 # Aksi utama menempati posisi paling kanan.
                 last = tab.action_row.itemAt(tab.action_row.count() - 1).widget()
                 self.assertIsNotNone(last, job_id)
@@ -411,9 +419,7 @@ class UiConsistencyAuditTests(unittest.TestCase):
             tab.jobs_table.selectRow(rows["job-run"])
             states = [b.property("state") for b in tab._stage_badges]
             self.assertEqual(states, ["done", "active", "pending", "pending"])
-            self.assertEqual(
-                tab._stage_badges[0].property("tone"), "success"
-            )
+            self.assertEqual(tab._stage_badges[0].property("tone"), "success")
             self.assertEqual(tab._stage_badges[1].property("tone"), "accent")
 
             tab.jobs_table.selectRow(rows["job-fail"])
@@ -436,9 +442,24 @@ class UiConsistencyAuditTests(unittest.TestCase):
                 "status": "failed",
                 "error": "Timeout AI",
                 "events": [
-                    {"stage": "extracting", "status": "running", "detail": "Mulai", "created_at": 1.0},
-                    {"stage": "extracting", "status": "review", "detail": "Perlu dicek", "created_at": 2.0},
-                    {"stage": "extracting", "status": "failed", "detail": "Timeout AI", "created_at": 3.0},
+                    {
+                        "stage": "extracting",
+                        "status": "running",
+                        "detail": "Mulai",
+                        "created_at": 1.0,
+                    },
+                    {
+                        "stage": "extracting",
+                        "status": "review",
+                        "detail": "Perlu dicek",
+                        "created_at": 2.0,
+                    },
+                    {
+                        "stage": "extracting",
+                        "status": "failed",
+                        "detail": "Timeout AI",
+                        "created_at": 3.0,
+                    },
                 ],
             }
         ]
@@ -531,7 +552,9 @@ class UiConsistencyAuditTests(unittest.TestCase):
     # ------------------------------------------------------------------
     # Sekre tasks: kolom Aksi, tombol aksi ganda, label Indonesia
     # ------------------------------------------------------------------
-    def test_sekre_tasks_action_column_fits_labels_and_has_no_duplicate_cta(self) -> None:
+    def test_sekre_tasks_action_column_fits_labels_and_has_no_duplicate_cta(
+        self,
+    ) -> None:
         jobs = [
             {
                 "id": "sekre-job-1",
@@ -608,7 +631,9 @@ class UiConsistencyAuditTests(unittest.TestCase):
         self.app.processEvents()
 
         helper = next(
-            label for label in page.findChildren(QLabel) if "Modul Humas" in label.text()
+            label
+            for label in page.findChildren(QLabel)
+            if "Modul Humas" in label.text()
         )
         card = helper.parentWidget()
         self.assertTrue(helper.wordWrap())
