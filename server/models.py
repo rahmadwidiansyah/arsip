@@ -30,7 +30,9 @@ class User(ServerBase):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    email: Mapped[str] = mapped_column(
+        String(255), unique=True, nullable=False, index=True
+    )
     name: Mapped[str] = mapped_column(String(160), default="", nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="user", nullable=False)
@@ -38,7 +40,9 @@ class User(ServerBase):
         Integer, ForeignKey("divisions.id", ondelete="SET NULL"), nullable=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
     created_at: Mapped[float] = mapped_column(Float, nullable=False)
     last_login_at: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
@@ -51,7 +55,9 @@ class SessionToken(ServerBase):
     __tablename__ = "sessions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(
+        String(128), unique=True, nullable=False, index=True
+    )
     user_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
@@ -69,7 +75,9 @@ class LoginAttempt(ServerBase):
     __tablename__ = "login_attempts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    email: Mapped[str] = mapped_column(String(255), default="", nullable=False, index=True)
+    email: Mapped[str] = mapped_column(
+        String(255), default="", nullable=False, index=True
+    )
     ip_address: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     success: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[float] = mapped_column(Float, nullable=False)

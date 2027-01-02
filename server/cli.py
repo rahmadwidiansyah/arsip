@@ -37,7 +37,9 @@ def create_admin(
     password_hash = security.hash_password(password)
     init_server_db()
     with session_scope() as session:
-        existing = session.scalars(select(User).where(User.email == clean_email)).first()
+        existing = session.scalars(
+            select(User).where(User.email == clean_email)
+        ).first()
         if existing is not None:
             raise ValueError(f"Pengguna dengan email {clean_email} sudah ada.")
         user = User(
@@ -56,7 +58,8 @@ def create_admin(
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="python -m server.cli", description="Perintah administrasi server OCR Arsip."
+        prog="python -m server.cli",
+        description="Perintah administrasi server OCR Arsip.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -66,13 +69,21 @@ def main(argv: Optional[list[str]] = None) -> int:
     create.add_argument("--name", default="")
     create.add_argument("--division-id", type=int, default=None)
 
-    sub.add_parser("create-secret-key", help="Cetak kunci sesi baru (OCR_ARSIP_SERVER_SECRET_KEY).")
+    sub.add_parser(
+        "create-secret-key", help="Cetak kunci sesi baru (OCR_ARSIP_SERVER_SECRET_KEY)."
+    )
 
     work = sub.add_parser("process-jobs", help="Ekstraksi job Sekre berstatus queued.")
-    work.add_argument("--limit", type=int, default=1, help="Jumlah job per pemanggilan.")
+    work.add_argument(
+        "--limit", type=int, default=1, help="Jumlah job per pemanggilan."
+    )
 
-    check = sub.add_parser("check-config", help="Periksa konfigurasi wajib tanpa menjalankan server.")
-    check.add_argument("--skip-database", action="store_true", help="Lewati koneksi database.")
+    check = sub.add_parser(
+        "check-config", help="Periksa konfigurasi wajib tanpa menjalankan server."
+    )
+    check.add_argument(
+        "--skip-database", action="store_true", help="Lewati koneksi database."
+    )
 
     args = parser.parse_args(argv)
 
@@ -92,9 +103,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         _init()
         with session_scope() as session:
             stats = process_pending_jobs(session, limit=args.limit)
-        print(
-            f"Job diekstraksi: {stats['extracted']}, gagal: {stats['failed']}"
-        )
+        print(f"Job diekstraksi: {stats['extracted']}, gagal: {stats['failed']}")
         return 0
     if args.command == "create-admin":
         user = create_admin(

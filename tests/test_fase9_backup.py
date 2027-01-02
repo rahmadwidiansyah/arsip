@@ -127,7 +127,9 @@ class BackupRestoreTests(unittest.TestCase):
         target = self.base / "pulih"
         restore_backup(PG_URL, result, target, runner=_ok_runner)
         self.assertTrue((target / "documents" / "surat-1.pdf").exists())
-        self.assertEqual((target / "documents" / "surat-1.pdf").read_bytes(), b"%PDF-1.4")
+        self.assertEqual(
+            (target / "documents" / "surat-1.pdf").read_bytes(), b"%PDF-1.4"
+        )
 
     def test_restore_menolak_path_traversal(self) -> None:
         docs_path = self.out / "ocr-arsip-docs-evil.tar.gz"
@@ -142,7 +144,10 @@ class BackupRestoreTests(unittest.TestCase):
         with self.assertRaises(BackupError):
             restore_backup(
                 PG_URL,
-                {"database": str(self.out / "dump-hilang.dump"), "documents": str(docs_path)},
+                {
+                    "database": str(self.out / "dump-hilang.dump"),
+                    "documents": str(docs_path),
+                },
                 self.base / "pulih2",
                 runner=_ok_runner,
             )

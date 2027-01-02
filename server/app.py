@@ -60,7 +60,9 @@ def create_app(*, init_db: bool = True) -> FastAPI:
             "message": "",
         }
         payload.update(context)
-        return templates.TemplateResponse(request, name, payload, status_code=status_code)
+        return templates.TemplateResponse(
+            request, name, payload, status_code=status_code
+        )
 
     def _home_context(db: Session, session_row: SessionToken) -> dict:
         user = session_row.user
@@ -212,10 +214,14 @@ def create_app(*, init_db: bool = True) -> FastAPI:
             user = session_row.user
             if not security.csrf_valid(session_row.csrf_token, csrf_token):
                 return _render(
-                    request, "sekre_list.html", status_code=400,
-                    session_row=session_row, jobs=_visible_jobs(db, session_row),
+                    request,
+                    "sekre_list.html",
+                    status_code=400,
+                    session_row=session_row,
+                    jobs=_visible_jobs(db, session_row),
                     division_names={d.id: d.name for d in db.query(Division).all()},
-                    is_admin=policies.is_admin(user), can_upload=policies.can_upload(user),
+                    is_admin=policies.is_admin(user),
+                    can_upload=policies.can_upload(user),
                     max_upload_mb=config.MAX_UPLOAD_BYTES // (1024 * 1024),
                     max_pages=config.MAX_PDF_PAGES,
                     error="Token CSRF tidak valid. Muat ulang halaman lalu coba lagi.",
@@ -224,10 +230,14 @@ def create_app(*, init_db: bool = True) -> FastAPI:
                 policies.require_upload(user)
             except policies.PermissionError403 as exc:
                 return _render(
-                    request, "sekre_list.html", status_code=403,
-                    session_row=session_row, jobs=_visible_jobs(db, session_row),
+                    request,
+                    "sekre_list.html",
+                    status_code=403,
+                    session_row=session_row,
+                    jobs=_visible_jobs(db, session_row),
                     division_names={d.id: d.name for d in db.query(Division).all()},
-                    is_admin=policies.is_admin(user), can_upload=policies.can_upload(user),
+                    is_admin=policies.is_admin(user),
+                    can_upload=policies.can_upload(user),
                     max_upload_mb=config.MAX_UPLOAD_BYTES // (1024 * 1024),
                     max_pages=config.MAX_PDF_PAGES,
                     error=str(exc),
@@ -240,10 +250,14 @@ def create_app(*, init_db: bool = True) -> FastAPI:
                 target_division = int(user.division_id or 0)
             if target_division <= 0:
                 return _render(
-                    request, "sekre_list.html", status_code=400,
-                    session_row=session_row, jobs=_visible_jobs(db, session_row),
+                    request,
+                    "sekre_list.html",
+                    status_code=400,
+                    session_row=session_row,
+                    jobs=_visible_jobs(db, session_row),
                     division_names={d.id: d.name for d in db.query(Division).all()},
-                    is_admin=policies.is_admin(user), can_upload=policies.can_upload(user),
+                    is_admin=policies.is_admin(user),
+                    can_upload=policies.can_upload(user),
                     max_upload_mb=config.MAX_UPLOAD_BYTES // (1024 * 1024),
                     max_pages=config.MAX_PDF_PAGES,
                     error="Divisi pengguna belum diatur; minta admin mengaturnya.",
@@ -254,10 +268,14 @@ def create_app(*, init_db: bool = True) -> FastAPI:
                 info = uploads.validate_pdf(data)
             except uploads.UploadError as exc:
                 return _render(
-                    request, "sekre_list.html", status_code=400,
-                    session_row=session_row, jobs=_visible_jobs(db, session_row),
+                    request,
+                    "sekre_list.html",
+                    status_code=400,
+                    session_row=session_row,
+                    jobs=_visible_jobs(db, session_row),
                     division_names={d.id: d.name for d in db.query(Division).all()},
-                    is_admin=policies.is_admin(user), can_upload=policies.can_upload(user),
+                    is_admin=policies.is_admin(user),
+                    can_upload=policies.can_upload(user),
                     max_upload_mb=config.MAX_UPLOAD_BYTES // (1024 * 1024),
                     max_pages=config.MAX_PDF_PAGES,
                     error=str(exc),
@@ -333,15 +351,26 @@ def create_app(*, init_db: bool = True) -> FastAPI:
                 policies.require_upload(session_row.user)
             except policies.PermissionError403 as exc:
                 return _render(
-                    request, "sekre_detail.html", status_code=403,
-                    session_row=session_row, job=job, bundle=sekre.bundle_of(job),
-                    division_name="—", can_upload=False, error=str(exc),
+                    request,
+                    "sekre_detail.html",
+                    status_code=403,
+                    session_row=session_row,
+                    job=job,
+                    bundle=sekre.bundle_of(job),
+                    division_name="—",
+                    can_upload=False,
+                    error=str(exc),
                 )
             if not security.csrf_valid(session_row.csrf_token, csrf_token):
                 return _render(
-                    request, "sekre_detail.html", status_code=400,
-                    session_row=session_row, job=job, bundle=sekre.bundle_of(job),
-                    division_name="—", can_upload=True,
+                    request,
+                    "sekre_detail.html",
+                    status_code=400,
+                    session_row=session_row,
+                    job=job,
+                    bundle=sekre.bundle_of(job),
+                    division_name="—",
+                    can_upload=True,
                     error="Token CSRF tidak valid. Muat ulang halaman lalu coba lagi.",
                 )
 

@@ -85,7 +85,9 @@ class AppTestCase(unittest.TestCase):
 
     def _login(self, email: str, password: str = PASS):
         return self.client.post(
-            "/login", data={"email": email, "password": password}, follow_redirects=False
+            "/login",
+            data={"email": email, "password": password},
+            follow_redirects=False,
         )
 
 
@@ -118,9 +120,7 @@ class LoginFlowTests(AppTestCase):
         self.assertEqual(page.status_code, 200)
         import re
 
-        match = re.search(
-            r'name="csrf_token" value="([^"]+)"', page.text
-        )
+        match = re.search(r'name="csrf_token" value="([^"]+)"', page.text)
         self.assertIsNotNone(match)
         csrf = match.group(1)
         response = self.client.post(

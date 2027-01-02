@@ -41,7 +41,9 @@ def can_view_division(user: Optional[User], division_id: Optional[int]) -> bool:
         return False
     if is_admin(user):
         return True
-    return user.division_id is not None and int(division_id or -1) == int(user.division_id)
+    return user.division_id is not None and int(division_id or -1) == int(
+        user.division_id
+    )
 
 
 def require_upload(user: Optional[User]) -> None:

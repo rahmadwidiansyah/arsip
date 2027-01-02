@@ -154,7 +154,9 @@ def access_token(
         response.raise_for_status()
         payload = response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise ServiceAccountError("Gagal menukar token service account ke Google.") from exc
+        raise ServiceAccountError(
+            "Gagal menukar token service account ke Google."
+        ) from exc
 
     token = str(payload.get("access_token") or "").strip()
     if not token:

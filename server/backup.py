@@ -222,7 +222,11 @@ def restore_backup(
             # (izin/owner/jalur) tidak ikut diekstrak sembarangan.
             archive.extractall(target, members=members, filter="data")
             restored = len([m for m in members if m.isfile()])
-    return {"database": str(db_path), "documents": str(docs_path), "restored_files": restored}
+    return {
+        "database": str(db_path),
+        "documents": str(docs_path),
+        "restored_files": restored,
+    }
 
 
 def prune_backups(out_dir: Path, *, keep: int = 7) -> List[str]:
@@ -258,7 +262,9 @@ def _cli(argv: Optional[List[str]] = None) -> int:
     dump.add_argument("--out", required=True, help="Folder tujuan backup.")
 
     restore = sub.add_parser("restore", help="Pulihkan database + dokumen.")
-    restore.add_argument("--stamp", required=True, help="Stamp backup (mis. 20260101T020000Z).")
+    restore.add_argument(
+        "--stamp", required=True, help="Stamp backup (mis. 20260101T020000Z)."
+    )
     restore.add_argument("--dir", required=True, help="Folder backup.")
     restore.add_argument("--docs", required=True, help="Folder dokumen tujuan.")
 
