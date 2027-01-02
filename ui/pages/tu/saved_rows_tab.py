@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, Dict, List, Optional
 
@@ -29,6 +30,8 @@ from ui.async_utils import submit_task
 from ui.pages.tu.tsv_dialog import TsvExportDialog
 from ui.widgets.flow_layout import FlowLayout
 from ui.theme import ROW_HEIGHT
+
+logger = logging.getLogger("ocr-arsip.ui.tu.saved_rows")
 
 PAGE_SIZE = 50
 _MSG_YES = QMessageBox.StandardButton.Yes
@@ -113,8 +116,12 @@ class TuSavedRowsTab(QWidget):
         self.rows_table.setHorizontalHeaderLabels(
             ["Baris", "No. Berkas", "Kode", "Uraian", "Tanggal", "Jumlah"]
         )
-        self.rows_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.rows_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.rows_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.rows_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.ExtendedSelection
+        )
         self.rows_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.rows_table.verticalHeader().setVisible(False)
         self.rows_table.setAlternatingRowColors(True)
@@ -196,7 +203,12 @@ class TuSavedRowsTab(QWidget):
                 uraian = str(row.get("uraian") or "")
                 no_berkas = str(row.get("no_berkas") or "")
                 kode = str(row.get("kode") or "")
-                if needle and needle not in uraian.lower() and needle not in no_berkas.lower() and needle not in kode.lower():
+                if (
+                    needle
+                    and needle not in uraian.lower()
+                    and needle not in no_berkas.lower()
+                    and needle not in kode.lower()
+                ):
                     continue
                 if date_valid and str(row.get("tanggal") or "") != date_text:
                     continue
@@ -217,7 +229,9 @@ class TuSavedRowsTab(QWidget):
                     if col == 0:
                         item.setData(Qt.ItemDataRole.UserRole, row_index)
                     if col in (0, 1, 5):
-                        item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                        item.setTextAlignment(
+                            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                        )
                     self.rows_table.setItem(index, col, item)
         finally:
             self.rows_table.blockSignals(False)
@@ -298,7 +312,7 @@ class TuSavedRowsTab(QWidget):
         try:
             save_settings({"sekre_tsv_separator": "," if sep == "," else ";"})
         except Exception:  # noqa: BLE001
-            pass
+            logger.warning("Gagal menyimpan preferensi separator TSV", exc_info=True)
 
     def export_xlsx(self) -> None:
         """Bangun ulang workbook output; dijalankan lewat worker thread agar UI tidak beku."""

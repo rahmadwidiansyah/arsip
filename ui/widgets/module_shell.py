@@ -76,7 +76,9 @@ class ModuleWorkspaceShell(QWidget):
         row.addLayout(titles, 1)
 
         self._header_actions_host = QWidget()
-        self._header_actions_host.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+        self._header_actions_host.setAttribute(
+            Qt.WidgetAttribute.WA_TransparentForMouseEvents, False
+        )
         self._header_actions_host.setMinimumWidth(0)
         self._header_actions_layout = QHBoxLayout(self._header_actions_host)
         self._header_actions_layout.setContentsMargins(0, 0, 0, 0)
@@ -253,7 +255,11 @@ class ModuleWorkspaceShell(QWidget):
 
     def _sync_header(self) -> None:
         key = self.current_tab_key()
-        label = self._tab_header_overrides.get(key) or self._tab_labels.get(key) or self._title
+        label = (
+            self._tab_header_overrides.get(key)
+            or self._tab_labels.get(key)
+            or self._title
+        )
         self._title_label.setText(label)
         for action_key, widget in self._header_actions:
             widget.setVisible(action_key == key)

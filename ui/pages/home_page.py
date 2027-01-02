@@ -15,7 +15,16 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import unquote, urlsplit
 
-from PySide6.QtCore import QAbstractTableModel, QEvent, QObject, QModelIndex, QRect, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QAbstractTableModel,
+    QEvent,
+    QObject,
+    QModelIndex,
+    QRect,
+    QSize,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -61,7 +70,20 @@ _STATUS_META: Dict[str, tuple[str, str]] = {
     key: (stage_map.STATUS_LABELS[key], tone) for key, tone in _STATUS_TONE.items()
 }
 
-_MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+_MONTHS_ID = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Mei",
+    "Jun",
+    "Jul",
+    "Agu",
+    "Sep",
+    "Okt",
+    "Nov",
+    "Des",
+]
 
 _DEFAULT_LIMIT = 10
 _MAX_LIMIT = 50
@@ -74,7 +96,9 @@ _ACTION_SPECS: tuple[tuple[str, str, str], ...] = (
     ("retry", "rotate_cw", "action_teal"),
     ("delete", "close", "action_red"),
 )
-_ACTION_TOTAL_W = len(_ACTION_SPECS) * _ACTION_BTN + (len(_ACTION_SPECS) - 1) * _ACTION_GAP
+_ACTION_TOTAL_W = (
+    len(_ACTION_SPECS) * _ACTION_BTN + (len(_ACTION_SPECS) - 1) * _ACTION_GAP
+)
 _ROW_H_GROUP = 32
 _ROW_H_JOB = 52
 
@@ -84,7 +108,10 @@ def _action_button_rects(rect: QRect) -> List[tuple[str, QRect]]:
     x0 = rect.center().x() - _ACTION_TOTAL_W // 2
     y = rect.center().y() - _ACTION_BTN // 2
     return [
-        (action, QRect(x0 + i * (_ACTION_BTN + _ACTION_GAP), y, _ACTION_BTN, _ACTION_BTN))
+        (
+            action,
+            QRect(x0 + i * (_ACTION_BTN + _ACTION_GAP), y, _ACTION_BTN, _ACTION_BTN),
+        )
         for i, (action, _icon, _color) in enumerate(_ACTION_SPECS)
     ]
 
@@ -189,8 +216,16 @@ class HistoryModel(QAbstractTableModel):
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
         return 0 if parent.isValid() else len(self.COLUMNS)
 
-    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+    def headerData(
+        self,
+        section: int,
+        orientation: Qt.Orientation,
+        role: int = Qt.ItemDataRole.DisplayRole,
+    ) -> Any:
+        if (
+            orientation == Qt.Orientation.Horizontal
+            and role == Qt.ItemDataRole.DisplayRole
+        ):
             return self.COLUMNS[section] if section < len(self.COLUMNS) else ""
         return None
 
@@ -236,7 +271,9 @@ class HistoryModel(QAbstractTableModel):
 class HistoryDelegate(QStyledItemDelegate):
     """Delegate baris riwayat: dua baris teks (elide, tidak menumpuk), chip status, tombol aksi."""
 
-    def __init__(self, on_action, view: QTableView, parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self, on_action, view: QTableView, parent: Optional[QWidget] = None
+    ) -> None:
         super().__init__(parent)
         self._on_action = on_action
         self._view = view
@@ -259,7 +296,9 @@ class HistoryDelegate(QStyledItemDelegate):
     # ------------------------------------------------------------------
     # Gambar
     # ------------------------------------------------------------------
-    def paint(self, painter: Any, option: QStyleOptionButton, index: QModelIndex) -> None:
+    def paint(
+        self, painter: Any, option: QStyleOptionButton, index: QModelIndex
+    ) -> None:
         model = index.model()
         kind = model.data(index, _ROLE_KIND) if index.isValid() else _KIND_GROUP
         pal = active_palette()
@@ -270,16 +309,33 @@ class HistoryDelegate(QStyledItemDelegate):
             self._paint_job(painter, option, index, model, pal)
         painter.restore()
 
-    def _paint_group(self, painter: Any, option: QStyleOptionButton, index: QModelIndex, pal: Dict[str, str]) -> None:
+    def _paint_group(
+        self,
+        painter: Any,
+        option: QStyleOptionButton,
+        index: QModelIndex,
+        pal: Dict[str, str],
+    ) -> None:
         label = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
         font = option.font
         font.setBold(True)
         font.setPixelSize(12)
         painter.setFont(font)
         painter.setPen(QColor(pal["muted"]))
-        painter.drawText(option.rect.adjusted(16, 0, -16, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
+        painter.drawText(
+            option.rect.adjusted(16, 0, -16, 0),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            label,
+        )
 
-    def _paint_job(self, painter: Any, option: QStyleOptionButton, index: QModelIndex, model: Any, pal: Dict[str, str]) -> None:
+    def _paint_job(
+        self,
+        painter: Any,
+        option: QStyleOptionButton,
+        index: QModelIndex,
+        model: Any,
+        pal: Dict[str, str],
+    ) -> None:
         col = index.column()
         rect = option.rect
         if option.state & QStyle.StateFlag.State_Selected:
@@ -301,38 +357,74 @@ class HistoryDelegate(QStyledItemDelegate):
                 fm_s = QFontMetrics(f_sub)
                 title_w = rect.width() - 32
                 sub_w = rect.width() - 32
-                elided_title = fm_t.elidedText(title, Qt.TextElideMode.ElideRight, title_w)
-                elided_sub = fm_s.elidedText(subtitle, Qt.TextElideMode.ElideRight, sub_w)
+                elided_title = fm_t.elidedText(
+                    title, Qt.TextElideMode.ElideRight, title_w
+                )
+                elided_sub = fm_s.elidedText(
+                    subtitle, Qt.TextElideMode.ElideRight, sub_w
+                )
                 painter.setFont(f_title)
                 painter.setPen(ink)
-                painter.drawText(rect.adjusted(16, 0, -16, -24), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, elided_title)
+                painter.drawText(
+                    rect.adjusted(16, 0, -16, -24),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    elided_title,
+                )
                 painter.setFont(f_sub)
                 painter.setPen(muted)
-                painter.drawText(rect.adjusted(16, 24, -16, -4), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, elided_sub)
+                painter.drawText(
+                    rect.adjusted(16, 24, -16, -4),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    elided_sub,
+                )
             else:
                 fm_t = QFontMetrics(f_title)
-                elided_title = fm_t.elidedText(title, Qt.TextElideMode.ElideRight, rect.width() - 32)
+                elided_title = fm_t.elidedText(
+                    title, Qt.TextElideMode.ElideRight, rect.width() - 32
+                )
                 painter.setFont(f_title)
                 painter.setPen(ink)
-                painter.drawText(rect.adjusted(16, 0, -16, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, elided_title)
+                painter.drawText(
+                    rect.adjusted(16, 0, -16, 0),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    elided_title,
+                )
         elif col == 1:
             f_mod = QFont(option.font)
             f_mod.setPixelSize(12)
             fm_m = QFontMetrics(f_mod)
-            elided = fm_m.elidedText(title, Qt.TextElideMode.ElideRight, rect.width() - 24)
+            elided = fm_m.elidedText(
+                title, Qt.TextElideMode.ElideRight, rect.width() - 24
+            )
             painter.setFont(f_mod)
             painter.setPen(muted)
-            painter.drawText(rect.adjusted(12, 0, -12, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, elided)
+            painter.drawText(
+                rect.adjusted(12, 0, -12, 0),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                elided,
+            )
         elif col == 2:
             painter.setFont(option.font)
             painter.setPen(ink)
-            painter.drawText(rect.adjusted(12, 0, -12, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, title)
+            painter.drawText(
+                rect.adjusted(12, 0, -12, 0),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                title,
+            )
         elif col == 3:
             self._paint_status_chip(painter, option, rect, title, index, pal)
         else:
             self._paint_action(painter, rect, pal)
 
-    def _paint_status_chip(self, painter: Any, option: QStyleOptionButton, rect, label: str, index: QModelIndex, pal: Dict[str, str]) -> None:
+    def _paint_status_chip(
+        self,
+        painter: Any,
+        option: QStyleOptionButton,
+        rect,
+        label: str,
+        index: QModelIndex,
+        pal: Dict[str, str],
+    ) -> None:
         status_value = index.model().data(index, _ROLE_STATUS)
         status = str(status_value or "")
         tone = _STATUS_META.get(status, ("", "neutral"))[1]
@@ -383,7 +475,9 @@ class _ActionEventFilter(QObject):
     "review" (buka job), "retry" (ulang), "delete" (hapus).
     """
 
-    def __init__(self, view: QTableView, on_action, parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self, view: QTableView, on_action, parent: Optional[QWidget] = None
+    ) -> None:
         super().__init__(parent)
         self._view = view
         self._on_action = on_action
@@ -397,7 +491,9 @@ class _ActionEventFilter(QObject):
                 index = self._view.indexAt(pos)
                 action = self._hit_action(index, pos)
                 if etype == QEvent.Type.MouseButtonPress:
-                    self._pressed = (index.row(), action) if (index.isValid() and action) else None
+                    self._pressed = (
+                        (index.row(), action) if (index.isValid() and action) else None
+                    )
                     return bool(action)
                 if self._pressed:
                     row, pressed_action = self._pressed
@@ -430,7 +526,9 @@ class _ModuleCard(QFrame):
 
     clicked = Signal()
 
-    def __init__(self, module_id: str, module_name: str, parent: Optional[QWidget] = None) -> None:
+    def __init__(
+        self, module_id: str, module_name: str, parent: Optional[QWidget] = None
+    ) -> None:
         super().__init__(parent)
         self.module_id = module_id
         self.setProperty("moduleCard", True)
@@ -443,12 +541,20 @@ class _ModuleCard(QFrame):
         layout.setSpacing(4)
         self.name_label = QLabel(module_name)
         self.name_label.setProperty("cardName", True)
-        self.name_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.name_label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.name_label.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        self.name_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.NoTextInteraction
+        )
         self.value_label = QLabel("–")
         self.value_label.setProperty("cardValue", True)
-        self.value_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.value_label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.value_label.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        self.value_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.NoTextInteraction
+        )
         layout.addWidget(self.name_label)
         layout.addWidget(self.value_label)
 
@@ -511,7 +617,9 @@ class HomePage(QWidget):
         cards_row.setSpacing(12)
         for module in list_modules():
             card = _ModuleCard(module.id, module.name, parent=self)
-            card.clicked.connect(lambda _c=False, mid=module.id: self.open_module_requested.emit(mid))
+            card.clicked.connect(
+                lambda _c=False, mid=module.id: self.open_module_requested.emit(mid)
+            )
             self.module_cards[module.id] = card
             cards_row.addWidget(card, 1)
         layout.addLayout(cards_row)
@@ -532,7 +640,11 @@ class HomePage(QWidget):
         tabs_layout = QHBoxLayout(tabs_container)
         tabs_layout.setContentsMargins(4, 4, 4, 4)
         tabs_layout.setSpacing(0)
-        for key, text in (("all", "Semua"), ("review", "Perlu review"), ("failed", "Gagal")):
+        for key, text in (
+            ("all", "Semua"),
+            ("review", "Perlu review"),
+            ("failed", "Gagal"),
+        ):
             tab = QPushButton(text)
             tab.setCheckable(True)
             tab.setProperty("filterTab", True)
@@ -571,8 +683,12 @@ class HomePage(QWidget):
         self._history_model = HistoryModel(self)
         self.history_view = QTableView()
         self.history_view.setModel(self._history_model)
-        self.history_view.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        self.history_view.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.history_view.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.Fixed
+        )
+        self.history_view.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.Stretch
+        )
         self.history_view.setColumnWidth(1, 130)
         self.history_view.setColumnWidth(2, 64)
         self.history_view.setColumnWidth(3, 130)
@@ -583,14 +699,18 @@ class HomePage(QWidget):
         self.history_view.setSelectionMode(QTableView.SelectionMode.SingleSelection)
         self.history_view.setEditTriggers(QTableView.EditTrigger.NoEditTriggers)
         self.history_view.setFrameShape(QFrame.Shape.NoFrame)
-        self._history_delegate = HistoryDelegate(self._on_action_clicked, self.history_view, parent=self)
+        self._history_delegate = HistoryDelegate(
+            self._on_action_clicked, self.history_view, parent=self
+        )
         self.history_view.setItemDelegate(self._history_delegate)
         self._history_hover = RowHoverController(
             self.history_view,
             self._history_delegate.set_hover_row,
             parent=self,
         )
-        self._action_filter = _ActionEventFilter(self.history_view, self._on_action_clicked, parent=self)
+        self._action_filter = _ActionEventFilter(
+            self.history_view, self._on_action_clicked, parent=self
+        )
         self.history_view.viewport().installEventFilter(self._action_filter)
         self.history_view.clicked.connect(self._on_row_clicked)
         card_layout.addWidget(self.history_view, 1)
@@ -721,8 +841,10 @@ class HomePage(QWidget):
         q = self._query.strip().lower()
         if q:
             entries = [
-                e for e in entries
-                if q in str(e.get("title") or "").lower() or q in str(e.get("subtitle") or "").lower()
+                e
+                for e in entries
+                if q in str(e.get("title") or "").lower()
+                or q in str(e.get("subtitle") or "").lower()
             ]
         return entries
 
@@ -734,7 +856,9 @@ class HomePage(QWidget):
         # Tinggi baris eksplisit: hint sizeHint tidak diadopsi vertical header Qt.
         for r in range(self._history_model.rowCount()):
             kind = self._history_model.data(self._history_model.index(r, 0), _ROLE_KIND)
-            self.history_view.setRowHeight(r, _ROW_H_GROUP if kind == _KIND_GROUP else _ROW_H_JOB)
+            self.history_view.setRowHeight(
+                r, _ROW_H_GROUP if kind == _KIND_GROUP else _ROW_H_JOB
+            )
 
         visible_entries = self._history_model.entries_in_view()
         if not visible_entries:
@@ -760,7 +884,9 @@ class HomePage(QWidget):
 
     def _toggle_show_all(self) -> None:
         self._show_all = not self._show_all
-        self._show_all_btn.setText("Tampilkan 10 terbaru" if self._show_all else "Lihat semua")
+        self._show_all_btn.setText(
+            "Tampilkan 10 terbaru" if self._show_all else "Lihat semua"
+        )
         self._rebuild_history()
 
     def _on_row_clicked(self, index: QModelIndex) -> None:
@@ -804,6 +930,8 @@ class HomePage(QWidget):
         box.setWindowTitle("Hapus tugas")
         box.setText("Hapus tugas ini dari riwayat?")
         box.setInformativeText("Tindakan tidak dapat dibatalkan.")
-        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        box.setStandardButtons(
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
         box.setDefaultButton(QMessageBox.StandardButton.No)
         return box.exec() == QMessageBox.StandardButton.Yes

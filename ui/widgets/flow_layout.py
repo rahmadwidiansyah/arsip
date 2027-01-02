@@ -7,7 +7,13 @@ from PySide6.QtWidgets import QLayout, QLayoutItem, QSizePolicy, QWidget
 
 
 class FlowLayout(QLayout):
-    def __init__(self, parent: QWidget | None = None, margin: int = 0, hspacing: int = -1, vspacing: int = -1) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        margin: int = 0,
+        hspacing: int = -1,
+        vspacing: int = -1,
+    ) -> None:
         super().__init__(parent)
         self._items: list[QLayoutItem] = []
         self._hspace = hspacing
@@ -25,12 +31,16 @@ class FlowLayout(QLayout):
     def horizontalSpacing(self) -> int:  # noqa: N802
         if self._hspace >= 0:
             return self._hspace
-        return self._smart_spacing(QSizePolicy.ControlType.PushButton, Qt.Orientation.Horizontal)
+        return self._smart_spacing(
+            QSizePolicy.ControlType.PushButton, Qt.Orientation.Horizontal
+        )
 
     def verticalSpacing(self) -> int:  # noqa: N802
         if self._vspace >= 0:
             return self._vspace
-        return self._smart_spacing(QSizePolicy.ControlType.PushButton, Qt.Orientation.Vertical)
+        return self._smart_spacing(
+            QSizePolicy.ControlType.PushButton, Qt.Orientation.Vertical
+        )
 
     def count(self) -> int:
         return len(self._items)
@@ -66,12 +76,16 @@ class FlowLayout(QLayout):
         for item in self._items:
             size = size.expandedTo(item.minimumSize())
         margins = self.contentsMargins()
-        size += QSize(margins.left() + margins.right(), margins.top() + margins.bottom())
+        size += QSize(
+            margins.left() + margins.right(), margins.top() + margins.bottom()
+        )
         return size
 
     def _do_layout(self, rect: QRect, test_only: bool) -> int:
         margins = self.contentsMargins()
-        effective = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom())
+        effective = rect.adjusted(
+            margins.left(), margins.top(), -margins.right(), -margins.bottom()
+        )
         x = effective.x()
         y = effective.y()
         line_height = 0
@@ -101,7 +115,9 @@ class FlowLayout(QLayout):
 
         return y + line_height - rect.y() + margins.bottom()
 
-    def _smart_spacing(self, pm: QSizePolicy.ControlType, orientation: Qt.Orientation) -> int:
+    def _smart_spacing(
+        self, pm: QSizePolicy.ControlType, orientation: Qt.Orientation
+    ) -> int:
         parent = self.parent()
         if not parent:
             return -1

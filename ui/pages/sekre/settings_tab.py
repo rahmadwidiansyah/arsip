@@ -187,7 +187,9 @@ class SekreSettingsTab(QWidget):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
 
-        def add_default_field(r: int, c: int, label_text: str, widget: QWidget, span: int = 1) -> None:
+        def add_default_field(
+            r: int, c: int, label_text: str, widget: QWidget, span: int = 1
+        ) -> None:
             box = QVBoxLayout()
             box.setSpacing(4)
             lbl = QLabel(label_text)
@@ -223,6 +225,15 @@ class SekreSettingsTab(QWidget):
         self.sheet_dib_example_spin.setToolTip(
             "Baris contoh Master DIB untuk menyalin dropdown & format ke baris baru."
         )
+        # Tautan spreadsheet KK per tahun format (agenda 2026/2027).
+        self.kk_url_2026_edit = QLineEdit()
+        self.kk_url_2026_edit.setPlaceholderText(
+            "https://docs.google.com/spreadsheets/d/.../edit"
+        )
+        self.kk_url_2027_edit = QLineEdit()
+        self.kk_url_2027_edit.setPlaceholderText(
+            "https://docs.google.com/spreadsheets/d/.../edit"
+        )
 
         add_default_field(0, 0, "Unit pengolah bawaan", self.def_unit_edit)
         add_default_field(0, 1, "Lokasi simpan bawaan", self.def_lokasi_edit)
@@ -240,6 +251,8 @@ class SekreSettingsTab(QWidget):
         add_default_field(
             5, 1, "Baris contoh dropdown DIB (Master DIB)", self.sheet_dib_example_spin
         )
+        add_default_field(6, 0, "Tautan spreadsheet KK 2026", self.kk_url_2026_edit)
+        add_default_field(6, 1, "Tautan spreadsheet KK 2027", self.kk_url_2027_edit)
         defaults_layout.addLayout(grid)
 
         def_btn_row = QHBoxLayout()
@@ -317,7 +330,9 @@ class SekreSettingsTab(QWidget):
         url_lbl = QLabel("Web App URL Apps Script")
         url_lbl.setProperty("fieldLabel", True)
         self.apps_url_edit = QLineEdit()
-        self.apps_url_edit.setPlaceholderText("https://script.google.com/macros/s/.../exec")
+        self.apps_url_edit.setPlaceholderText(
+            "https://script.google.com/macros/s/.../exec"
+        )
         sheets_layout.addWidget(url_lbl)
         sheets_layout.addWidget(self.apps_url_edit)
 
@@ -379,8 +394,11 @@ class SekreSettingsTab(QWidget):
         try:
             nums = sekre_service.get_next_numbers()
             self.last_berkas_spin.setValue(int(nums.get("last_no_berkas", 0)))
+            next_2026 = sekre_service.get_next_numbers(2026).get("next_agenda")
+            next_2027 = sekre_service.get_next_numbers(2027).get("next_agenda")
             self.next_info.setText(
-                f"Agenda berikutnya: {nums.get('next_agenda')} | Berkas berikutnya: {nums.get('next_no_berkas')}"
+                f"Agenda berikutnya: 2026 → {next_2026} | 2027 → {next_2027} | "
+                f"Berkas berikutnya: {nums.get('next_no_berkas')}"
             )
         except Exception as exc:  # noqa: BLE001
             self.next_info.setText(f"Gagal memuat nomor: {exc}")
@@ -400,20 +418,28 @@ class SekreSettingsTab(QWidget):
             self.sep_combo.setCurrentIndex(sep_idx)
             self.sep_combo.blockSignals(False)
 
-        self.def_unit_edit.setText(str(settings.get("sekre_default_unit", "Tata Usaha") or ""))
+        self.def_unit_edit.setText(
+            str(settings.get("sekre_default_unit", "Tata Usaha") or "")
+        )
         self.def_lokasi_edit.setText(
             str(settings.get("sekre_default_lokasi", "Drive Kesekretariatan") or "")
         )
         self.def_disp_from_edit.setText(
             str(
-                settings.get("sekre_default_disposition_from", "Kepala TVRI Stasiun Jawa Tengah")
+                settings.get(
+                    "sekre_default_disposition_from", "Kepala TVRI Stasiun Jawa Tengah"
+                )
                 or ""
             )
         )
         self.def_rak_edit.setText(str(settings.get("sekre_default_rak", "") or ""))
         self.def_box_edit.setText(str(settings.get("sekre_default_box", "") or ""))
-        self.def_folder_edit.setText(str(settings.get("sekre_default_folder", "") or ""))
-        self.def_ket_edit.setText(str(settings.get("sekre_default_keterangan", "") or ""))
+        self.def_folder_edit.setText(
+            str(settings.get("sekre_default_folder", "") or "")
+        )
+        self.def_ket_edit.setText(
+            str(settings.get("sekre_default_keterangan", "") or "")
+        )
         try:
             kk_example_row = max(
                 1, int(settings.get("sekre_sheet_kk_example_row", 2) or 2)
@@ -428,6 +454,12 @@ class SekreSettingsTab(QWidget):
             dib_example_row = 17
         self.sheet_kk_example_spin.setValue(kk_example_row)
         self.sheet_dib_example_spin.setValue(dib_example_row)
+        self.kk_url_2026_edit.setText(
+            str(settings.get("sekre_sheet_kk_url_2026", "") or "")
+        )
+        self.kk_url_2027_edit.setText(
+            str(settings.get("sekre_sheet_kk_url_2027", "") or "")
+        )
         for combo, key, fallback in (
             (self.def_tingkat_combo, "sekre_default_tingkat", "Asli"),
             (self.def_bentuk_combo, "sekre_default_bentuk", "Pdf"),
@@ -460,13 +492,19 @@ class SekreSettingsTab(QWidget):
             self.apps_url_edit.setText(cfg.get("url", ""))
             self.apps_token_edit.clear()
             if cfg.get("has_token"):
-                self.apps_token_edit.setPlaceholderText("Token tersimpan (isi untuk mengganti)")
+                self.apps_token_edit.setPlaceholderText(
+                    "Token tersimpan (isi untuk mengganti)"
+                )
                 self.sheets_status.setText(
-                    "Siap diuji." if cfg.get("url") else "Token tersimpan; Web App URL belum diisi."
+                    "Siap diuji."
+                    if cfg.get("url")
+                    else "Token tersimpan; Web App URL belum diisi."
                 )
             else:
                 self.apps_token_edit.setPlaceholderText("Masukkan token rahasia")
-                self.sheets_status.setText("Belum terhubung. Tempel URL Web App & Token.")
+                self.sheets_status.setText(
+                    "Belum terhubung. Tempel URL Web App & Token."
+                )
         except Exception as exc:  # noqa: BLE001
             self.sheets_status.setText(f"Gagal memuat konfigurasi Sheets: {exc}")
 
@@ -478,7 +516,9 @@ class SekreSettingsTab(QWidget):
             self.skill_note_label.setText("")
             return
         self.skill_edit.setPlainText(str(skill.get("content") or ""))
-        description = f" | {skill.get('description')}" if skill.get("description") else ""
+        description = (
+            f" | {skill.get('description')}" if skill.get("description") else ""
+        )
         self.skill_status_label.setText(
             f"Skill {skill.get('name', '-')} (diperbarui {skill.get('updated_at', '-')}{description})"
         )
@@ -507,7 +547,9 @@ class SekreSettingsTab(QWidget):
         try:
             res = sekre_service.set_last_no_berkas(int(self.last_berkas_spin.value()))
             self.refresh()
-            self.status_label.setText(f"No. berkas terakhir disimpan ({res.get('last_no_berkas')})")
+            self.status_label.setText(
+                f"No. berkas terakhir disimpan ({res.get('last_no_berkas')})"
+            )
         except Exception as exc:  # noqa: BLE001
             self.status_label.setText(f"Gagal menyimpan nomor: {exc}")
 
@@ -527,6 +569,8 @@ class SekreSettingsTab(QWidget):
                 "sekre_default_keterangan": self.def_ket_edit.text().strip(),
                 "sekre_sheet_kk_example_row": self.sheet_kk_example_spin.value(),
                 "sekre_sheet_dib_example_row": self.sheet_dib_example_spin.value(),
+                "sekre_sheet_kk_url_2026": self.kk_url_2026_edit.text().strip(),
+                "sekre_sheet_kk_url_2027": self.kk_url_2027_edit.text().strip(),
             }
         )
         save_settings(settings)
@@ -562,7 +606,9 @@ class SekreSettingsTab(QWidget):
             return
         if token:
             self.apps_token_edit.clear()
-            self.apps_token_edit.setPlaceholderText("Token tersimpan (isi untuk mengganti)")
+            self.apps_token_edit.setPlaceholderText(
+                "Token tersimpan (isi untuk mengganti)"
+            )
         self.sheets_status.setText(
             "Konfigurasi tersimpan. Klik 'Tes Koneksi' untuk verifikasi."
             if cfg.get("configured")

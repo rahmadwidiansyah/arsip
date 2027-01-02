@@ -277,7 +277,9 @@ class FirstRunWizard(QDialog):
                 latency = result.get("latency_ms")
                 latency_text = f" ({latency} ms)" if latency is not None else ""
                 model = result.get("model") or "-"
-                self.test_status.setText(f"Koneksi berhasil dengan {model}{latency_text}")
+                self.test_status.setText(
+                    f"Koneksi berhasil dengan {model}{latency_text}"
+                )
             else:
                 reason = result.get("message") or "tanpa keterangan"
                 self.test_status.setText(f"Tes koneksi gagal: {reason}")
@@ -312,7 +314,9 @@ class FirstRunWizard(QDialog):
             copy2(path, MASTER_XLSX_FILE)
             status = check_master_reference(MASTER_XLSX_FILE)
             self.master_status.setText(
-                "Master siap" if status.exists else f"Master belum valid: {status.message}"
+                "Master siap"
+                if status.exists
+                else f"Master belum valid: {status.message}"
             )
         except Exception as exc:  # noqa: BLE001
             self.master_status.setText(f"Gagal menyalin master: {exc}")

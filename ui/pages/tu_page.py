@@ -88,7 +88,9 @@ class TuPage(ModuleWorkspaceShell):
     # ------------------------------------------------------------------
     def is_busy(self) -> bool:
         """Ada job TU berjalan/antre."""
-        statuses = {str(j.get("status") or "") for j in getattr(self.tasks_tab, "_jobs", [])}
+        statuses = {
+            str(j.get("status") or "") for j in getattr(self.tasks_tab, "_jobs", [])
+        }
         return bool(statuses & {"running", "queued"})
 
     def has_unsaved_review(self) -> bool:

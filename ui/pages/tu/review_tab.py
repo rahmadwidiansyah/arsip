@@ -221,7 +221,9 @@ class TuReviewTab(QWidget):
         self.drive_url_edit.setPlaceholderText("Tautan PDF sumber")
         self.save_index2_check = QCheckBox("Simpan indeks 2 baru ke master")
 
-        def add_field(row: int, col: int, label_text: str, widget: QWidget, span: int = 1) -> None:
+        def add_field(
+            row: int, col: int, label_text: str, widget: QWidget, span: int = 1
+        ) -> None:
             field = QWidget()
             field_layout = QVBoxLayout(field)
             field_layout.setContentsMargins(0, 0, 0, 0)
@@ -341,7 +343,9 @@ class TuReviewTab(QWidget):
         self.uraian_edit.setPlainText("")
         self.uraian_edit.setFixedHeight(88)
 
-        def form_field(row: int, col: int, label_text: str, widget: QWidget, span: int = 1) -> None:
+        def form_field(
+            row: int, col: int, label_text: str, widget: QWidget, span: int = 1
+        ) -> None:
             field = QWidget()
             field_layout = QVBoxLayout(field)
             field_layout.setContentsMargins(0, 0, 0, 0)
@@ -367,7 +371,14 @@ class TuReviewTab(QWidget):
         item_layout.addLayout(form)
         layout.addWidget(item_card)
 
-        for edit in (self.nomor_edit, self.tanggal_edit, self.dari_edit, self.kepada_edit, self.perihal_edit, self.nama_jenis_edit):
+        for edit in (
+            self.nomor_edit,
+            self.tanggal_edit,
+            self.dari_edit,
+            self.kepada_edit,
+            self.perihal_edit,
+            self.nama_jenis_edit,
+        ):
             edit.textChanged.connect(self._on_detail_changed)
         self.uraian_edit.textChanged.connect(self._on_uraian_changed)
         self.jenis_combo.editTextChanged.connect(self._on_detail_changed)
@@ -501,7 +512,11 @@ class TuReviewTab(QWidget):
         result = self._job.get("result") or {}
         ocr_meta = self._job.get("ocr_meta") or {}
         review_payload = self._job.get("review_payload") or {}
-        source = review_payload if isinstance(review_payload, dict) and review_payload.get("items") else result
+        source = (
+            review_payload
+            if isinstance(review_payload, dict) and review_payload.get("items")
+            else result
+        )
         if not isinstance(source, dict):
             source = {}
 
@@ -525,10 +540,18 @@ class TuReviewTab(QWidget):
         self.indeks2_edit.setText(str(source.get("indeks_2") or ""))
         self.indeks1_edit.setText(str(source.get("suggested_indeks_1") or ""))
         self.location_edit.setText(
-            str(source.get("lokasi_simpan") or settings.get("default_location", "Ruang Subbag TU"))
+            str(
+                source.get("lokasi_simpan")
+                or settings.get("default_location", "Ruang Subbag TU")
+            )
         )
-        self.rack_edit.setText(str(source.get("no_rak") or settings.get("default_rack", "1")))
-        dev = str(source.get("tingkat_perkembangan") or settings.get("default_development", "Copy"))
+        self.rack_edit.setText(
+            str(source.get("no_rak") or settings.get("default_rack", "1"))
+        )
+        dev = str(
+            source.get("tingkat_perkembangan")
+            or settings.get("default_development", "Copy")
+        )
         idx = self.dev_combo.findText(dev)
         self.dev_combo.setCurrentIndex(idx if idx >= 0 else 0)
 
@@ -570,11 +593,17 @@ class TuReviewTab(QWidget):
             # Nama tugas tetap; nama berkas asli ditampilkan terpisah.
             name = f"{name} • berkas: {task_label}"
         flags = (result.get("review_flags") or []) if isinstance(result, dict) else []
-        confidence = result.get("confidence_score") if isinstance(result, dict) else None
-        ocr_quality = ocr_meta.get("ocr_quality_score") if isinstance(ocr_meta, dict) else None
+        confidence = (
+            result.get("confidence_score") if isinstance(result, dict) else None
+        )
+        ocr_quality = (
+            ocr_meta.get("ocr_quality_score") if isinstance(ocr_meta, dict) else None
+        )
         threshold = float(settings.get("confidence_threshold", 0.85) or 0.85)
         self._set_confidence_display(confidence, ocr_quality, flags, threshold)
-        raw_text = str(ocr_meta.get("full_text") or "") if isinstance(ocr_meta, dict) else ""
+        raw_text = (
+            str(ocr_meta.get("full_text") or "") if isinstance(ocr_meta, dict) else ""
+        )
         self.raw_ocr_edit.setPlainText(raw_text)
         self.raw_ocr_toggle.setChecked(False)
         self.raw_ocr_toggle.setVisible(bool(raw_text))
@@ -630,7 +659,9 @@ class TuReviewTab(QWidget):
             if tip:
                 btn.setToolTip(tip)
             btn.setEnabled(not self._preview)
-            btn.clicked.connect(lambda _checked=False, c=code: self._apply_suggested_code(c))
+            btn.clicked.connect(
+                lambda _checked=False, c=code: self._apply_suggested_code(c)
+            )
             self._suggested_chips_layout.addWidget(btn)
             self._suggested_chip_buttons.append(btn)
         self.suggested_codes_row.setVisible(bool(parsed))
@@ -858,7 +889,8 @@ class TuReviewTab(QWidget):
             or settings.get("default_unit", "Kasubbag TU"),
             "lokasi_simpan": self.location_edit.text().strip()
             or settings.get("default_location", "Ruang Subbag TU"),
-            "no_rak": self.rack_edit.text().strip() or str(settings.get("default_rack", "1")),
+            "no_rak": self.rack_edit.text().strip()
+            or str(settings.get("default_rack", "1")),
             "no_box": self.no_box_edit.text().strip(),
             "no_folder": self.no_folder_edit.text().strip(),
             "drive_url": self._job.get("drive_url", ""),
@@ -944,7 +976,9 @@ class TuReviewTab(QWidget):
             for index, item in enumerate(self._items):
                 label = self._format_item_selector_label(index, item)
                 self.item_selector.addItem(label)
-                self.item_selector.setItemData(index, label, Qt.ItemDataRole.ToolTipRole)
+                self.item_selector.setItemData(
+                    index, label, Qt.ItemDataRole.ToolTipRole
+                )
             count = len(self._items)
             if count:
                 self.item_selector.setCurrentIndex(min(self._current, count - 1))
@@ -954,9 +988,7 @@ class TuReviewTab(QWidget):
         self.next_item_btn.setEnabled(self._current < len(self._items) - 1)
         self.remove_item_btn.setEnabled(len(self._items) > 1)
 
-    def _format_item_selector_label(
-        self, index: int, item: Dict[str, Any]
-    ) -> str:
+    def _format_item_selector_label(self, index: int, item: Dict[str, Any]) -> str:
         name = " ".join(
             str(item.get("perihal") or item.get("nama_jenis_surat") or "").split()
         )

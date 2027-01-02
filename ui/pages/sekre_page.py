@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Callable, Dict, List, Optional
 
 from PySide6.QtCore import Qt
@@ -13,6 +14,8 @@ from ui.pages.sekre.review_tab import SekreReviewTab
 from ui.pages.sekre.settings_tab import SekreSettingsTab
 from ui.pages.sekre.tasks_tab import SekreTasksTab
 from ui.widgets.module_shell import ModuleWorkspaceShell
+
+logger = logging.getLogger("ocr-arsip.ui.sekre")
 
 
 class SekrePage(ModuleWorkspaceShell):
@@ -142,7 +145,9 @@ class SekrePage(ModuleWorkspaceShell):
             try:
                 sekre_service.complete_job_for_bundle(int(bid))
             except Exception:  # noqa: BLE001
-                pass
+                logger.warning(
+                    "Gagal menandai job selesai untuk bundle %s", bid, exc_info=True
+                )
             self.tasks_tab.sync_finished()
         self.tasks_tab.refresh()
         self.data_tab.refresh()

@@ -53,7 +53,9 @@ def load_design_tokens(path: Optional[Path] = None) -> Dict[str, Any]:
 
 TOKENS: Dict[str, Any] = load_design_tokens()
 FONT_SCALE: Dict[str, int] = dict(TOKENS.get("typography", {}).get("scale", {}))
-FONT_FAMILY: str = str(TOKENS.get("typography", {}).get("family") or "Plus Jakarta Sans")
+FONT_FAMILY: str = str(
+    TOKENS.get("typography", {}).get("family") or "Plus Jakarta Sans"
+)
 SPACING: Dict[str, int] = dict(TOKENS.get("spacing", {}).get("base", {}))
 SPACING_UNIT: int = int(TOKENS.get("spacing", {}).get("unit") or 4)
 RADIUS: Dict[str, int] = dict(TOKENS.get("radius", {}))
@@ -410,6 +412,8 @@ QWidget#taskBackdrop {
 QFrame#taskDrawer {
     background: @card;
     border-left: 1px solid @border;
+    border-top-left-radius: {radius_card}px;
+    border-bottom-left-radius: {radius_card}px;
 }
 QLabel[stageStep="true"] {
     background: @card_alt;
@@ -1176,8 +1180,12 @@ def build_stylesheet(mode: str = "light") -> str:
         css = css.replace(f"@{token}", palette[token])
     css = css.replace("@check_icon", _CHECK_ICON_URL)
     suffix = "dark" if mode == "dark" else "light"
-    css = css.replace("@chevron_up", (_ASSETS_DIR / f"chevron_up_{suffix}.svg").as_posix())
-    css = css.replace("@chevron_down", (_ASSETS_DIR / f"chevron_down_{suffix}.svg").as_posix())
+    css = css.replace(
+        "@chevron_up", (_ASSETS_DIR / f"chevron_up_{suffix}.svg").as_posix()
+    )
+    css = css.replace(
+        "@chevron_down", (_ASSETS_DIR / f"chevron_down_{suffix}.svg").as_posix()
+    )
     scale = dict(TOKENS.get("typography", {}).get("display", {}))
     scale.update(FONT_SCALE)
     for name in sorted(scale, key=len, reverse=True):
@@ -1220,7 +1228,9 @@ def apply_theme(app: Any, mode: Optional[str] = None) -> str:
     global _ACTIVE_MODE
     from PySide6.QtGui import QFont
 
-    raw_mode = mode if mode is not None else load_public_settings().get("theme", "light")
+    raw_mode = (
+        mode if mode is not None else load_public_settings().get("theme", "light")
+    )
     normalized = str(raw_mode or "light").strip().lower()
     if normalized not in ("light", "dark"):
         normalized = "light"

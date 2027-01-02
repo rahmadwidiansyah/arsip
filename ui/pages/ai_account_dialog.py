@@ -74,16 +74,22 @@ class AccountDialog(QDialog):
 
         self.provider_combo = QComboBox()
         self.provider_combo.addItem("Gemini", "gemini")
-        self.provider_combo.addItem("OpenAI-compatible (OpenRouter, Ollama, proxy)", "openai_compatible")
+        self.provider_combo.addItem(
+            "OpenAI-compatible (OpenRouter, Ollama, proxy)", "openai_compatible"
+        )
         self.provider_combo.currentIndexChanged.connect(self._sync_provider_fields)
         provider_field, _ = self._make_field(
-            "Provider", self.provider_combo, "Provider menentukan format kunci dan pencarian model."
+            "Provider",
+            self.provider_combo,
+            "Provider menentukan format kunci dan pencarian model.",
         )
         layout.addWidget(provider_field)
 
         self.alias_edit = QLineEdit()
         self.alias_edit.setPlaceholderText("mis. Gemini Utama atau 9router")
-        alias_field, _ = self._make_field("Nama akun", self.alias_edit, "Nama yang tampil di daftar akun.")
+        alias_field, _ = self._make_field(
+            "Nama akun", self.alias_edit, "Nama yang tampil di daftar akun."
+        )
         layout.addWidget(alias_field)
 
         # Kolom API key memakai baris yang sama dengan kolom lain: QLineEdit di
@@ -147,7 +153,8 @@ class AccountDialog(QDialog):
         layout.addWidget(self.error_label)
 
         buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+            QDialogButtonBox.StandardButton.Save
+            | QDialogButtonBox.StandardButton.Cancel
         )
         save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
         save_button.setText("Simpan")
@@ -168,7 +175,9 @@ class AccountDialog(QDialog):
             self.provider_combo.setEnabled(False)
             self.alias_edit.setText(str(self._account.get("alias") or ""))
             self.base_url_edit.setText(str(self._account.get("base_url") or ""))
-            self.priority_spin.setValue(max(1, min(99, int(self._account.get("priority") or 1))))
+            self.priority_spin.setValue(
+                max(1, min(99, int(self._account.get("priority") or 1)))
+            )
             self.active_check.setChecked(bool(self._account.get("is_active", True)))
             self.active_field.setVisible(True)
             suffix = str(self._account.get("key_suffix") or "")

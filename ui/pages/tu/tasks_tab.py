@@ -2,18 +2,9 @@
 
 from __future__ import annotations
 
-import datetime as _dt
-from html import escape
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import (
-    QEasingCurve,
-    QPoint,
-    QPropertyAnimation,
-    Qt,
-    QTimer,
-    Signal,
-)
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -26,7 +17,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
-    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QTableWidget,
@@ -38,12 +28,20 @@ from PySide6.QtWidgets import (
 from core.engine import stages as stage_map
 from core.engine.stages import stage_label as _stage_text
 from modules.tu import service as tu_service
-from ui.theme import ROW_HEIGHT, active_palette, log_level_color, score_band_label, score_tone
+from ui.theme import (
+    ROW_HEIGHT,
+    score_band_label,
+)
 from ui.widgets.flow_layout import FlowLayout
 from ui.widgets.row_hover import install_table_row_hover
+from ui.widgets.task_drawer import (
+    DrawerBackdrop,
+    TaskDetailDrawer,
+    fmt_time as _fmt_time,
+    repolish as _repolish,
+)
 
 _MSG_YES = QMessageBox.StandardButton.Yes
-_DRAWER_MAX_WIDTH = 420
 
 STATUS_LABELS = {
     "queued": "Antre",
@@ -74,7 +72,6 @@ _FILTER_CHOICES = (
 )
 
 # Langkah strip pipeline: dari pemetaan terpusat (sumber tunggal).
-_PIPELINE_STEPS = tuple(stage_map.STAGE_STEPS)
 
 # Label tahap & indeks langkah: sumber tunggal core.engine.stages.
 
@@ -88,47 +85,8 @@ def _status_tone(status: str) -> str:
     return _STATUS_TONES.get(status, "neutral")
 
 
-def _repolish(widget: QWidget) -> None:
-    style = widget.style()
-    if style is not None:
-        style.unpolish(widget)
-        style.polish(widget)
-    widget.update()
-
-
-def _fmt_time(value: Any) -> str:
-    try:
-        ts = float(value)
-        if ts <= 0:
-            return "-"
-        return _dt.datetime.fromtimestamp(ts).strftime("%d/%m %H:%M")
-    except Exception:
-        return "-"
-
-
-def _dot_color(tone: str) -> str:
-    pal = active_palette()
-    return {
-        "accent": pal["accent"],
-        "warn": pal["amber"],
-        "success": pal["success"],
-        "danger": pal["danger"],
-        "neutral": pal["muted"],
-        "muted": pal["subtle"],
-    }.get(tone, pal["muted"])
-
-
-class _DrawerBackdrop(QWidget):
-    clicked = Signal()
-
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-
-    def mousePressEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
-        super().mousePressEvent(event)
+class _DrawerBackdrop(DrawerBackdrop):
+    """Kompatibilitas: backdrop drawer kini dari ui.widgets.task_drawer."""
 
 
 class TuTasksTab(QWidget):
@@ -140,10 +98,9 @@ class TuTasksTab(QWidget):
         super().__init__(parent)
         self._jobs: List[Dict[str, Any]] = []
         self._selected_id: str = ""
-        self._drawer_open = False
         self._syncing_filter = False
-        self._drawer_anim: Optional[QPropertyAnimation] = None
         self._filter_chips: Dict[str, QPushButton] = {}
+        self._action_buttons: Dict[str, QPushButton] = {}
         self._build_ui()
         self.refresh()
 
@@ -179,7 +136,9 @@ class TuTasksTab(QWidget):
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
             if label == "Semua":
                 chip.setChecked(True)
-            chip.clicked.connect(lambda _checked=False, name=label: self._on_chip_clicked(name))
+            chip.clicked.connect(
+                lambda _checked=False, name=label: self._on_chip_clicked(name)
+            )
             self._chip_group.addButton(chip)
             self._filter_chips[label] = chip
             filters.addWidget(chip)
@@ -230,8 +189,12 @@ class TuTasksTab(QWidget):
         self.jobs_table.setHorizontalHeaderLabels(
             ["Nama", "Status", "Tahap", "Progres", "Diperbarui", "Aksi"]
         )
-        self.jobs_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.jobs_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.jobs_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.jobs_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
+        )
         self.jobs_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.jobs_table.verticalHeader().setVisible(False)
         self.jobs_table.setAlternatingRowColors(True)
@@ -242,7 +205,9 @@ class TuTasksTab(QWidget):
         self.jobs_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         header = self.jobs_table.horizontalHeader()
-        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        header.setDefaultAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
         header.setMinimumSectionSize(68)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for col, width in ((1, 132), (2, 116), (3, 124), (4, 108), (5, 118)):
@@ -256,127 +221,36 @@ class TuTasksTab(QWidget):
         return card
 
     def _build_detail_drawer(self) -> QFrame:
-        drawer = QFrame()
-        drawer.setObjectName("taskDrawer")
-        layout = QVBoxLayout(drawer)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(12)
+        """Drawer detail bersama (ui.widgets.task_drawer) + kontrol khas TU."""
+        drawer = TaskDetailDrawer(self, parent=self)
+        self.detail_drawer = drawer
 
-        # Header
-        head = QHBoxLayout()
-        head.setSpacing(8)
-        title_box = QVBoxLayout()
-        title_box.setSpacing(4)
-        heading = QLabel("Detail Tugas")
-        heading.setProperty("sectionTitle", True)
-        self.drawer_status_pill = QLabel("-")
-        self.drawer_status_pill.setObjectName("statusPill")
-        self.drawer_status_pill.setProperty("tone", "neutral")
-        pill_row = QHBoxLayout()
-        pill_row.setSpacing(8)
-        pill_row.addWidget(heading)
-        pill_row.addWidget(self.drawer_status_pill)
-        pill_row.addStretch(1)
-        title_box.addLayout(pill_row)
-
-        self.detail_label = QLabel("Pilih tugas untuk melihat detail.")
-        self.detail_label.setProperty("bodyText", True)
-        self.detail_label.setWordWrap(True)
-        title_box.addWidget(self.detail_label)
-        head.addLayout(title_box, 1)
-
-        self.drawer_close_btn = QPushButton("×")
-        self.drawer_close_btn.setProperty("role", "ghost")
-        self.drawer_close_btn.setFixedSize(32, 32)
-        self.drawer_close_btn.setStyleSheet("font-size: 16px; padding: 0;")
-        self.drawer_close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.drawer_close_btn.setToolTip("Tutup detail (Esc)")
-        self.drawer_close_btn.clicked.connect(self.close_drawer)
-        head.addWidget(self.drawer_close_btn, 0, Qt.AlignmentFlag.AlignTop)
-        layout.addLayout(head)
-
-        # Strip 4 tahap pipeline
-        stage_row = QHBoxLayout()
-        stage_row.setSpacing(4)
-        self._stage_badges: List[QLabel] = []
-        for idx, (_key, text) in enumerate(_PIPELINE_STEPS):
-            badge = QLabel(text)
-            badge.setProperty("stageStep", True)
-            badge.setProperty("state", "pending")
-            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self._stage_badges.append(badge)
-            stage_row.addWidget(badge, 1)
-            if idx < len(_PIPELINE_STEPS) - 1:
-                arrow = QLabel("→")
-                arrow.setProperty("helper", True)
-                stage_row.addWidget(arrow)
-        layout.addLayout(stage_row)
-
-        # Banner error untuk status failed
-        self.error_banner = QFrame()
-        self.error_banner.setObjectName("errorBanner")
-        err_layout = QVBoxLayout(self.error_banner)
-        err_layout.setContentsMargins(12, 8, 12, 8)
-        err_layout.setSpacing(4)
-        self.error_banner_label = QLabel("")
-        self.error_banner_label.setWordWrap(True)
-        err_layout.addWidget(self.error_banner_label)
-        self.error_banner.setVisible(False)
-        layout.addWidget(self.error_banner)
-
-        # Label editor
-        label_row = QHBoxLayout()
-        label_row.setSpacing(8)
-        lab = QLabel("Label")
-        lab.setProperty("fieldLabel", True)
+        # Editor label + tombol simpan (khusus TU).
         self.label_edit = QLineEdit()
         self.label_edit.setPlaceholderText("Label bebas untuk tugas ini")
         save_label_btn = QPushButton("Simpan Label")
         save_label_btn.setProperty("role", "secondary")
         save_label_btn.clicked.connect(self.save_label)
-        label_row.addWidget(lab)
-        label_row.addWidget(self.label_edit, 1)
-        label_row.addWidget(save_label_btn)
-        layout.addLayout(label_row)
+        drawer.label_layout.addWidget(self.label_edit, 1)
+        drawer.label_layout.addWidget(save_label_btn)
 
-        self.stage_label = QLabel("Tahap: -")
-        self.stage_label.setProperty("helper", True)
-        self.queue_position_label = QLabel("")
-        self.queue_position_label.setProperty("helper", True)
-        self.queue_position_label.setVisible(False)
-        self.score_label = QLabel("Skor AI: -")
-        self.score_label.setProperty("helper", True)
-        self.score_label.setWordWrap(True)
-        self.routing_label = QLabel("Routing: -")
-        self.routing_label.setProperty("helper", True)
-        self.routing_label.setWordWrap(True)
-        layout.addWidget(self.stage_label)
-        layout.addWidget(self.queue_position_label)
-        layout.addWidget(self.score_label)
-        layout.addWidget(self.routing_label)
-
-        log_head = QHBoxLayout()
-        log_head.setSpacing(8)
-        log_title = QLabel("Log peristiwa")
-        log_title.setProperty("fieldLabel", True)
-        self.copy_log_btn = QPushButton("Salin log")
-        self.copy_log_btn.setProperty("role", "ghost")
-        self.copy_log_btn.setFixedHeight(28)
+        # Alias API lama agar pemanggil/test tetap berjalan.
+        self.drawer_status_pill = drawer.status_pill
+        self.detail_label = drawer.detail_label
+        self.drawer_close_btn = drawer.close_btn
+        self._stage_badges = drawer.stage_badges
+        self.error_banner = drawer.error_banner
+        self.error_banner_label = drawer.error_label
+        self.stage_label = drawer.stage_label
+        self.queue_position_label = drawer.queue_label
+        self.score_label = drawer.score_label
+        self.routing_label = drawer.routing_label
+        self.copy_log_btn = drawer.copy_log_btn
+        self.events_box = drawer.events_box
+        self.action_row = drawer.action_row
         self.copy_log_btn.clicked.connect(self.copy_events_log)
-        log_head.addWidget(log_title)
-        log_head.addStretch(1)
-        log_head.addWidget(self.copy_log_btn)
-        layout.addLayout(log_head)
 
-        self.events_box = QPlainTextEdit()
-        self.events_box.setReadOnly(True)
-        self.events_box.setProperty("mono", True)
-        self.events_box.setPlaceholderText("Log peristiwa tugas tampil di sini")
-        layout.addWidget(self.events_box, 1)
-
-        # Satu baris aksi: "Hapus" terpisah di kiri, aksi utama paling kanan.
-        self.action_row = QHBoxLayout()
-        self.action_row.setSpacing(8)
+        # Tombol aksi TU.
         self.delete_btn = QPushButton("Hapus")
         self.delete_btn.setProperty("role", "danger")
         self.delete_btn.clicked.connect(self.delete_selected)
@@ -403,9 +277,6 @@ class TuTasksTab(QWidget):
             "preview": self.preview_btn,
             "retry": self.retry_btn,
         }
-        self.action_row.addWidget(self.delete_btn)
-        self.action_row.addStretch(1)
-        layout.addLayout(self.action_row)
         self._apply_action_row("queued")
         return drawer
 
@@ -463,7 +334,9 @@ class TuTasksTab(QWidget):
         pill.setObjectName("statusPill")
         pill.setProperty("tone", tone)
         pill.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        lay.addWidget(pill, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        lay.addWidget(
+            pill, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
         lay.addStretch(1)
         return box
 
@@ -528,7 +401,11 @@ class TuTasksTab(QWidget):
         if status == "failed":
             return ("Ulangi", "dangerSoft", lambda: self._retry_id(job_id))
         if status in {"running", "queued"}:
-            return ("Batalkan", "dangerSoft" if status == "running" else "secondary", lambda: self._cancel_id(job_id))
+            return (
+                "Batalkan",
+                "dangerSoft" if status == "running" else "secondary",
+                lambda: self._cancel_id(job_id),
+            )
         if status == "cancelled":
             return ("Ulangi", "accentSoft", lambda: self._retry_id(job_id))
         return ("Detail", "secondary", lambda: self._open_job_id(job_id))
@@ -555,7 +432,11 @@ class TuTasksTab(QWidget):
             selected_row = -1
             for row in range(self.jobs_table.rowCount()):
                 item = self.jobs_table.item(row, 0)
-                if item is not None and str(item.data(Qt.ItemDataRole.UserRole) or "") == self._selected_id:
+                if (
+                    item is not None
+                    and str(item.data(Qt.ItemDataRole.UserRole) or "")
+                    == self._selected_id
+                ):
                     selected_row = row
                     break
             if selected_row >= 0:
@@ -584,14 +465,21 @@ class TuTasksTab(QWidget):
         queued = self._queued_jobs()
         running = [j for j in self._jobs if str(j.get("status") or "") == "running"]
         if queued:
-            next_name = str(queued[0].get("label") or queued[0].get("name") or queued[0].get("id") or "-")
+            next_name = str(
+                queued[0].get("label")
+                or queued[0].get("name")
+                or queued[0].get("id")
+                or "-"
+            )
             parts = [f"Antrean: {len(queued)} menunggu"]
             if running:
                 parts.append(f"{len(running)} diproses")
             parts.append(f"berikutnya {next_name}")
             self.queue_label.setText("  •  ".join(parts))
         elif running:
-            self.queue_label.setText(f"Antrean kosong  •  {len(running)} tugas sedang diproses")
+            self.queue_label.setText(
+                f"Antrean kosong  •  {len(running)} tugas sedang diproses"
+            )
         else:
             self.queue_label.setText("Tidak ada antrean aktif")
 
@@ -635,9 +523,15 @@ class TuTasksTab(QWidget):
         try:
             self.jobs_table.setRowCount(0)
             for job in self._jobs:
-                name = str(job.get("label") or job.get("name") or "") or str(job.get("id", "-"))
+                name = str(job.get("label") or job.get("name") or "") or str(
+                    job.get("id", "-")
+                )
                 file_id = str(job.get("file_id") or "")
-                if needle and needle not in name.lower() and needle not in file_id.lower():
+                if (
+                    needle
+                    and needle not in name.lower()
+                    and needle not in file_id.lower()
+                ):
                     continue
                 status = str(job.get("status") or "").strip().lower()
                 status_text = _status_text(status)
@@ -647,25 +541,35 @@ class TuTasksTab(QWidget):
                 row = self.jobs_table.rowCount()
                 self.jobs_table.insertRow(row)
                 error = str(job.get("error") or "").strip()
-                self.jobs_table.setRowHeight(row, ROW_HEIGHT + 2 if status == "failed" and error else ROW_HEIGHT)
+                self.jobs_table.setRowHeight(
+                    row, ROW_HEIGHT + 2 if status == "failed" and error else ROW_HEIGHT
+                )
 
                 # Simpan teks/UserRole di item agar pencarian/test tetap kompatibel.
                 id_item = QTableWidgetItem("")
                 id_item.setData(Qt.ItemDataRole.UserRole, str(job.get("id") or ""))
                 self.jobs_table.setItem(row, 0, id_item)
-                self.jobs_table.setCellWidget(row, 0, self._make_name_cell(name, status, error))
+                self.jobs_table.setCellWidget(
+                    row, 0, self._make_name_cell(name, status, error)
+                )
 
                 self.jobs_table.setItem(row, 1, QTableWidgetItem(""))
-                self.jobs_table.setCellWidget(row, 1, self._make_status_cell(status, status_text))
+                self.jobs_table.setCellWidget(
+                    row, 1, self._make_status_cell(status, status_text)
+                )
 
                 stage_item = QTableWidgetItem(_stage_text(job.get("stage")))
                 self.jobs_table.setItem(row, 2, stage_item)
 
                 progress = int(job.get("progress") or 0)
                 self.jobs_table.setItem(row, 3, QTableWidgetItem(""))
-                self.jobs_table.setCellWidget(row, 3, self._make_progress_cell(progress, status))
+                self.jobs_table.setCellWidget(
+                    row, 3, self._make_progress_cell(progress, status)
+                )
 
-                self.jobs_table.setItem(row, 4, QTableWidgetItem(_fmt_time(job.get("updated_at"))))
+                self.jobs_table.setItem(
+                    row, 4, QTableWidgetItem(_fmt_time(job.get("updated_at")))
+                )
 
                 self.jobs_table.setItem(row, 5, QTableWidgetItem(""))
                 self.jobs_table.setCellWidget(row, 5, self._make_action_cell(job))
@@ -673,52 +577,26 @@ class TuTasksTab(QWidget):
             self.jobs_table.blockSignals(False)
 
     def is_drawer_open(self) -> bool:
-        return self._drawer_open
+        return self.detail_drawer.is_open()
 
     def open_drawer(self) -> None:
-        if self._drawer_open:
+        if self.is_drawer_open():
             self._position_drawer(animate=False)
             return
-        self._drawer_open = True
         self.drawer_backdrop.setGeometry(self.rect())
         self.drawer_backdrop.show()
         self.drawer_backdrop.raise_()
-        self.detail_drawer.show()
-        self.detail_drawer.raise_()
-        self._position_drawer(animate=self.isVisible() and self.width() > 0)
+        self.detail_drawer.open(animate=self.isVisible() and self.width() > 0)
 
     def close_drawer(self) -> None:
-        if not self._drawer_open:
-            return
-        self._drawer_open = False
-        if self._drawer_anim is not None:
-            self._drawer_anim.stop()
-        self.detail_drawer.hide()
+        self.detail_drawer.close()
         self.drawer_backdrop.hide()
 
     def _position_drawer(self, animate: bool = False) -> None:
-        if not self._drawer_open:
-            return
-        w = self.width()
-        h = self.height()
-        if w <= 0 or h <= 0:
+        if not self.is_drawer_open():
             return
         self.drawer_backdrop.setGeometry(self.rect())
-        drawer_w = min(_DRAWER_MAX_WIDTH, max(320, int(w * 0.52)))
-        target_x = max(0, w - drawer_w)
-        self.detail_drawer.setFixedSize(drawer_w, h)
-        if animate:
-            if self._drawer_anim is not None:
-                self._drawer_anim.stop()
-            anim = QPropertyAnimation(self.detail_drawer, b"pos", self)
-            anim.setDuration(140)
-            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-            anim.setStartValue(QPoint(w, 0))
-            anim.setEndValue(QPoint(target_x, 0))
-            self._drawer_anim = anim
-            anim.start()
-        else:
-            self.detail_drawer.move(target_x, 0)
+        self.detail_drawer.position(animate=animate)
 
     def request_review(self, preview: bool = False) -> None:
         job = self._current_job()
@@ -871,14 +749,9 @@ class TuTasksTab(QWidget):
 
     def _update_stage_strip(self, status: str, stage: str) -> None:
         """Warnai strip tahap dari state semantik: selesai/berjalan/gagal."""
-        states = stage_map.stage_states(status, stage)
-        for badge, state in zip(self._stage_badges, states):
-            badge.setProperty("state", state)
-            badge.setProperty("tone", stage_map.stage_tone(state))
-            badge.setToolTip(
-                f"{badge.text()}: {stage_map.STAGE_STATE_LABEL.get(state, state)}"
-            )
-            _repolish(badge)
+        self.detail_drawer._update_stage_strip(
+            list(stage_map.stage_states(status, stage))
+        )
 
     # Aksi relevan per status. Urutan tuple = urutan tampil kiri→kanan, jadi
     # tombol utama (aksi utama) selalu paling kanan.
@@ -904,66 +777,46 @@ class TuTasksTab(QWidget):
     def _apply_action_row(self, status: str) -> None:
         """Satu baris aksi: hanya yang relevan, Hapus terpisah di kiri."""
         plan, primary = self._ACTION_PLAN.get(status, ((), ""))
-        while self.action_row.count():
-            item = self.action_row.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.hide()
-        self.action_row.addWidget(self.delete_btn)
-        self.delete_btn.setVisible(True)
-        self.action_row.addStretch(1)
+        visible = [self.delete_btn]
         for key in plan:
             button = self._action_buttons[key]
             button.setProperty("role", "secondary")
-            button.setVisible(True)
-            self.action_row.addWidget(button)
+            visible.append(button)
         for button in self._action_buttons.values():
             _repolish(button)
         main_button = self._action_buttons.get(primary)
         if main_button is not None:
             main_button.setProperty("role", self._PRIMARY_ROLE.get(status, "primary"))
             _repolish(main_button)
+        self.detail_drawer.set_actions(visible)
 
     def _load_detail(self, job: Dict[str, Any]) -> None:
         name = str(job.get("label") or job.get("name") or "-")
         status = str(job.get("status") or "").strip().lower()
-        tone = _status_tone(status)
         status_text = _status_text(status)
-
-        self.detail_label.setText(name)
-        self.drawer_status_pill.setText(f"●  {status_text}")
-        self.drawer_status_pill.setProperty("tone", tone)
-        _repolish(self.drawer_status_pill)
 
         if not self.label_edit.hasFocus():
             self.label_edit.setText(str(job.get("label") or ""))
 
         stage = str(job.get("stage") or "-")
         progress = int(job.get("progress") or 0)
-        self.stage_label.setText(f"Tahap: {_stage_text(stage)} ({progress}%)")
-        queue_position = self._queue_position(str(job.get("id") or ""))
-        if queue_position is not None:
-            pos, total = queue_position
-            self.queue_position_label.setText(f"Posisi antrean: {pos} dari {total}")
-            self.queue_position_label.setVisible(True)
-        else:
-            self.queue_position_label.setVisible(False)
-            self.queue_position_label.setText("")
-        self._update_stage_strip(status, stage)
-        self._apply_action_row(status)
 
         error_text = str(job.get("error") or "").strip()
-        self.error_banner.setVisible(bool(error_text))
-        self.error_banner_label.setText(f"Kesalahan: {error_text}" if error_text else "")
 
         result = job.get("result") or {}
         ocr_meta = job.get("ocr_meta") or {}
-        confidence = result.get("confidence_score") if isinstance(result, dict) else None
-        ocr_quality = ocr_meta.get("ocr_quality_score") if isinstance(ocr_meta, dict) else None
+        confidence = (
+            result.get("confidence_score") if isinstance(result, dict) else None
+        )
+        ocr_quality = (
+            ocr_meta.get("ocr_quality_score") if isinstance(ocr_meta, dict) else None
+        )
         score_parts: List[str] = []
         if confidence is not None:
             try:
-                score_parts.append(f"Skor AI {float(confidence):.0%} ({score_band_label(confidence).lower()})")
+                score_parts.append(
+                    f"Skor AI {float(confidence):.0%} ({score_band_label(confidence).lower()})"
+                )
             except (TypeError, ValueError):
                 pass
         if ocr_quality is not None:
@@ -975,20 +828,13 @@ class TuTasksTab(QWidget):
             score_parts.append(f"{ocr_meta.get('total_pages')} hal")
         if isinstance(ocr_meta, dict) and ocr_meta.get("scan_pages") is not None:
             score_parts.append(f"{ocr_meta.get('scan_pages')} pindaian")
-        self.score_label.setText("  •  ".join(score_parts) if score_parts else "Skor AI: -")
-        confidence_tone = score_tone(confidence)
-        if confidence_tone == "danger":
-            confidence_tone = "warn"
-        self.score_label.setProperty("tone", confidence_tone)
-        _repolish(self.score_label)
 
         routing = job.get("routing") or {}
-        if routing.get("status") == "success":
-            self.routing_label.setText(
-                f"Routing AI: {routing.get('selected_account')} / {routing.get('selected_model')}"
-            )
-        else:
-            self.routing_label.setText("Routing: -")
+        routing_text = (
+            f"Routing AI: {routing.get('selected_account')} / {routing.get('selected_model')}"
+            if routing.get("status") == "success"
+            else "Routing: -"
+        )
 
         events = job.get("events")
         if events is None and job.get("id"):
@@ -1013,20 +859,31 @@ class TuTasksTab(QWidget):
                 has_error=bool(str(event.get("error") or "").strip()),
             )
             prefix = f"[{time_txt}]" if time_txt != "-" else ""
-            body = detail_txt if stage_txt == status_txt else f"{stage_txt} {detail_txt}"
+            body = (
+                detail_txt if stage_txt == status_txt else f"{stage_txt} {detail_txt}"
+            )
             text = f"{prefix} [{stage_map.log_level_label(level)}] {body}".strip()
             lines.append((text, level, status_txt))
-        self._render_event_log(lines)
+
+        self.detail_drawer.fill(
+            title=name,
+            status=status,
+            status_text=status_text,
+            stage_text=_stage_text(stage),
+            progress=progress,
+            error=error_text,
+            score_parts=score_parts,
+            confidence=confidence,
+            routing_text=routing_text,
+            queue_position=self._queue_position(str(job.get("id") or "")),
+            events=lines,
+            stage_states=list(stage_map.stage_states(status, stage)),
+        )
+        self._apply_action_row(status)
 
     def _render_event_log(self, lines: List[tuple[str, str, str]]) -> None:
         """Tampilkan log dengan warna token per tingkat (info/peringatan/gagal)."""
-        self.events_box.clear()
-        for text, level, _status_txt in lines:
-            color = log_level_color(level)
-            self.events_box.appendHtml(
-                "<span style='color:%s; white-space:pre-wrap'>%s</span>"
-                % (color, escape(text, quote=False))
-            )
+        self.detail_drawer.set_events(lines)
 
     def copy_events_log(self) -> None:
         text = self.events_box.toPlainText()

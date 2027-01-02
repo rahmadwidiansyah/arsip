@@ -32,8 +32,20 @@ from core.engine.skills_store import read_skill, reset_skill, write_skill
 
 DEV_CHOICES = ["Copy", "Asli", "Asli & Copy"]
 
-_MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
-              "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+_MONTHS_ID = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Mei",
+    "Jun",
+    "Jul",
+    "Agu",
+    "Sep",
+    "Okt",
+    "Nov",
+    "Des",
+]
 
 
 def _fmt_master_updated() -> str:
@@ -272,7 +284,9 @@ class TuSettingsTab(QWidget):
     def save_master_card(self) -> None:
         """Simpan sumber master + unit/lokasi bawaan dari kartu master."""
         settings = self._load_public()
-        settings["tu_master_source"] = str(self.master_source_combo.currentData() or "xlsx")
+        settings["tu_master_source"] = str(
+            self.master_source_combo.currentData() or "xlsx"
+        )
         settings["default_unit"] = self.default_unit_edit.text().strip()
         settings["default_location"] = self.default_location_edit.text().strip()
         save_settings(settings)
@@ -296,19 +310,29 @@ class TuSettingsTab(QWidget):
         settings["default_unit"] = self.default_unit_edit.text().strip()
         settings["default_location"] = self.default_location_edit.text().strip()
         settings["default_rack"] = self.default_rack_edit.text().strip()
-        settings["default_development"] = self.default_development_combo.currentText().strip()
-        settings["default_disposition_from"] = self.default_disposition_from_edit.text().strip()
-        settings["default_disposition_to"] = self.default_disposition_to_edit.text().strip()
+        settings["default_development"] = (
+            self.default_development_combo.currentText().strip()
+        )
+        settings["default_disposition_from"] = (
+            self.default_disposition_from_edit.text().strip()
+        )
+        settings["default_disposition_to"] = (
+            self.default_disposition_to_edit.text().strip()
+        )
         settings["confidence_threshold"] = float(self.confidence_spin.value())
         settings["llm_timeout"] = int(self.llm_timeout_spin.value())
         settings["send_vision_page1"] = bool(self.vision_check.isChecked())
         settings["desktop_notification"] = bool(self.notification_check.isChecked())
         save_settings(settings)
-        self.status_label.setText("Pengaturan tersimpan. Job berikutnya memakai nilai baru")
+        self.status_label.setText(
+            "Pengaturan tersimpan. Job berikutnya memakai nilai baru"
+        )
 
     def pick_master(self) -> None:
         start = str(MASTER_XLSX_FILE.parent)
-        path, _ = QFileDialog.getOpenFileName(self, "Pilih workbook master", start, "Excel (*.xlsx)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Pilih workbook master", start, "Excel (*.xlsx)"
+        )
         if not path:
             return
         try:
@@ -357,7 +381,9 @@ class TuSettingsTab(QWidget):
         self._updating = True
         try:
             self.default_unit_edit.setText(str(settings.get("default_unit") or ""))
-            self.default_location_edit.setText(str(settings.get("default_location") or ""))
+            self.default_location_edit.setText(
+                str(settings.get("default_location") or "")
+            )
             self._populate_master_card(settings)
             self.default_rack_edit.setText(str(settings.get("default_rack") or ""))
             self.default_disposition_from_edit.setText(
@@ -369,10 +395,14 @@ class TuSettingsTab(QWidget):
             dev = str(settings.get("default_development") or "Copy")
             index = self.default_development_combo.findText(dev)
             self.default_development_combo.setCurrentIndex(index if index >= 0 else 0)
-            self.confidence_spin.setValue(float(settings.get("confidence_threshold", 0.85)))
+            self.confidence_spin.setValue(
+                float(settings.get("confidence_threshold", 0.85))
+            )
             self.llm_timeout_spin.setValue(int(settings.get("llm_timeout", 120)))
             self.vision_check.setChecked(bool(settings.get("send_vision_page1", True)))
-            self.notification_check.setChecked(bool(settings.get("desktop_notification", True)))
+            self.notification_check.setChecked(
+                bool(settings.get("desktop_notification", True))
+            )
         finally:
             self._updating = False
 
@@ -395,7 +425,9 @@ class TuSettingsTab(QWidget):
             self.skill_status_label.setText(f"Skill tidak tersedia: {exc}")
             return
         self.skill_edit.setPlainText(str(skill.get("content") or ""))
-        description = f" | {skill.get('description')}" if skill.get("description") else ""
+        description = (
+            f" | {skill.get('description')}" if skill.get("description") else ""
+        )
         self.skill_status_label.setText(
             f"Skill {skill.get('name', '-')} (diperbarui {skill.get('updated_at', '-')}{description})"
         )

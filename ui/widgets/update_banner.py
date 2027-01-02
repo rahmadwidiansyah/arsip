@@ -111,7 +111,9 @@ class UpdateBanner(QFrame):
         """Job sedang berjalan: tunggukan, beri tahu user (job antre tidak hilang)."""
         self._mode = "blocked_jobs"
         text = job_hint or "Menunggu pekerjaan yang sedang berjalan selesai."
-        self.info_label.setText(f"{text} Pembaruan akan dilanjutkan otomatis setelah selesai.")
+        self.info_label.setText(
+            f"{text} Pembaruan akan dilanjutkan otomatis setelah selesai."
+        )
         self.progress.setVisible(False)
         self._set_controls(mode="blocked_jobs")
         self.setVisible(True)

@@ -248,7 +248,9 @@ class ModuleSetupDialog(QDialog):
         settings = load_public_settings()
         self.last_berkas_spin = QSpinBox()
         self.last_berkas_spin.setRange(0, 999999)
-        self.last_berkas_spin.setValue(int(settings.get("sekre_no_berkas_terakhir") or 0))
+        self.last_berkas_spin.setValue(
+            int(settings.get("sekre_no_berkas_terakhir") or 0)
+        )
         self.unit_edit = QLineEdit(str(settings.get("sekre_default_unit") or ""))
         self.lokasi_edit = QLineEdit(str(settings.get("sekre_default_lokasi") or ""))
         self.sep_combo = QComboBox()
@@ -414,7 +416,9 @@ class ModuleSetupDialog(QDialog):
                 nums = ""
             return nums or "Pengaturan dasar Sekretariat tersimpan."
         status = check_master_reference()
-        master = "Master referensi siap." if status.exists else "Master referensi belum ada."
+        master = (
+            "Master referensi siap." if status.exists else "Master referensi belum ada."
+        )
         return f"{master} Skill ekstraksi dapat diubah di tab Pengaturan modul TU."
 
 
@@ -450,7 +454,9 @@ class ModuleSetupBanner(QFrame):
         layout.addLayout(text_box, 1)
         self.start_button = QPushButton("Jalankan setup")
         self.start_button.setProperty("role", "primary")
-        self.start_button.clicked.connect(lambda: self.setup_requested.emit(self.module))
+        self.start_button.clicked.connect(
+            lambda: self.setup_requested.emit(self.module)
+        )
         self.skip_button = QPushButton("Lewati")
         self.skip_button.setProperty("role", "ghost")
         self.skip_button.clicked.connect(lambda: self.skip_requested.emit(self.module))
