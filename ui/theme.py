@@ -569,6 +569,24 @@ QPushButton[role="ghost"]:hover {
     background: @card_alt;
     color: @ink;
 }
+QPushButton[role="success"] {
+    background: @success_solid;
+    color: @on_success_solid;
+    border: 1px solid @success_solid;
+}
+QPushButton[role="success"]:hover {
+    background: @success_solid_hover;
+    border-color: @success_solid_hover;
+}
+QPushButton[role="warning"] {
+    background: @warn_solid;
+    color: @on_warn_solid;
+    border: 1px solid @warn_solid;
+}
+QPushButton[role="warning"]:hover {
+    background: @warn_solid_hover;
+    border-color: @warn_solid_hover;
+}
 QPushButton[role="danger"] {
     background: transparent;
     color: @danger;
@@ -688,6 +706,16 @@ QPushButton:disabled {
     background: @disabled_bg;
     border-color: @disabled_border;
 }
+QPushButton[role="ghost"]:disabled {
+    background: transparent;
+    color: @disabled_text;
+    border: 1px solid transparent;
+}
+QPushButton[role="secondary"]:disabled {
+    background: @disabled_bg;
+    color: @disabled_text;
+    border-color: @disabled_border;
+}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit {
     background: @input_bg;
     color: @ink;
@@ -700,11 +728,11 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit {
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus {
     border: 1px solid @focus_ring;
 }
-QLineEdit[invalid="true"] {
+QLineEdit[invalid="true"], QComboBox[invalid="true"], QPlainTextEdit[invalid="true"], QSpinBox[invalid="true"] {
     border: 1px solid @danger;
     background: @danger_soft;
 }
-QLineEdit[invalid="true"]:focus {
+QLineEdit[invalid="true"]:focus, QComboBox[invalid="true"]:focus, QPlainTextEdit[invalid="true"]:focus, QSpinBox[invalid="true"]:focus {
     border-color: @danger;
 }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QPlainTextEdit:disabled {

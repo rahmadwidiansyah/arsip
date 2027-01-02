@@ -65,7 +65,7 @@ class FirstRunWizard(QDialog):
         self._skip_btn.clicked.connect(self._skip_clicked)
 
         self._back_btn = QPushButton("Kembali")
-        self._back_btn.setProperty("role", "secondary")
+        self._back_btn.setProperty("role", "ghost")
         self._back_btn.clicked.connect(self._prev_step)
 
         self._next_btn = QPushButton("Lanjut")

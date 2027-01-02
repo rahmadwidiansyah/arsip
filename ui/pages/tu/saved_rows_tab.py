@@ -82,7 +82,7 @@ class TuSavedRowsTab(QWidget):
         self.export_btn.setProperty("role", "secondary")
         self.export_btn.clicked.connect(self.export_xlsx)
         self.reset_btn = QPushButton("Reset keluaran")
-        self.reset_btn.setProperty("role", "danger")
+        self.reset_btn.setProperty("role", "warning")
         self.reset_btn.clicked.connect(self.reset_output)
         sep_lbl = QLabel("Pemisah TSV")
         sep_lbl.setProperty("fieldLabel", True)

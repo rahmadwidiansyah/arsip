@@ -73,7 +73,7 @@ class TsvExportDialog(QDialog):
         build_btn.setProperty("role", "secondary")
         build_btn.clicked.connect(self.build_tsv)
         copy_btn = QPushButton("Salin ke Clipboard")
-        copy_btn.setProperty("role", "primary")
+        copy_btn.setProperty("role", "secondary")
         copy_btn.clicked.connect(self.copy_tsv)
         close_btn = QPushButton("Tutup")
         close_btn.setProperty("role", "ghost")

@@ -34,7 +34,9 @@ from core.engine import drive_fetcher
 from core.engine.archive_agent import build_uraian_informasi
 from core.engine.config import load_settings
 from core.engine.dib_export import build_rows
+from core.field_rules import describe_problem_count, validate_tu_payload
 from ui.document_preview import load_document_into_viewer
+from ui.field_validation import FieldErrorManager
 from ui.theme import score_band_label, score_tone
 from ui.widgets.pdf_viewer import PdfViewerWidget
 
@@ -49,6 +51,32 @@ _DETAIL_FIELDS = (
     "kepada",
     "perihal",
 )
+
+
+def _problem_summary(problems: Dict[str, str]) -> str:
+    """Gabungan pesan unik masalah field wajib (urutan stabil)."""
+    messages: List[str] = []
+    for message in problems.values():
+        if message not in messages:
+            messages.append(message)
+    return " ".join(messages)
+
+
+def describe_item_problem_counts(problems: Dict[str, str]) -> Dict[int, int]:
+    """Jumlah masalah per indeks item dari kunci ``item:<index>:<field>``."""
+    counts: Dict[int, int] = {}
+    for key in problems:
+        if not key.startswith("item:"):
+            continue
+        parts = key.split(":")
+        if len(parts) < 2:
+            continue
+        try:
+            index = int(parts[1])
+        except ValueError:
+            continue
+        counts[index] = counts.get(index, 0) + 1
+    return counts
 
 
 class TuReviewTab(QWidget):
@@ -67,7 +95,33 @@ class TuReviewTab(QWidget):
         self._preview = False
         self._preview_requested = False
         self._updating = False
+        self._item_problems: Dict[int, int] = {}
         self._build_ui()
+        self._field_errors = FieldErrorManager(
+            {
+                "kode_klasifikasi": self.kode_edit,
+                "nomor_surat": self.nomor_edit,
+                "tanggal_surat": self.tanggal_edit,
+                "asal_surat": self.dari_edit,
+                "tujuan_surat": self.kepada_edit,
+                "perihal": self.perihal_edit,
+                "jenis_surat": self.jenis_combo,
+                "uraian_informasi": self.uraian_edit,
+            },
+            self,
+        )
+        self._item_errors = FieldErrorManager(
+            {
+                "nomor_surat": self.nomor_edit,
+                "tanggal_surat": self.tanggal_edit,
+                "asal_surat": self.dari_edit,
+                "tujuan_surat": self.kepada_edit,
+                "perihal": self.perihal_edit,
+                "jenis_surat": self.jenis_combo,
+                "uraian_informasi": self.uraian_edit,
+            },
+            self,
+        )
 
     # ------------------------------------------------------------------
     # Konstruksi UI
@@ -273,13 +327,14 @@ class TuReviewTab(QWidget):
         item_layout.setSpacing(8)
 
         # --- Item ---
+        # Baris atas: navigasi item kiri, Tambah & Hapus di kanan.
         item_header = QHBoxLayout()
         item_header.setSpacing(8)
-        self.prev_item_btn = QPushButton("<")
+        self.prev_item_btn = QPushButton("‹")
         self.prev_item_btn.setProperty("role", "secondary")
         self.prev_item_btn.setFixedSize(30, 28)
         self.prev_item_btn.setToolTip("Item sebelumnya (Alt+Kiri)")
-        self.next_item_btn = QPushButton(">")
+        self.next_item_btn = QPushButton("›")
         self.next_item_btn.setProperty("role", "secondary")
         self.next_item_btn.setFixedSize(30, 28)
         self.next_item_btn.setToolTip("Item berikutnya (Alt+Kanan)")
@@ -289,20 +344,19 @@ class TuReviewTab(QWidget):
         self.item_selector.setMinimumWidth(140)
         self.item_selector.currentIndexChanged.connect(self._on_item_selector_changed)
         self.add_item_btn = QPushButton("Tambah item")
-        self.add_item_btn.setProperty("role", "secondary")
+        self.add_item_btn.setProperty("role", "success")
         self.add_item_btn.clicked.connect(self.add_item)
-        item_header.addStretch(1)
+        self.remove_item_btn = QPushButton("Hapus")
+        self.remove_item_btn.setProperty("role", "danger")
+        self.remove_item_btn.clicked.connect(self.remove_item)
         item_header.addWidget(self.prev_item_btn)
         item_header.addWidget(self.item_selector, 1)
         item_header.addWidget(self.next_item_btn)
+        item_header.addStretch(1)
         item_header.addWidget(self.add_item_btn)
+        item_header.addWidget(self.remove_item_btn)
         item_layout.addLayout(item_header)
 
-        item_actions = QGridLayout()
-        item_actions.setHorizontalSpacing(8)
-        item_actions.setVerticalSpacing(8)
-        self.remove_item_btn = QPushButton("Hapus Item")
-        self.remove_item_btn.setProperty("role", "secondary")
         self.merge_item_btn = QPushButton("Gabung")
         self.merge_item_btn.setProperty("role", "secondary")
         self.merge_item_btn.setToolTip("Gabung ke item sebelumnya")
@@ -311,12 +365,13 @@ class TuReviewTab(QWidget):
         self.rebuild_uraian_btn = QPushButton("Susun Ulang Uraian")
         self.rebuild_uraian_btn.setProperty("role", "secondary")
         self.rebuild_uraian_btn.clicked.connect(self.rebuild_uraian)
-        item_actions.addWidget(self.remove_item_btn, 0, 0)
-        item_actions.addWidget(self.merge_item_btn, 0, 1)
-        item_actions.addWidget(self.split_item_btn, 0, 2)
-        item_actions.addWidget(self.rebuild_uraian_btn, 1, 0, 1, 3)
+        item_actions = QHBoxLayout()
+        item_actions.setSpacing(8)
+        item_actions.addWidget(self.merge_item_btn)
+        item_actions.addWidget(self.split_item_btn)
+        item_actions.addWidget(self.rebuild_uraian_btn)
+        item_actions.addStretch(1)
         item_layout.addLayout(item_actions)
-        self.remove_item_btn.clicked.connect(self.remove_item)
         self.merge_item_btn.clicked.connect(self.merge_item)
         self.split_item_btn.clicked.connect(self.split_item)
 
@@ -368,6 +423,7 @@ class TuReviewTab(QWidget):
         form_field(4, 0, "Kepada", self.kepada_edit, 2)
         form_field(5, 0, "Perihal", self.perihal_edit, 2)
         form_field(6, 0, "Uraian", self.uraian_edit, 2)
+        form.setColumnStretch(2, 1)
         item_layout.addLayout(form)
         layout.addWidget(item_card)
 
@@ -796,6 +852,10 @@ class TuReviewTab(QWidget):
         self._preview_requested = True
         self.preview_box.setVisible(True)
         payload = self._collect_payload()
+        problems = validate_tu_payload(payload)
+        if problems:
+            self._show_validation_problems(problems)
+            return ""
         try:
             _rows, tsv, _entry = build_rows(payload)
         except Exception as exc:  # noqa: BLE001
@@ -808,6 +868,11 @@ class TuReviewTab(QWidget):
         """Simpan hasil review ke DIB; tampilkan TSV hasil setelahnya."""
         if self._preview or not self._items:
             return
+        problems = validate_tu_payload(self._collect_payload())
+        if problems:
+            self._show_validation_problems(problems)
+            return
+        self._clear_validation()
         payload = self._collect_payload()
         try:
             tu_service.save_job(self._job_id, payload)
@@ -819,6 +884,63 @@ class TuReviewTab(QWidget):
         self.post_save_tsv_edit.setPlainText(tsv)
         self.post_save_tsv_edit.setVisible(True)
         self.saved.emit(self._job_id)
+
+    # ------------------------------------------------------------------
+    # Validasi field wajib
+    # ------------------------------------------------------------------
+    def validation_problems(self) -> Dict[str, str]:
+        """Peta field wajib yang belum diisi (header + item aktif)."""
+        return validate_tu_payload(self._collect_payload())
+
+    def _show_validation_problems(self, problems: Dict[str, str]) -> None:
+        """Tandai field bermasalah, lompat ke item pertama bermasalah."""
+        self._item_problems = describe_item_problem_counts(problems)
+        item_keys = [key for key in problems if key.startswith("item:")]
+        header_problems = {
+            key: message for key, message in problems.items() if ":" not in key
+        }
+        if item_keys:
+            try:
+                index = int(item_keys[0].split(":")[1])
+            except (ValueError, IndexError):
+                index = 0
+            if 0 <= index < len(self._items):
+                self.select_item(index)
+        self._field_errors.show_problems(header_problems)
+        item_errors: Dict[str, str] = {}
+        for key, message in problems.items():
+            if not key.startswith(f"item:{self._current}:"):
+                continue
+            item_errors[key.split(":", 2)[2]] = message
+        self._item_errors.show_problems(item_errors)
+        summary = describe_problem_count(problems)
+        self.preview_box.setVisible(True)
+        self.preview_box.setPlainText(
+            "Perlu diperbaiki: " + summary + ". " + _problem_summary(problems)
+            if summary
+            else ""
+        )
+        self._update_item_selector_label()
+
+    def _clear_validation(self) -> None:
+        self._item_problems = {}
+        self._rebuild_item_selector()
+        self._field_errors.clear()
+        self._item_errors.clear()
+
+    def _confirm_incomplete_copy(self, problems: Dict[str, str]) -> bool:
+        """Konfirmasi sebelum menyalin TSV saat data belum lengkap."""
+        answer = QMessageBox.question(
+            self,
+            "Data belum lengkap",
+            describe_problem_count(problems)
+            + ".\n\n"
+            + _problem_summary(problems)
+            + "\n\nTetap salin TSV?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
 
     def save_button(self) -> QPushButton:
         return self.save_btn
@@ -994,7 +1116,9 @@ class TuReviewTab(QWidget):
         )
         if not name:
             name = str(item.get("jenis_dokumen") or "Dokumen").replace("_", " ").title()
-        return f"{index + 1}. {name}"
+        count = getattr(self, "_item_problems", {}).get(index, 0)
+        badge = f"  ⚠ {count}" if count else ""
+        return f"{index + 1}. {name}{badge}"
 
     def _update_item_selector_label(self) -> None:
         if 0 <= self._current < len(self._items):

@@ -250,6 +250,13 @@ class SetupWizardFlowTests(unittest.TestCase):
             banner.refresh()
             self.assertTrue(banner.isVisible() or banner.isHidden() is False)
 
+            # Sekre tanpa setup wajib tidak menampilkan banner pengingat.
+            sekre_banner = ModuleSetupBanner("sekre")
+            sekre_banner.addCleanup = sekre_banner.deleteLater  # type: ignore[attr-defined]
+            self.addCleanup(sekre_banner.deleteLater)
+            sekre_banner.refresh()
+            self.assertFalse(sekre_banner.isVisibleTo(sekre_banner))
+
             with patch(
                 "core.engine.llm.pool.manager.list_accounts",
                 return_value=[{"id": 1, "alias": "A", "is_active": True}],
@@ -262,7 +269,10 @@ class SetupWizardFlowTests(unittest.TestCase):
                 sekre_page = SekrePage()
                 sekre_page.addCleanup = sekre_page.deleteLater  # type: ignore[attr-defined]
                 self.addCleanup(sekre_page.deleteLater)
-                self.assertTrue(sekre_page.setup_banner.isVisibleTo(sekre_page))
+                # Setup Sekre tidak wajib: banner tidak tampil di tab apa pun.
+                self.assertFalse(sekre_page.setup_banner.isVisibleTo(sekre_page))
+                sekre_page.set_current_tab("review")
+                self.assertFalse(sekre_page.setup_banner.isVisibleTo(sekre_page))
 
             # Tandai selesai -> banner disembunyikan saat refresh.
             self._write_json(
@@ -273,6 +283,14 @@ class SetupWizardFlowTests(unittest.TestCase):
             sekre_page.setup_banner.refresh()
             self.assertFalse(tu_page.setup_banner.isVisibleTo(tu_page))
             self.assertFalse(sekre_page.setup_banner.isVisibleTo(sekre_page))
+
+            # Tab Review menyembunyikan banner TU meski setup belum selesai.
+            self._write_json(settings_file, {"tu_setup_completed": False})
+            tu_page.setup_banner.set_review_mode(False)
+            tu_page.setup_banner.refresh()
+            self.assertTrue(tu_page.setup_banner.isVisibleTo(tu_page))
+            tu_page.set_current_tab("review")
+            self.assertFalse(tu_page.setup_banner.isVisibleTo(tu_page))
 
     def _write_json(self, path: Path, data: dict) -> None:
         import json

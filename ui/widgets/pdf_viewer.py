@@ -240,6 +240,26 @@ class PdfViewerWidget(QWidget):
         self._btn_redownload.setVisible(False)
         bar.addWidget(self._btn_redownload)
 
+        # Kontrol halaman & zoom disembunyikan (bukan sekadar disable) saat
+        # tidak ada dokumen, agar toolbar kosong tidak membingungkan.
+        self._page_controls = [
+            self._btn_prev,
+            self._page_input,
+            self._page_label,
+            self._btn_next,
+            self._btn_zoom_out,
+            self._zoom_label,
+            self._btn_zoom_in,
+            self._btn_fit_width,
+            self._btn_fit,
+            self._btn_rotate,
+        ]
+        self._page_dividers = [
+            widget
+            for widget in toolbar.findChildren(QFrame)
+            if widget.objectName() == "pdfDivider"
+        ]
+
         self._refresh_toolbar_icons()
         layout.addWidget(toolbar)
 
@@ -576,6 +596,10 @@ class PdfViewerWidget(QWidget):
 
     def _render(self) -> None:
         has_doc = self.has_document()
+        for widget in getattr(self, "_page_controls", []):
+            widget.setVisible(has_doc)
+        for divider in getattr(self, "_page_dividers", []):
+            divider.setVisible(has_doc)
         self._btn_prev.setEnabled(has_doc and self._page > 1)
         self._btn_next.setEnabled(has_doc and self._page < self.page_count())
         self._page_input.setEnabled(has_doc)

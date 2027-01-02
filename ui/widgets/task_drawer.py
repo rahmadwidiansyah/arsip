@@ -195,7 +195,7 @@ class TaskDetailDrawer(QFrame):
         log_title = QLabel("Log peristiwa")
         log_title.setProperty("fieldLabel", True)
         self.copy_log_btn = QPushButton("Salin log")
-        self.copy_log_btn.setProperty("role", "ghost")
+        self.copy_log_btn.setProperty("role", "secondary")
         self.copy_log_btn.setFixedHeight(28)
         log_head.addWidget(log_title)
         log_head.addStretch(1)

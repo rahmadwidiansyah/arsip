@@ -87,7 +87,7 @@ class ModuleWorkspaceShell(QWidget):
         row.addWidget(self._header_actions_host, 0, Qt.AlignmentFlag.AlignTop)
 
         self._back_button = QPushButton("Kembali ke Modul")
-        self._back_button.setProperty("role", "secondary")
+        self._back_button.setProperty("role", "ghost")
         self._back_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self._back_button.setToolTip("Kembali ke Modul")
         self._back_button.clicked.connect(self._back_clicked)

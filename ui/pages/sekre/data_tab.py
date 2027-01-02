@@ -180,7 +180,7 @@ class ManualFieldsDialog(QDialog):
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         cancel = QPushButton("Batal")
-        cancel.setProperty("role", "secondary")
+        cancel.setProperty("role", "warning")
         cancel.clicked.connect(self.reject)
         save = QPushButton("Simpan")
         save.setProperty("role", "primary")
@@ -587,7 +587,7 @@ class SekreDataTab(QWidget):
         self.sep_combo.currentTextChanged.connect(self._save_separator_preference)
 
         self.send_btn = QPushButton("Kirim ke Spreadsheet")
-        self.send_btn.setProperty("role", "accentSoft")
+        self.send_btn.setProperty("role", "success")
         self.send_btn.setToolTip("Kirim bundle yang dipilih ke Google Sheets")
         self.send_btn.clicked.connect(self.sync_selected)
 

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.field_rules import describe_problem_count, validate_sekre_payload
 from core.settings import load_public_settings, save_settings
 from modules.sekre.checkboxes import (
     PENERIMA_OPTIONS,
@@ -47,6 +48,7 @@ from modules.sekre.kk_formats import (
 from modules.sekre.service import build_sekre_disposisi_uraian, service as sekre_service
 from ui.async_utils import submit_task
 from ui.document_preview import load_document_into_viewer
+from ui.field_validation import FieldErrorManager
 from ui.widgets.flow_layout import FlowLayout
 from ui.widgets.pdf_viewer import PdfViewerWidget
 
@@ -58,6 +60,15 @@ TINGKAT_CHOICES = ["Asli", "Copy", "Asli & Copy"]
 BENTUK_CHOICES = ["Pdf", "Fisik", "Pdf & Fisik"]
 TIPE_DOKUMEN_CHOICES = ["Disposisi", "Nota Dinas", "Surat Masuk", "Lainnya"]
 AUTO_FORMAT_PREFIX = "Otomatis"
+
+
+def _problem_summary(problems: Dict[str, str]) -> str:
+    """Gabungan pesan unik masalah field wajib (urutan stabil)."""
+    messages: List[str] = []
+    for message in problems.values():
+        if message not in messages:
+            messages.append(message)
+    return " ".join(messages)
 
 
 class SekreReviewTab(QWidget):
@@ -86,6 +97,20 @@ class SekreReviewTab(QWidget):
         self._ui_ready = False
         self._build_ui()
         self._ui_ready = True
+        self._field_errors = FieldErrorManager(
+            {
+                "tanggal_agenda": self.tgl_agenda_edit,
+                "tanggal_surat": self.tgl_surat_edit,
+                "asal_surat": self.asal_edit,
+                "nomor_surat": self.nomor_surat_edit,
+                "perihal": self.hal_edit,
+                "jenis_surat": self.jenis_edit,
+                "sifat": self.sifat_combo,
+                "kategori": self.kategori_combo,
+                "kode_klasifikasi": self.kode_edit,
+            },
+            self,
+        )
         self._refresh_format_dependent_widgets()
 
     # ------------------------------------------------------------------
@@ -126,6 +151,12 @@ class SekreReviewTab(QWidget):
         self.status_label.setVisible(False)
         footer.addWidget(self.status_label)
 
+        self.validation_label = QLabel("")
+        self.validation_label.setProperty("errorText", True)
+        self.validation_label.setWordWrap(True)
+        self.validation_label.setVisible(False)
+        footer.addWidget(self.validation_label)
+
         bar = FlowLayout(margin=0, hspacing=6, vspacing=6)
         self.save_btn = QPushButton("Simpan ke DB lokal")
         self.save_btn.setProperty("role", "primary")
@@ -133,7 +164,7 @@ class SekreReviewTab(QWidget):
         bar.addWidget(self.save_btn)
 
         self.send_sheets_btn = QPushButton("Kirim ke Spreadsheet")
-        self.send_sheets_btn.setProperty("role", "accentSoft")
+        self.send_sheets_btn.setProperty("role", "success")
         self.send_sheets_btn.setToolTip(
             "Simpan lokal lalu kirim ke Google Sheets via Apps Script"
         )
@@ -410,39 +441,43 @@ class SekreReviewTab(QWidget):
         items_grid, items_layout = make_card(dib_layout, "Item Arsip (DIB)")
         nav_header = QHBoxLayout()
         nav_header.setSpacing(8)
-        self.prev_item_btn = QPushButton("<")
+        self.prev_item_btn = QPushButton("‹")
         self.prev_item_btn.setProperty("role", "secondary")
         self.prev_item_btn.setFixedSize(32, 28)
         self.prev_item_btn.clicked.connect(self._navigate_prev_item)
-        self.next_item_btn = QPushButton(">")
+        self.next_item_btn = QPushButton("›")
         self.next_item_btn.setProperty("role", "secondary")
         self.next_item_btn.setFixedSize(32, 28)
         self.next_item_btn.clicked.connect(self._navigate_next_item)
         self.item_selector = QComboBox()
         self.item_selector.setMinimumWidth(140)
         self.item_selector.currentIndexChanged.connect(self._select_item)
-        self.add_item_btn = QPushButton("Tambah item")
-        self.add_item_btn.setProperty("role", "secondary")
+        self.add_item_btn = QPushButton("Tambah")
+        self.add_item_btn.setProperty("role", "success")
         self.add_item_btn.clicked.connect(lambda: self.add_item_row())
-        self.remove_item_btn = QPushButton("Hapus item")
-        self.remove_item_btn.setProperty("role", "secondary")
+        self.remove_item_btn = QPushButton("Hapus")
+        self.remove_item_btn.setProperty("role", "danger")
         self.remove_item_btn.clicked.connect(self.remove_item_row)
         nav_header.addWidget(self.prev_item_btn)
         nav_header.addWidget(self.item_selector, 1)
         nav_header.addWidget(self.next_item_btn)
+        nav_header.addStretch(1)
         nav_header.addWidget(self.add_item_btn)
         nav_header.addWidget(self.remove_item_btn)
         items_layout.insertLayout(1, nav_header)
 
         self.item_no_edit = QLineEdit()
         self.item_uraian_edit = QPlainTextEdit()
-        self.item_uraian_edit.setFixedHeight(68)
+        self.item_uraian_edit.setFixedHeight(88)
         self.item_tanggal_edit = QLineEdit()
         self.item_jumlah_edit = QLineEdit()
+        # Baris 1: tiga kolom selaras (No. item | Tanggal | Jumlah);
+        # baris 2: Uraian selebar kartu.
         add_field(items_grid, 0, 0, "No. item", self.item_no_edit)
-        add_field(items_grid, 0, 1, "Uraian informasi", self.item_uraian_edit)
-        add_field(items_grid, 1, 0, "Tanggal", self.item_tanggal_edit)
-        add_field(items_grid, 1, 1, "Jumlah", self.item_jumlah_edit)
+        add_field(items_grid, 0, 1, "Tanggal", self.item_tanggal_edit)
+        add_field(items_grid, 0, 2, "Jumlah", self.item_jumlah_edit)
+        add_field(items_grid, 1, 0, "Uraian informasi", self.item_uraian_edit, 3)
+        items_grid.setColumnStretch(2, 1)
         self.item_no_edit.textChanged.connect(
             lambda value: self._update_current_item("no_item", value)
         )
@@ -545,9 +580,73 @@ class SekreReviewTab(QWidget):
     def flags_text(self) -> str:
         return self.flags_label.text()
 
+    # ------------------------------------------------------------------
+    # Validasi field wajib
+    # ------------------------------------------------------------------
+    def validation_problems(self) -> Dict[str, str]:
+        """Peta field wajib yang belum diisi (header + item)."""
+        return validate_sekre_payload(self._collect_payload())
+
+    def _show_validation_problems(self, problems: Dict[str, str]) -> None:
+        """Tandai field bermasalah, pindah ke tab/item pertama, tampilkan ringkasan."""
+        header_problems = {
+            key: message for key, message in problems.items() if ":" not in key
+        }
+        self._field_errors.show_problems(header_problems)
+        first_item = next((key for key in problems if key.startswith("item:")), "")
+        target_tab = 1 if first_item else 0
+        if self.form_tabs.currentIndex() != target_tab:
+            self.form_tabs.setCurrentIndex(target_tab)
+        if first_item:
+            try:
+                index = int(first_item.split(":")[1])
+            except (ValueError, IndexError):
+                index = 0
+            if 0 <= index < len(self._items):
+                self._select_item(index)
+        summary = describe_problem_count(problems)
+        self.validation_label.setText(
+            "Perlu diperbaiki: " + summary + ". " + _problem_summary(problems)
+            if summary
+            else ""
+        )
+        self.validation_label.setVisible(bool(problems))
+
+    def _clear_validation(self) -> None:
+        self._field_errors.clear()
+        self.validation_label.setVisible(False)
+
+    def _update_tab_badges(self, problems: Dict[str, str]) -> None:
+        """Label tab KK/DIB + pilihan item menampilkan hitungan masalah."""
+        kk = sum(1 for key in problems if ":" not in key)
+        dib = sum(1 for key in problems if key.startswith("item:"))
+        self.form_tabs.setTabText(0, f"KK ({kk})" if kk else "KK")
+        self.form_tabs.setTabText(1, f"DIB ({dib})" if dib else "DIB")
+        if not problems:
+            self._refresh_item_selector()
+            return
+        for index in range(self.item_selector.count()):
+            label = self._item_label(index)
+            item_problems = sum(
+                1 for key in problems if key.startswith(f"item:{index}:")
+            )
+            if item_problems:
+                label = f"{label}  ⚠ {item_problems}"
+            self.item_selector.setItemText(index, label)
+
     def save(self) -> Optional[Dict[str, Any]]:
         """Simpan atau perbarui payload form ke DB lokal (sekre_bundles)."""
         self._commit_item_edits()
+        problems = self.validation_problems()
+        if problems:
+            self._show_validation_problems(problems)
+            self._update_tab_badges(problems)
+            self._set_status(
+                describe_problem_count(problems) + ". Periksa field bertanda merah.",
+                "danger",
+            )
+            return None
+        self._clear_validation()
         try:
             payload = self._collect_payload()
             res = sekre_service.save_bundle(payload, bundle_id=self._bundle_id)
@@ -619,6 +718,12 @@ class SekreReviewTab(QWidget):
     def copy_tsv(self, kind: str, separator: Optional[str] = None) -> str:
         """Bangun TSV (KK atau DIB) rumus fleksibel dan salin ke clipboard."""
         self._commit_item_edits()
+        problems = self.validation_problems()
+        if problems:
+            res = self._confirm_incomplete_copy(problems)
+            if not res:
+                return ""
+        self._clear_validation()
         sep = separator or self.sep_combo.currentText() or ";"
         try:
             export = sekre_service.build_export(self._collect_payload(), separator=sep)
@@ -632,6 +737,22 @@ class SekreReviewTab(QWidget):
             "success",
         )
         return text
+
+    def _confirm_incomplete_copy(self, problems: Dict[str, str]) -> bool:
+        """Konfirmasi salin saat data belum lengkap; tampilkan penanda juga."""
+        self._show_validation_problems(problems)
+        self._update_tab_badges(problems)
+        answer = QMessageBox.question(
+            self,
+            "Data belum lengkap",
+            describe_problem_count(problems)
+            + ".\n\n"
+            + _problem_summary(problems)
+            + "\n\nTetap salin TSV?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
 
     def add_item_row(self, item: Optional[Dict[str, Any]] = None) -> None:
         self._commit_item_edits()
@@ -726,8 +847,6 @@ class SekreReviewTab(QWidget):
         uraian = " ".join(str(self._items[index].get("uraian") or "").split())
         if not uraian:
             uraian = f"Item {index + 1}"
-        if len(uraian) > 56:
-            uraian = uraian[:53].rstrip() + "..."
         return f"{index + 1}. {uraian}"
 
     def _update_item_selector_label(self, index: int) -> None:

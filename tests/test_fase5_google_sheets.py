@@ -1121,6 +1121,13 @@ class SyncBackendTests(unittest.TestCase):
                 "no_berkas": 7,
                 "kode_klasifikasi": "PB.02",
                 "hal": "Surat",
+                "tanggal_agenda": "2026-03-02",
+                "tanggal_surat": "2026-03-01",
+                "asal_surat": "Sekretariat",
+                "nomor_surat": "42/PB.02/III/2026",
+                "jenis_surat": "Surat",
+                "sifat": "Biasa",
+                "kategori": "Intern",
                 "items": [
                     {"no_item": 1, "uraian": "Uraian", "jumlah": 1, "tingkat": "Asli"}
                 ],

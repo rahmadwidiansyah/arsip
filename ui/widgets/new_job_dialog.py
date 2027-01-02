@@ -212,7 +212,7 @@ class NewJobDialog(QDialog):
         paste_btn.setProperty("role", "secondary")
         paste_btn.clicked.connect(self.paste_links_dialog)
         add_row_btn = QPushButton("Tambah baris")
-        add_row_btn.setProperty("role", "secondary")
+        add_row_btn.setProperty("role", "success")
         add_row_btn.clicked.connect(self.add_drive_row)
         drive_header.addWidget(title)
         drive_header.addStretch(1)
@@ -281,7 +281,7 @@ class NewJobDialog(QDialog):
 
         nav = QHBoxLayout()
         cancel = QPushButton("Batal")
-        cancel.setProperty("role", "ghost")
+        cancel.setProperty("role", "warning")
         cancel.clicked.connect(self.reject)
         self._next_btn = QPushButton("Buat Tugas")
         self._next_btn.setProperty("role", "primary")

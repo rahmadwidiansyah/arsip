@@ -17,6 +17,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from core.engine.config import OUTPUT_XLSX_FILE, load_settings
+from core.field_rules import summary_text, validate_tu_payload
 from core.engine.dib_export import (
     build_tsv_from_db,
     build_tsv_from_rows,
@@ -62,6 +63,13 @@ class TuNotFoundError(TuServiceError, LookupError):
 
 class TuInvalidStateError(TuServiceError, RuntimeError):
     """Status job tidak mengizinkan aksi yang diminta."""
+
+
+def _required_guard(payload: Dict[str, Any]) -> None:
+    """Validasi field wajib payload review (aturan sama dengan UI)."""
+    problems = validate_tu_payload(payload)
+    if problems:
+        raise TuInvalidStateError("Data belum lengkap: " + summary_text(problems))
 
 
 class TuService:
@@ -221,9 +229,11 @@ class TuService:
     # Simpan hasil review (DIB)
     # ------------------------------------------------------------------
     def _persist_job_payload(
-        self, job_id: str, payload: Dict[str, Any]
+        self, job_id: str, payload: Dict[str, Any], enforce_required: bool = True
     ) -> Dict[str, Any]:
         payload = dict(payload)
+        if enforce_required:
+            _required_guard(payload)
         job_before = get_job(job_id)
         if (
             not payload.get("document_id")

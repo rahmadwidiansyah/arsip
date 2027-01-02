@@ -296,6 +296,13 @@ class KKAgendaNumberingTests(unittest.TestCase):
                 "common": {
                     "tanggal_agenda": "2026-12-30",
                     "tanggal_surat": "2026-12-30",
+                    "asal_surat": "Sekretariat",
+                    "nomor_surat": "N/2026",
+                    "hal": "Agenda 2026",
+                    "jenis_surat": "Surat",
+                    "sifat": "Biasa",
+                    "kategori": "Intern",
+                    "kode_klasifikasi": "KP.1",
                 },
                 "items": [{"uraian": "A"}],
             }
@@ -308,6 +315,13 @@ class KKAgendaNumberingTests(unittest.TestCase):
                 "common": {
                     "tanggal_agenda": "2027-01-02",
                     "tanggal_surat": "2027-01-02",
+                    "asal_surat": "Sekretariat",
+                    "nomor_surat": "N/2027",
+                    "hal": "Agenda 2027",
+                    "jenis_surat": "Surat",
+                    "sifat": "Biasa",
+                    "kategori": "Intern",
+                    "kode_klasifikasi": "KP.1",
                 },
                 "items": [{"uraian": "B"}],
             }
@@ -320,6 +334,13 @@ class KKAgendaNumberingTests(unittest.TestCase):
                 "common": {
                     "tanggal_agenda": "2027-02-01",
                     "tanggal_surat": "2027-02-01",
+                    "asal_surat": "Sekretariat",
+                    "nomor_surat": "N/2027b",
+                    "hal": "Agenda 2027b",
+                    "jenis_surat": "Surat",
+                    "sifat": "Biasa",
+                    "kategori": "Intern",
+                    "kode_klasifikasi": "KP.1",
                 },
                 "items": [{"uraian": "C"}],
             }
@@ -353,6 +374,14 @@ class KKAgendaNumberingTests(unittest.TestCase):
                 "common": {
                     "agenda_number": 9,
                     "tanggal_agenda": "2027-03-01",
+                    "tanggal_surat": "2027-03-01",
+                    "asal_surat": "Sekretariat",
+                    "nomor_surat": "N/9",
+                    "hal": "Agenda 9",
+                    "jenis_surat": "Surat",
+                    "sifat": "Biasa",
+                    "kategori": "Intern",
+                    "kode_klasifikasi": "KP.1",
                 },
                 "items": [{"uraian": "A"}],
             }
@@ -363,6 +392,14 @@ class KKAgendaNumberingTests(unittest.TestCase):
                     "common": {
                         "agenda_number": 9,
                         "tanggal_agenda": "2027-04-01",
+                        "tanggal_surat": "2027-04-01",
+                        "asal_surat": "Sekretariat",
+                        "nomor_surat": "N/9b",
+                        "hal": "Agenda 9b",
+                        "jenis_surat": "Surat",
+                        "sifat": "Biasa",
+                        "kategori": "Intern",
+                        "kode_klasifikasi": "KP.1",
                     },
                     "items": [{"uraian": "B"}],
                 }

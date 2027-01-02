@@ -161,7 +161,7 @@ class AccountDialog(QDialog):
         save_button.setProperty("role", "primary")
         cancel_button = buttons.button(QDialogButtonBox.StandardButton.Cancel)
         cancel_button.setText("Batal")
-        cancel_button.setProperty("role", "secondary")
+        cancel_button.setProperty("role", "warning")
         buttons.accepted.connect(self._validate_and_accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)

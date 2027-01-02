@@ -32,12 +32,20 @@ from .kk_formats import (
     resolve_kk_spreadsheet_url,
 )
 from core.sekre_models import SekreBundle, SekreItem
+from core.field_rules import summary_text, validate_sekre_payload
 
 logger = logging.getLogger("ocr-arsip.sekre.service")
 
 
 class SekreServiceError(RuntimeError):
     pass
+
+
+def _required_guard(payload: Dict[str, Any]) -> None:
+    """Validasi field wajib sebelum menyimpan (aturan sama dengan UI)."""
+    problems = validate_sekre_payload(payload)
+    if problems:
+        raise SekreServiceError("Data belum lengkap: " + summary_text(problems))
 
 
 def _clean(value: Any) -> str:
@@ -732,9 +740,12 @@ class SekreService:
         payload: Dict[str, Any],
         bundle_id: Optional[int] = None,
         state: str = "completed",
+        enforce_required: bool = True,
     ) -> Dict[str, Any]:
         self.ensure_tables()
         bundle = self.normalize_bundle(payload)
+        if enforce_required:
+            _required_guard(bundle)
         raw_id = (
             bundle_id
             if bundle_id is not None
@@ -919,9 +930,14 @@ class SekreService:
             "items": normalized.get("items") or [],
         }
         if target is not None:
-            res = self.save_bundle(payload, bundle_id=target.id, state="review")
+            res = self.save_bundle(
+                payload,
+                bundle_id=target.id,
+                state="review",
+                enforce_required=False,
+            )
         else:
-            res = self.save_bundle(payload, state="review")
+            res = self.save_bundle(payload, state="review", enforce_required=False)
         res["auto_saved"] = True
         res["state"] = "review"
         res["pdf_path"] = pdf_path
