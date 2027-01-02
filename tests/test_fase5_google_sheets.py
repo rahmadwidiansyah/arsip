@@ -37,9 +37,11 @@ class PkceAndUrlTests(unittest.TestCase):
         import base64
         import hashlib
 
-        expected = base64.urlsafe_b64encode(
-            hashlib.sha256(verifier.encode("ascii")).digest()
-        ).rstrip(b"=").decode("ascii")
+        expected = (
+            base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
+            .rstrip(b"=")
+            .decode("ascii")
+        )
         self.assertEqual(challenge, expected)
 
         url = build_authorization_url(
@@ -67,20 +69,32 @@ class PkceAndUrlTests(unittest.TestCase):
 
 class TokenExchangeTests(unittest.TestCase):
     def test_tukar_kode_dan_refresh_mengirim_client_secret(self) -> None:
-        from core.engine.google_sheets import exchange_authorization_code, refresh_access_token
+        from core.engine.google_sheets import (
+            exchange_authorization_code,
+            refresh_access_token,
+        )
 
         def handler(request: httpx.Request) -> httpx.Response:
-            body = dict(pair.split("=", 1) for pair in request.content.decode().split("&"))
+            body = dict(
+                pair.split("=", 1) for pair in request.content.decode().split("&")
+            )
             assert body.get("client_secret") == "secret-rahasia-1"
             if body.get("grant_type") == "authorization_code":
                 assert body.get("code_verifier") == "verifier-1"
-                return httpx.Response(200, json={"access_token": "at-1", "expires_in": 3600})
+                return httpx.Response(
+                    200, json={"access_token": "at-1", "expires_in": 3600}
+                )
             assert body.get("refresh_token") == "rt-1"
-            return httpx.Response(200, json={"access_token": "at-2", "expires_in": 3600})
+            return httpx.Response(
+                200, json={"access_token": "at-2", "expires_in": 3600}
+            )
 
         transport = _fake_transport(handler)
         tokens = exchange_authorization_code(
-            "client-1", "kode-1", "verifier-1", "http://127.0.0.1:8677/oauth/callback",
+            "client-1",
+            "kode-1",
+            "verifier-1",
+            "http://127.0.0.1:8677/oauth/callback",
             client_secret="secret-rahasia-1",
             transport=transport,
         )
@@ -160,7 +174,11 @@ class CredentialsStoreTests(unittest.TestCase):
                 patch.object(gc, "save_settings", lambda s: None),
             ):
                 gc.save_tokens(
-                    {"access_token": "at-1", "refresh_token": "rt-1", "expires_in": 3600},
+                    {
+                        "access_token": "at-1",
+                        "refresh_token": "rt-1",
+                        "expires_in": 3600,
+                    },
                     email="arsip@tvri.go.id",
                     store=store,
                 )
@@ -191,7 +209,10 @@ class CredentialsStoreTests(unittest.TestCase):
 
             def handler(request: httpx.Request) -> httpx.Response:
                 seen.update(
-                    dict(pair.split("=", 1) for pair in request.content.decode().split("&"))
+                    dict(
+                        pair.split("=", 1)
+                        for pair in request.content.decode().split("&")
+                    )
                 )
                 return httpx.Response(
                     200, json={"access_token": "at-baru", "expires_in": 3600}
@@ -222,7 +243,9 @@ class CredentialsStoreTests(unittest.TestCase):
 
             self.assertEqual(token, "at-baru")
             self.assertEqual(seen.get("client_secret"), "secret-rahasia-1")
-            self.assertEqual(seen.get("client_id"), "client-1.apps.googleusercontent.com")
+            self.assertEqual(
+                seen.get("client_id"), "client-1.apps.googleusercontent.com"
+            )
             self.assertEqual(seen.get("refresh_token"), "rt-1")
             # Secret tidak pernah ditulis ke settings.json (hanya SecretStore).
             self.assertFalse((Path(td) / "settings.json").exists())
@@ -332,7 +355,9 @@ class BuildConfigScriptTests(unittest.TestCase):
             namespace: dict[str, str] = {}
             exec(compile(text, str(output), "exec"), namespace)
             self.assertEqual(namespace["GOOGLE_CLIENT_ID"], "build-client-id-123")
-            self.assertEqual(namespace["GOOGLE_CLIENT_SECRET"], "build-client-secret-456")
+            self.assertEqual(
+                namespace["GOOGLE_CLIENT_SECRET"], "build-client-secret-456"
+            )
 
             # Tanpa env: nilai kosong -> fitur Google nonaktif.
             empty_env = dict(os.environ)
@@ -360,7 +385,12 @@ class BuildConfigScriptTests(unittest.TestCase):
         gitignore = (root / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("core/engine/_google_build_config.py", gitignore)
         proc = subprocess.run(
-            ["git", "ls-files", "--error-unmatch", "core/engine/_google_build_config.py"],
+            [
+                "git",
+                "ls-files",
+                "--error-unmatch",
+                "core/engine/_google_build_config.py",
+            ],
             cwd=root,
             capture_output=True,
         )
@@ -375,10 +405,15 @@ class SheetsApiTests(unittest.TestCase):
 
         def handler(request: httpx.Request) -> httpx.Response:
             seen.append(request.url.path + "?" + request.url.params.__str__())
-            if request.method == "GET" and request.url.path.endswith("/spreadsheets/ss-1"):
+            if request.method == "GET" and request.url.path.endswith(
+                "/spreadsheets/ss-1"
+            ):
                 return httpx.Response(
                     200,
-                    json={"properties": {"title": "KK 2026"}, "sheets": [{"properties": {"title": "DISPOSISI"}}]},
+                    json={
+                        "properties": {"title": "KK 2026"},
+                        "sheets": [{"properties": {"title": "DISPOSISI"}}],
+                    },
                 )
             if request.method == "POST" and ":append" in str(request.url):
                 return httpx.Response(200, json={"updates": {"updatedRows": 1}})
@@ -391,7 +426,10 @@ class SheetsApiTests(unittest.TestCase):
         self.assertEqual(meta["properties"]["title"], "KK 2026")
         self.assertEqual(client.sheet_title(meta, 0), "DISPOSISI")
         appended = client.append_rows(
-            "ss-1", "'DISPOSISI'!A5:W5", [["a", "b"]], transport=_fake_transport(handler)
+            "ss-1",
+            "'DISPOSISI'!A5:W5",
+            [["a", "b"]],
+            transport=_fake_transport(handler),
         )
         self.assertEqual(appended["updates"]["updatedRows"], 1)
 
@@ -410,7 +448,12 @@ class SheetsApiTests(unittest.TestCase):
                     200,
                     json={
                         "matchedDeveloperMetadata": [
-                            {"developerMetadata": {"metadataKey": "k", "metadataValue": "v"}}
+                            {
+                                "developerMetadata": {
+                                    "metadataKey": "k",
+                                    "metadataValue": "v",
+                                }
+                            }
                         ]
                     },
                 )
@@ -423,10 +466,16 @@ class SheetsApiTests(unittest.TestCase):
         )
         self.assertEqual(batched, {"replies": [{}]})
         self.assertTrue(seen[0][0].endswith("/spreadsheets/ss-1:batchUpdate"))
-        self.assertEqual(seen[0][1]["requests"][0]["updateCells"]["range"]["sheetId"], 11)
-        found = client.search_developer_metadata("ss-1", "ocr_arsip_request_id", transport=transport)
+        self.assertEqual(
+            seen[0][1]["requests"][0]["updateCells"]["range"]["sheetId"], 11
+        )
+        found = client.search_developer_metadata(
+            "ss-1", "ocr_arsip_request_id", transport=transport
+        )
         self.assertEqual(found[0]["developerMetadata"]["metadataValue"], "v")
-        self.assertTrue(seen[1][0].endswith("/spreadsheets/ss-1/developerMetadata:search"))
+        self.assertTrue(
+            seen[1][0].endswith("/spreadsheets/ss-1/developerMetadata:search")
+        )
         self.assertEqual(
             seen[1][1]["dataFilters"][0]["developerMetadataLookup"]["metadataKey"],
             "ocr_arsip_request_id",
@@ -438,7 +487,9 @@ class SheetsApiTests(unittest.TestCase):
         url_id = "1AbCdefGHIjklMNOpqrS"
         self.assertGreaterEqual(len(url_id), 20)
         self.assertEqual(
-            extract_spreadsheet_id(f"https://docs.google.com/spreadsheets/d/{url_id}/edit#gid=0"),
+            extract_spreadsheet_id(
+                f"https://docs.google.com/spreadsheets/d/{url_id}/edit#gid=0"
+            ),
             url_id,
         )
         self.assertEqual(extract_spreadsheet_id(url_id), url_id)
@@ -450,7 +501,9 @@ class SanitizeTests(unittest.TestCase):
     def test_teks_pdf_ai_tidak_pernah_jadi_rumus(self) -> None:
         from core.engine.sheet_sanitize import sanitize_sheet_rows, sanitize_sheet_value
 
-        self.assertEqual(sanitize_sheet_value("=IMPORTXML(\"x\",\"y\")"), "'=IMPORTXML(\"x\",\"y\")")
+        self.assertEqual(
+            sanitize_sheet_value('=IMPORTXML("x","y")'), '\'=IMPORTXML("x","y")'
+        )
         self.assertEqual(sanitize_sheet_value("+1+1"), "'+1+1")
         self.assertEqual(sanitize_sheet_value("-2"), "'-2")
         self.assertEqual(sanitize_sheet_value("-"), "-")
@@ -459,7 +512,12 @@ class SanitizeTests(unittest.TestCase):
         self.assertEqual(sanitize_sheet_value("312"), "312")
         self.assertEqual(sanitize_sheet_value("Biasa"), "Biasa")
         cleaned = sanitize_sheet_rows([["=A1", 5, "amp;"], ["+cmd", "halo", None]])
-        self.assertEqual(cleaned, [["'=A1", 5, "amp;"], ["'+cmd", "halo", [None]]][0][:2] + [ "amp;"] if False else [["'=A1", 5, "amp;"], ["'+cmd", "halo", None]])
+        self.assertEqual(
+            cleaned,
+            [["'=A1", 5, "amp;"], ["'+cmd", "halo", [None]]][0][:2] + ["amp;"]
+            if False
+            else [["'=A1", 5, "amp;"], ["'+cmd", "halo", None]],
+        )
 
 
 class SheetsWriterTests(unittest.TestCase):
@@ -491,28 +549,75 @@ class SheetsWriterTests(unittest.TestCase):
             "keterangan": "",
         },
         "items": [
-            {"no_item": 1, "uraian": "=SUM(A1:A9)", "tanggal_surat": "2026-12-18", "tingkat": "Asli", "jumlah": 2},
-            {"no_item": 2, "uraian": "Nota dinas", "tanggal_surat": "2026-12-18", "tingkat": "Copy", "jumlah": 1},
+            {
+                "no_item": 1,
+                "uraian": "=SUM(A1:A9)",
+                "tanggal_surat": "2026-12-18",
+                "tingkat": "Asli",
+                "jumlah": 2,
+            },
+            {
+                "no_item": 2,
+                "uraian": "Nota dinas",
+                "tanggal_surat": "2026-12-18",
+                "tingkat": "Copy",
+                "jumlah": 1,
+            },
         ],
     }
 
-    SPREADSHEET_URL = "https://docs.google.com/spreadsheets/d/ss-1ABCDEFGHIJKLMNOPQRSTU/edit"
+    SPREADSHEET_URL = (
+        "https://docs.google.com/spreadsheets/d/ss-1ABCDEFGHIJKLMNOPQRSTU/edit"
+    )
     KK_SHEET_ID = 11
     DIB_SHEET_ID = 22
 
     KK_HEADER = [
-        "Tanggal", "Nomor Agenda", "Tanggal Surat", "Asal Surat", "Nomor Surat",
-        "Hal", "Lampiran", "Jenis Surat", "Sifat", "Klasifikasi Surat",
-        "Tingkat Perkembangan", "Kategori", "Tanggal Disposisi", "Nomor Surat Tugas",
-        "Digitalisasi", "Link Digitalisasi", "Arsip", "Link Arsip", "Tamu",
-        "Tanggal Pelaksanaan", "Waktu", "Tempat", "Bentuk Surat",
+        "Tanggal",
+        "Nomor Agenda",
+        "Tanggal Surat",
+        "Asal Surat",
+        "Nomor Surat",
+        "Hal",
+        "Lampiran",
+        "Jenis Surat",
+        "Sifat",
+        "Klasifikasi Surat",
+        "Tingkat Perkembangan",
+        "Kategori",
+        "Tanggal Disposisi",
+        "Nomor Surat Tugas",
+        "Digitalisasi",
+        "Link Digitalisasi",
+        "Arsip",
+        "Link Arsip",
+        "Tamu",
+        "Tanggal Pelaksanaan",
+        "Waktu",
+        "Tempat",
+        "Bentuk Surat",
     ]
     DIB_HEADER = [
-        "No. Berkas", "Kode Klasifikasi Master", "Kode Klasifikasi", "Indeks 1",
-        "Indeks 2", "No. Item Arsip", "Uraian Informasi", "Tanggal",
-        "Tingkat Perkembangan", "Jumlah", "Unit Pengolah Arsip", "Lokasi Simpan",
-        "Retensi Arsip", "", "Status Akhir Arsip", "Sistem Klasifikasi",
-        "Keterangan Lokasi Simpan", "", "", "Keterangan",
+        "No. Berkas",
+        "Kode Klasifikasi Master",
+        "Kode Klasifikasi",
+        "Indeks 1",
+        "Indeks 2",
+        "No. Item Arsip",
+        "Uraian Informasi",
+        "Tanggal",
+        "Tingkat Perkembangan",
+        "Jumlah",
+        "Unit Pengolah Arsip",
+        "Lokasi Simpan",
+        "Retensi Arsip",
+        "",
+        "Status Akhir Arsip",
+        "Sistem Klasifikasi",
+        "Keterangan Lokasi Simpan",
+        "",
+        "",
+        "Keterangan",
     ]
 
     def _values(self):
@@ -547,11 +652,17 @@ class SheetsWriterTests(unittest.TestCase):
             path = str(request.url.path)
             method = request.method
             if method == "GET" and "/values/" in path:
-                target = httpx.URL(str(request.url)).raw_path.decode() + str(request.url)
+                target = httpx.URL(str(request.url)).raw_path.decode() + str(
+                    request.url
+                )
                 if "DISPOSISI" in target:
-                    return httpx.Response(200, json={"values": state["sheets_meta"]["rows"]})
+                    return httpx.Response(
+                        200, json={"values": state["sheets_meta"]["rows"]}
+                    )
                 if "Master DIB" in target or "Master%20DIB" in target:
-                    return httpx.Response(200, json={"values": state["sheets_meta"]["dib"]})
+                    return httpx.Response(
+                        200, json={"values": state["sheets_meta"]["dib"]}
+                    )
                 return httpx.Response(200, json={"values": []})
             if method == "GET" and path.endswith(f"/spreadsheets/{spreadsheet_id}"):
                 return httpx.Response(
@@ -573,14 +684,16 @@ class SheetsWriterTests(unittest.TestCase):
                         state["metadata"].append(
                             {"developerMetadata": create["developerMetadata"]}
                         )
-                return httpx.Response(200, json={"replies": [], "spreadsheetId": spreadsheet_id})
+                return httpx.Response(
+                    200, json={"replies": [], "spreadsheetId": spreadsheet_id}
+                )
             if method == "POST" and path.endswith("/developerMetadata:search"):
                 body = json.loads(request.content.decode())
                 state["searches"].append(body)
                 key = (
-                    ((body.get("dataFilters") or [{}])[0].get("developerMetadataLookup") or {})
-                    .get("metadataKey")
-                )
+                    (body.get("dataFilters") or [{}])[0].get("developerMetadataLookup")
+                    or {}
+                ).get("metadataKey")
                 matched = [
                     entry
                     for entry in state["metadata"]
@@ -605,17 +718,19 @@ class SheetsWriterTests(unittest.TestCase):
         from modules.sekre.sheets_writer import build_kk_row
 
         common = dict(self.BUNDLE["common"])
-        common.update({
-            "format_year": 2027,
-            "year_fields": {
-                "tanggal_disposisi": "2027-01-05",
-                "tujuan": "KPP Umum",
-                "link_arsip": "https://example.test/arsip",
-                "tamu": "Tamu",
-                "status": "Hadir",
-                "metode": "Daring",
-            },
-        })
+        common.update(
+            {
+                "format_year": 2027,
+                "year_fields": {
+                    "tanggal_disposisi": "2027-01-05",
+                    "tujuan": "KPP Umum",
+                    "link_arsip": "https://example.test/arsip",
+                    "tamu": "Tamu",
+                    "status": "Hadir",
+                    "metode": "Daring",
+                },
+            }
+        )
         row_2027 = build_kk_row(common, 10)
         self.assertEqual(len(row_2027), 24)
         self.assertEqual(row_2027[13], "KPP Umum")
@@ -624,7 +739,11 @@ class SheetsWriterTests(unittest.TestCase):
         self.assertEqual(row_2027[21], "Hadir")
         self.assertEqual(row_2027[22], "Daring")
         common["format_year"] = None
+        # Format otomatis mengikuti tahun agenda; tanggal surat 2027 dengan
+        # agenda 2026 tetap format 2026 (23 kolom).
         common["tanggal_surat"] = "2027-01-04"
+        self.assertEqual(len(build_kk_row(common, 10)), 23)
+        common["tanggal_agenda"] = "2027-01-05"
         self.assertEqual(len(build_kk_row(common, 10)), 24)
 
         common["format_year"] = 2026
@@ -641,7 +760,9 @@ class SheetsWriterTests(unittest.TestCase):
         self.assertTrue(row_2026[16])
         self.assertEqual(row_2026[17], "https://example.test/arsip-2026")
 
-    def test_tulis_bundle_satu_batch_update_dengan_id_dan_dropdown_tersalin(self) -> None:
+    def test_tulis_bundle_satu_batch_update_dengan_id_dan_dropdown_tersalin(
+        self,
+    ) -> None:
         from datetime import date
 
         from modules.sekre.sheets_writer import METADATA_KEY, write_bundle
@@ -667,8 +788,12 @@ class SheetsWriterTests(unittest.TestCase):
         requests = state["batch"][0]["requests"]
         updates = [r["updateCells"] for r in requests if "updateCells" in r]
         self.assertEqual(len(updates), 2)
-        kk_update = next(u for u in updates if u["range"]["sheetId"] == self.KK_SHEET_ID)
-        dib_update = next(u for u in updates if u["range"]["sheetId"] == self.DIB_SHEET_ID)
+        kk_update = next(
+            u for u in updates if u["range"]["sheetId"] == self.KK_SHEET_ID
+        )
+        dib_update = next(
+            u for u in updates if u["range"]["sheetId"] == self.DIB_SHEET_ID
+        )
         self.assertEqual(kk_update["range"]["startRowIndex"], 6)
         self.assertEqual(kk_update["range"]["endRowIndex"], 7)
         self.assertEqual(dib_update["range"]["startRowIndex"], 7)
@@ -678,9 +803,7 @@ class SheetsWriterTests(unittest.TestCase):
         self.assertEqual(len(kk_values), 23)
         date_kind, date_value = self._cell(kk_values[0])
         self.assertEqual(date_kind, "numberValue")
-        self.assertEqual(
-            date_value, (date(2026, 12, 19) - date(1899, 12, 30)).days
-        )
+        self.assertEqual(date_value, (date(2026, 12, 19) - date(1899, 12, 30)).days)
         self.assertEqual(self._cell(kk_values[1]), ("numberValue", 1898))
         # Rumus klasifikasi KK kolom J menunjuk baris tujuan (E7).
         self.assertEqual(self._cell(kk_values[9])[0], "formulaValue")
@@ -696,7 +819,7 @@ class SheetsWriterTests(unittest.TestCase):
         self.assertEqual(self._cell(kk_values[6]), ("stringValue", "-"))
         self.assertEqual(self._cell(first_dib[6]), ("stringValue", "=SUM(A1:A9)"))
         self.assertEqual(self._cell(second_dib[6]), ("stringValue", "Nota dinas"))
-        for cell in (kk_values + first_dib + second_dib):
+        for cell in kk_values + first_dib + second_dib:
             kind, value = self._cell(cell)
             if kind == "stringValue":
                 self.assertFalse(str(value).startswith("'"))
@@ -713,12 +836,20 @@ class SheetsWriterTests(unittest.TestCase):
             and r["copyPaste"]["pasteType"] == "PASTE_DATA_VALIDATION"
         ]
         self.assertEqual(len(validation_copies), 3)  # 1 KK + 2 baris DIB
-        kk_copy = next(c for c in validation_copies if c["source"]["sheetId"] == self.KK_SHEET_ID)
+        kk_copy = next(
+            c for c in validation_copies if c["source"]["sheetId"] == self.KK_SHEET_ID
+        )
         self.assertEqual(kk_copy["source"]["startRowIndex"], 1)  # baris contoh tetap 2
         self.assertEqual(kk_copy["destination"]["startRowIndex"], 6)  # baris baru 7
-        dib_copies = [c for c in validation_copies if c["source"]["sheetId"] == self.DIB_SHEET_ID]
-        self.assertEqual([c["destination"]["startRowIndex"] for c in dib_copies], [7, 8])
-        self.assertTrue(all(c["source"]["startRowIndex"] == 16 for c in dib_copies))  # contoh baris 17
+        dib_copies = [
+            c for c in validation_copies if c["source"]["sheetId"] == self.DIB_SHEET_ID
+        ]
+        self.assertEqual(
+            [c["destination"]["startRowIndex"] for c in dib_copies], [7, 8]
+        )
+        self.assertTrue(
+            all(c["source"]["startRowIndex"] == 16 for c in dib_copies)
+        )  # contoh baris 17
         format_copies = [
             r["copyPaste"]
             for r in requests
@@ -735,9 +866,17 @@ class SheetsWriterTests(unittest.TestCase):
         self.assertEqual(len(metadata), 2)
         self.assertTrue(all(m["metadataKey"] == METADATA_KEY for m in metadata))
         self.assertTrue(all(m["metadataValue"] == "req-satu" for m in metadata))
-        kk_meta = next(m for m in metadata if m["location"]["dimensionRange"]["sheetId"] == self.KK_SHEET_ID)
+        kk_meta = next(
+            m
+            for m in metadata
+            if m["location"]["dimensionRange"]["sheetId"] == self.KK_SHEET_ID
+        )
         self.assertEqual(kk_meta["location"]["dimensionRange"]["startIndex"], 6)
-        dib_meta = next(m for m in metadata if m["location"]["dimensionRange"]["sheetId"] == self.DIB_SHEET_ID)
+        dib_meta = next(
+            m
+            for m in metadata
+            if m["location"]["dimensionRange"]["sheetId"] == self.DIB_SHEET_ID
+        )
         self.assertEqual(dib_meta["location"]["dimensionRange"]["startIndex"], 7)
         self.assertEqual(dib_meta["location"]["dimensionRange"]["endIndex"], 9)
 
@@ -761,9 +900,7 @@ class SheetsWriterTests(unittest.TestCase):
             if "copyPaste" in r
             and r["copyPaste"]["pasteType"] == "PASTE_DATA_VALIDATION"
         ]
-        kk_copy = next(
-            c for c in copies if c["source"]["sheetId"] == self.KK_SHEET_ID
-        )
+        kk_copy = next(c for c in copies if c["source"]["sheetId"] == self.KK_SHEET_ID)
         self.assertEqual(kk_copy["source"]["startRowIndex"], 3)  # baris 4
         dib_copy = next(
             c for c in copies if c["source"]["sheetId"] == self.DIB_SHEET_ID
@@ -798,12 +935,18 @@ class SheetsWriterTests(unittest.TestCase):
 
         state, transport = self._fake_google()
         first = write_bundle(
-            "token-abc", self.SPREADSHEET_URL, self.BUNDLE,
-            transport=transport, request_id="req-retry",
+            "token-abc",
+            self.SPREADSHEET_URL,
+            self.BUNDLE,
+            transport=transport,
+            request_id="req-retry",
         )
         second = write_bundle(
-            "token-abc", self.SPREADSHEET_URL, self.BUNDLE,
-            transport=transport, request_id="req-retry",
+            "token-abc",
+            self.SPREADSHEET_URL,
+            self.BUNDLE,
+            transport=transport,
+            request_id="req-retry",
         )
         self.assertFalse(first["deduplicated"])
         self.assertTrue(second["deduplicated"])
@@ -825,8 +968,11 @@ class SheetsWriterTests(unittest.TestCase):
         state, transport = self._fake_google(values=values)
         with self.assertRaises(SheetsWriteError) as ctx:
             write_bundle(
-                "token-abc", self.SPREADSHEET_URL, self.BUNDLE,
-                transport=transport, request_id="req-berbeda",
+                "token-abc",
+                self.SPREADSHEET_URL,
+                self.BUNDLE,
+                transport=transport,
+                request_id="req-berbeda",
             )
         self.assertIn("1898", str(ctx.exception))
         self.assertIn("sudah ada", str(ctx.exception))
@@ -854,17 +1000,31 @@ class SyncBackendTests(unittest.TestCase):
             patch("modules.sekre.service.SessionLocal", factory),
             patch("modules.sekre.service.init_db", lambda: None),
             patch("modules.sekre.service.load_settings", lambda: dict(settings)),
-            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+            patch(
+                "modules.sekre.service.save_settings",
+                lambda s: settings.update(s) or True,
+            ),
         ):
             from modules.sekre.service import service as sekre_service
 
-            bundle = dict(helper_mod.SekreUiTests.BUNDLE_1898) if hasattr(helper_mod.SekreUiTests, "BUNDLE_1898") else {
-                "agenda_number": 1898,
-                "no_berkas": 312,
-                "kode_klasifikasi": "PB.01.01",
-                "hal": "Undangan",
-                "items": [{"no_item": 1, "uraian": "Uraian", "jumlah": 1, "tingkat": "Asli"}],
-            }
+            bundle = (
+                dict(helper_mod.SekreUiTests.BUNDLE_1898)
+                if hasattr(helper_mod.SekreUiTests, "BUNDLE_1898")
+                else {
+                    "agenda_number": 1898,
+                    "no_berkas": 312,
+                    "kode_klasifikasi": "PB.01.01",
+                    "hal": "Undangan",
+                    "items": [
+                        {
+                            "no_item": 1,
+                            "uraian": "Uraian",
+                            "jumlah": 1,
+                            "tingkat": "Asli",
+                        }
+                    ],
+                }
+            )
             saved = sekre_service.save_bundle(bundle, state="completed")
             bundle_id = saved["bundle_id"]
 
@@ -907,9 +1067,20 @@ class SyncBackendTests(unittest.TestCase):
                     return "token-langsung"
 
             with (
-                patch("core.engine.google_credentials.load_config", return_value=_FakeCreds_config(), create=True),
-                patch("core.engine.google_credentials.get_access_token", return_value="token-langsung", create=True),
-                patch("modules.sekre.sheets_writer.write_bundle", staticmethod(_FakeWriter.write_bundle)),
+                patch(
+                    "core.engine.google_credentials.load_config",
+                    return_value=_FakeCreds_config(),
+                    create=True,
+                ),
+                patch(
+                    "core.engine.google_credentials.get_access_token",
+                    return_value="token-langsung",
+                    create=True,
+                ),
+                patch(
+                    "modules.sekre.sheets_writer.write_bundle",
+                    staticmethod(_FakeWriter.write_bundle),
+                ),
             ):
                 res = sekre_service.sync_bundle_to_sheets(bundle_id)
             self.assertTrue(written["called"])
@@ -938,7 +1109,10 @@ class SyncBackendTests(unittest.TestCase):
             patch("modules.sekre.service.SessionLocal", factory),
             patch("modules.sekre.service.init_db", lambda: None),
             patch("modules.sekre.service.load_settings", lambda: dict(settings)),
-            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+            patch(
+                "modules.sekre.service.save_settings",
+                lambda s: settings.update(s) or True,
+            ),
         ):
             from modules.sekre.service import service as sekre_service
 
@@ -947,7 +1121,9 @@ class SyncBackendTests(unittest.TestCase):
                 "no_berkas": 7,
                 "kode_klasifikasi": "PB.02",
                 "hal": "Surat",
-                "items": [{"no_item": 1, "uraian": "Uraian", "jumlah": 1, "tingkat": "Asli"}],
+                "items": [
+                    {"no_item": 1, "uraian": "Uraian", "jumlah": 1, "tingkat": "Asli"}
+                ],
             }
             saved = sekre_service.save_bundle(bundle, state="completed")
             bundle_id = saved["bundle_id"]
@@ -955,11 +1131,23 @@ class SyncBackendTests(unittest.TestCase):
             class _FakeCreds:
                 @staticmethod
                 def load_config():
-                    return {"configured": False, "has_client_id": False, "has_refresh_token": False, "spreadsheet_url": ""}
+                    return {
+                        "configured": False,
+                        "has_client_id": False,
+                        "has_refresh_token": False,
+                        "spreadsheet_url": "",
+                    }
 
             with (
-                patch("core.engine.google_credentials.load_config", _FakeCreds.load_config, create=True),
-                patch("modules.sekre.sheets_client.send_bundle", return_value={"ok": True, "kkRow": 3, "dibRows": [4]}),
+                patch(
+                    "core.engine.google_credentials.load_config",
+                    _FakeCreds.load_config,
+                    create=True,
+                ),
+                patch(
+                    "modules.sekre.sheets_client.send_bundle",
+                    return_value={"ok": True, "kkRow": 3, "dibRows": [4]},
+                ),
             ):
                 res = sekre_service.sync_bundle_to_sheets(bundle_id)
             self.assertTrue(res["ok"])
