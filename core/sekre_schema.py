@@ -59,11 +59,15 @@ def ensure_sekre_tables(engine_: Optional[Engine] = None) -> None:
     missing = {
         name: ddl for name, ddl in SEKRE_BUNDLE_COLUMNS.items() if name not in existing
     }
-    item_existing = {
-        col["name"] for col in inspector.get_columns("sekre_items")
-    } if "sekre_items" in inspector.get_table_names() else set()
+    item_existing = (
+        {col["name"] for col in inspector.get_columns("sekre_items")}
+        if "sekre_items" in inspector.get_table_names()
+        else set()
+    )
     item_missing = {
-        name: ddl for name, ddl in SEKRE_ITEM_COLUMNS.items() if name not in item_existing
+        name: ddl
+        for name, ddl in SEKRE_ITEM_COLUMNS.items()
+        if name not in item_existing
     }
     if not missing and not item_missing:
         return

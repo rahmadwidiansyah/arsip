@@ -41,7 +41,9 @@ class DeployArtifactsTests(unittest.TestCase):
     def test_unit_mendengarkan_loopback_saja(self) -> None:
         unit = (DEPLOY / "ocr-arsip-server.service").read_text(encoding="utf-8")
         self.assertIn("${OCR_ARSIP_SERVER_HOST}", unit)
-        self.assertIn("127.0.0.1", (DEPLOY / "server.env.example").read_text(encoding="utf-8"))
+        self.assertIn(
+            "127.0.0.1", (DEPLOY / "server.env.example").read_text(encoding="utf-8")
+        )
 
     def test_timer_backup_dan_worker_aktif(self) -> None:
         backup_timer = (DEPLOY / "ocr-arsip-backup.timer").read_text(encoding="utf-8")

@@ -54,6 +54,10 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "sekre_default_keterangan": "",
     "sekre_sheet_kk_example_row": 2,
     "sekre_sheet_dib_example_row": 17,
+    # Tautan spreadsheet KK disimpan per tahun format (2026/2027) agar tiap
+    # tahun bisa menunjuk workbook berbeda.
+    "sekre_sheet_kk_url_2026": "",
+    "sekre_sheet_kk_url_2027": "",
     "theme": "light",
     "first_run_completed": False,
     # Status setup per modul. Akun AI/model/routing tetap global sehingga
@@ -79,6 +83,7 @@ _INT_KEYS = {
     "sekre_sheet_kk_example_row",
     "sekre_sheet_dib_example_row",
 }
+_URL_KEYS_PREFIX = "sekre_sheet_kk_url_"
 _FLOAT_KEYS = {"confidence_threshold"}
 _SECRET_FIELDS = set(SECRET_SETTING_FIELDS)
 _DISPOSITION_NUMBER_CHOICES = {"nomor_surat", "nomor_agenda"}
@@ -90,6 +95,9 @@ _THEME_CHOICES = {"light", "dark"}
 
 def _coerce(key: str, value: Any) -> Any:
     default = DEFAULT_SETTINGS[key]
+    if key.startswith(_URL_KEYS_PREFIX):
+        text = str(value if value is not None else "").strip()
+        return text if text.startswith(("http://", "https://")) else ""
     if key in _BOOL_KEYS:
         if isinstance(value, bool):
             return value

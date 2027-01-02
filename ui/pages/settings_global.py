@@ -191,7 +191,9 @@ class SettingsGlobalPage(QWidget):
         self.test_btn.clicked.connect(self._test_account_clicked)
         self.discover_btn = QPushButton("Cari model")
         self.discover_btn.setProperty("role", "secondary")
-        self.discover_btn.setToolTip("Ambil katalog model terbaru dari provider akun terpilih.")
+        self.discover_btn.setToolTip(
+            "Ambil katalog model terbaru dari provider akun terpilih."
+        )
         self.discover_btn.clicked.connect(self._discover_clicked)
         self.refresh_btn = QPushButton("Muat ulang")
         self.refresh_btn.setProperty("role", "ghost")
@@ -235,9 +237,15 @@ class SettingsGlobalPage(QWidget):
         self.accounts_table.setHorizontalHeaderLabels(
             ["Akun", "Provider", "Status", "Model", "Prioritas", "Kunci"]
         )
-        self.accounts_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.accounts_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.accounts_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.accounts_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.accounts_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self.accounts_table.setEditTriggers(
+            QAbstractItemView.EditTrigger.NoEditTriggers
+        )
         self.accounts_table.verticalHeader().setVisible(False)
         self.accounts_table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self.accounts_table.setShowGrid(False)
@@ -247,7 +255,9 @@ class SettingsGlobalPage(QWidget):
         header_view = self.accounts_table.horizontalHeader()
         header_view.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for column in range(1, 6):
-            header_view.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+            header_view.setSectionResizeMode(
+                column, QHeaderView.ResizeMode.ResizeToContents
+            )
         self.accounts_table.itemSelectionChanged.connect(self._on_account_selected)
         accounts_layout.addWidget(self.accounts_table)
         layout.addWidget(accounts_card)
@@ -279,8 +289,12 @@ class SettingsGlobalPage(QWidget):
         self.models_table.setHorizontalHeaderLabels(
             ["Model", "Status", "Kategori", "Gratis", "Aktif"]
         )
-        self.models_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.models_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.models_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.models_table.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection
+        )
         self.models_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.models_table.verticalHeader().setVisible(False)
         self.models_table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
@@ -290,7 +304,9 @@ class SettingsGlobalPage(QWidget):
         model_header = self.models_table.horizontalHeader()
         model_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for column in range(1, 5):
-            model_header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+            model_header.setSectionResizeMode(
+                column, QHeaderView.ResizeMode.ResizeToContents
+            )
         self.models_table.itemChanged.connect(self._on_model_item_changed)
         self.models_table.itemClicked.connect(self._on_model_item_clicked)
         models_layout.addWidget(self.models_table)
@@ -338,7 +354,9 @@ class SettingsGlobalPage(QWidget):
             )
         )
 
-        self.routing_allow_paid_check = QCheckBox("Izinkan model berbayar sebagai cadangan")
+        self.routing_allow_paid_check = QCheckBox(
+            "Izinkan model berbayar sebagai cadangan"
+        )
         card_layout.addWidget(self.routing_allow_paid_check)
 
         counts_row = QHBoxLayout()
@@ -360,7 +378,9 @@ class SettingsGlobalPage(QWidget):
         self.routing_primary_provider_combo = QComboBox()
         self.routing_primary_provider_combo.addItem("Otomatis", "")
         self.routing_primary_provider_combo.addItem("Gemini", "gemini")
-        self.routing_primary_provider_combo.addItem("OpenAI-compatible", "openai_compatible")
+        self.routing_primary_provider_combo.addItem(
+            "OpenAI-compatible", "openai_compatible"
+        )
         card_layout.addWidget(
             _form_field("Provider utama (manual)", self.routing_primary_provider_combo)
         )
@@ -431,9 +451,17 @@ class SettingsGlobalPage(QWidget):
             button = getattr(self, name, None)
             if button is not None:
                 button.setEnabled(has_account and not busy)
-        for name in ("add_btn", "refresh_btn", "routing_save_btn", "routing_reload_btn",
-                     "telegram_save_btn", "telegram_test_btn", "ocr_test_btn",
-                     "backup_create_btn", "backup_restore_btn"):
+        for name in (
+            "add_btn",
+            "refresh_btn",
+            "routing_save_btn",
+            "routing_reload_btn",
+            "telegram_save_btn",
+            "telegram_test_btn",
+            "ocr_test_btn",
+            "backup_create_btn",
+            "backup_restore_btn",
+        ):
             button = getattr(self, name, None)
             if button is not None:
                 button.setEnabled(not busy)
@@ -481,7 +509,9 @@ class SettingsGlobalPage(QWidget):
         except Exception as exc:  # noqa: BLE001
             self.secret_badge.setText("Tidak diketahui")
             _set_tone(self.secret_badge, "warn")
-            self.secret_detail_label.setText(f"Status penyimpanan rahasia tidak dapat diperiksa: {exc}")
+            self.secret_detail_label.setText(
+                f"Status penyimpanan rahasia tidak dapat diperiksa: {exc}"
+            )
             return
         backend = status.get("backend")
         self.secret_badge.setText(str(status.get("label") or backend or "Fallback"))
@@ -538,9 +568,7 @@ class SettingsGlobalPage(QWidget):
             self.accounts_table.setItem(row, 0, alias_item)
 
             provider_text = (
-                "Gemini"
-                if account.get("provider") == "gemini"
-                else "OpenAI-compatible"
+                "Gemini" if account.get("provider") == "gemini" else "OpenAI-compatible"
             )
             self.accounts_table.setItem(row, 1, QTableWidgetItem(provider_text))
 
@@ -574,7 +602,9 @@ class SettingsGlobalPage(QWidget):
         self._on_account_selected()
 
     def _selected_account(self) -> Optional[Dict[str, Any]]:
-        row = self.accounts_table.currentRow() if hasattr(self, "accounts_table") else -1
+        row = (
+            self.accounts_table.currentRow() if hasattr(self, "accounts_table") else -1
+        )
         if row is None or row < 0 or row >= len(self._accounts):
             return None
         return self._accounts[row]
@@ -621,7 +651,9 @@ class SettingsGlobalPage(QWidget):
                     "Belum ada model tersimpan. Klik “Cari model” untuk memuat katalog dari provider."
                 )
             else:
-                self.models_empty.setText("Tidak ada model yang cocok dengan pencarian.")
+                self.models_empty.setText(
+                    "Tidak ada model yang cocok dengan pencarian."
+                )
             _set_tone(self.models_empty, "muted")
             self.models_empty.setVisible(True)
             self.models_table.setVisible(False)
@@ -696,7 +728,9 @@ class SettingsGlobalPage(QWidget):
         if not (item.flags() & Qt.ItemFlag.ItemIsUserCheckable):
             return
         current = item.checkState() == Qt.CheckState.Checked
-        item.setCheckState(Qt.CheckState.Unchecked if current else Qt.CheckState.Checked)
+        item.setCheckState(
+            Qt.CheckState.Unchecked if current else Qt.CheckState.Checked
+        )
 
     def _on_model_item_changed(self, item: QTableWidgetItem) -> None:
         if self._populating_models or item.column() != 4:
@@ -713,7 +747,9 @@ class SettingsGlobalPage(QWidget):
         except Exception as exc:  # noqa: BLE001
             self.models_table.blockSignals(True)
             item.setCheckState(
-                Qt.CheckState.Checked if target.get("is_enabled", True) else Qt.CheckState.Unchecked
+                Qt.CheckState.Checked
+                if target.get("is_enabled", True)
+                else Qt.CheckState.Unchecked
             )
             self.models_table.blockSignals(False)
             self._set_activity(f"Gagal mengubah status model: {exc}", "danger")
@@ -735,7 +771,10 @@ class SettingsGlobalPage(QWidget):
     def _on_account_created(self, account: Dict[str, Any]) -> None:
         self.refresh_accounts(select_id=account.get("id"))
         alias = account.get("alias") or "Akun"
-        if account.get("provider") == "gemini" and account.get("discovery_status") != "live":
+        if (
+            account.get("provider") == "gemini"
+            and account.get("discovery_status") != "live"
+        ):
             self._set_activity(
                 f"Akun {alias} ditambahkan. Pencarian model otomatis belum berhasil; klik “Cari model”.",
                 "warn",
@@ -794,11 +833,15 @@ class SettingsGlobalPage(QWidget):
             if result.get("ok"):
                 latency = result.get("latency_ms")
                 latency_text = f" ({latency} ms)" if latency is not None else ""
-                message = f"Koneksi berhasil dengan {result.get('model')}{latency_text}."
+                message = (
+                    f"Koneksi berhasil dengan {result.get('model')}{latency_text}."
+                )
                 self._set_activity(message, "success")
                 QMessageBox.information(self, "Tes koneksi", message)
             else:
-                message = f"Tes koneksi gagal: {result.get('message') or 'tanpa keterangan'}"
+                message = (
+                    f"Tes koneksi gagal: {result.get('message') or 'tanpa keterangan'}"
+                )
                 self._set_activity(message, "danger")
                 QMessageBox.warning(self, "Tes koneksi", message)
 
@@ -821,11 +864,17 @@ class SettingsGlobalPage(QWidget):
                 self._set_activity(message, "success")
             elif error:
                 self._set_activity(f"Pencarian model gagal: {error}", "danger")
-                QMessageBox.warning(self, "Cari model", f"Pencarian model gagal: {error}")
+                QMessageBox.warning(
+                    self, "Cari model", f"Pencarian model gagal: {error}"
+                )
             else:
-                self._set_activity("Pencarian model selesai memakai katalog tersimpan.", "warn")
+                self._set_activity(
+                    "Pencarian model selesai memakai katalog tersimpan.", "warn"
+                )
 
-        self._run_task(lambda: ai_manager.discover_account(account_id, force=True), on_discovered)
+        self._run_task(
+            lambda: ai_manager.discover_account(account_id, force=True), on_discovered
+        )
 
     # ---------- Routing ----------
     @staticmethod
@@ -835,7 +884,9 @@ class SettingsGlobalPage(QWidget):
 
     def _populate_routing(self, routing: Dict[str, Any]) -> None:
         self._set_combo_data(self.routing_mode_combo, routing.get("mode", "auto"))
-        self._set_combo_data(self.routing_policy_combo, routing.get("free_policy", "free_first"))
+        self._set_combo_data(
+            self.routing_policy_combo, routing.get("free_policy", "free_first")
+        )
         self.routing_allow_paid_check.setChecked(
             bool(routing.get("allow_paid_fallback", False))
         )
@@ -846,7 +897,8 @@ class SettingsGlobalPage(QWidget):
             max(1, min(12, int(routing.get("max_attempts") or 12)))
         )
         self._set_combo_data(
-            self.routing_primary_provider_combo, routing.get("primary_provider", "") or ""
+            self.routing_primary_provider_combo,
+            routing.get("primary_provider", "") or "",
         )
         self.routing_primary_model_edit.setText(str(routing.get("primary_model") or ""))
         fallback = routing.get("fallback_models") or []
@@ -873,7 +925,9 @@ class SettingsGlobalPage(QWidget):
             resolved = routing_resolve()
         except Exception as exc:  # noqa: BLE001
             self.routing_candidates.clear()
-            self.routing_skipped_label.setText(f"Gagal menghitung kandidat aktif: {exc}")
+            self.routing_skipped_label.setText(
+                f"Gagal menghitung kandidat aktif: {exc}"
+            )
             _set_tone(self.routing_skipped_label, "danger")
             return
         candidates = list(resolved.get("candidates") or [])
@@ -883,8 +937,12 @@ class SettingsGlobalPage(QWidget):
             provider = str(cand.get("provider") or "-")
             model = str(cand.get("model_id") or "-")
             tier = str(cand.get("free_tier") or "unknown")
-            tier_label = {"free": "gratis", "paid": "berbayar"}.get(tier, "belum diketahui")
-            self.routing_candidates.addItem(f"{alias} • {provider} • {model} ({tier_label})")
+            tier_label = {"free": "gratis", "paid": "berbayar"}.get(
+                tier, "belum diketahui"
+            )
+            self.routing_candidates.addItem(
+                f"{alias} • {provider} • {model} ({tier_label})"
+            )
         skipped = list(resolved.get("skipped") or [])
         if skipped:
             parts = [
@@ -916,7 +974,9 @@ class SettingsGlobalPage(QWidget):
             _set_tone(self.routing_status_label, "danger")
             self._show_error(message)
 
-        self._run_task(lambda: ai_manager.update_routing(payload), self._on_routing_saved, on_error)
+        self._run_task(
+            lambda: ai_manager.update_routing(payload), self._on_routing_saved, on_error
+        )
 
     def _on_routing_saved(self, routing: Dict[str, Any]) -> None:
         self._populate_routing(routing)
@@ -1007,7 +1067,9 @@ class SettingsGlobalPage(QWidget):
         self.telegram_failed_check.setChecked(bool(data.get("notify_failed", True)))
         if data.get("token_configured"):
             suffix = str(data.get("token_suffix") or "")
-            self.telegram_token_suffix.setText(f"Tersimpan •••• {suffix}" if suffix else "Tersimpan")
+            self.telegram_token_suffix.setText(
+                f"Tersimpan •••• {suffix}" if suffix else "Tersimpan"
+            )
         else:
             self.telegram_token_suffix.setText("")
 
@@ -1029,7 +1091,9 @@ class SettingsGlobalPage(QWidget):
             return
         if result.get("token_configured"):
             suffix = str(result.get("token_suffix") or "")
-            self.telegram_token_suffix.setText(f"Tersimpan •••• {suffix}" if suffix else "Tersimpan")
+            self.telegram_token_suffix.setText(
+                f"Tersimpan •••• {suffix}" if suffix else "Tersimpan"
+            )
             self.telegram_token_edit.clear()
         self.telegram_status_label.setText("Notifikasi Telegram disimpan.")
         _set_tone(self.telegram_status_label, "success")
@@ -1108,7 +1172,9 @@ class SettingsGlobalPage(QWidget):
         data_layout.addWidget(data_title)
         self.paths_label = QLabel("")
         self.paths_label.setProperty("helper", True)
-        self.paths_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.paths_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
         data_layout.addWidget(self.paths_label)
         backup_row = QHBoxLayout()
         self.backup_create_btn = QPushButton("Buat Backup (.zip)")
@@ -1167,7 +1233,9 @@ class SettingsGlobalPage(QWidget):
 
             version_text = f"Versi {app_version()}"
             if not is_frozen():
-                version_text += " (dijalankan dari source — pembaruan otomatis nonaktif)"
+                version_text += (
+                    " (dijalankan dari source — pembaruan otomatis nonaktif)"
+                )
             self.update_version_label.setText(version_text)
         except Exception:  # noqa: BLE001
             self.update_version_label.setText("Versi tidak diketahui.")
@@ -1229,9 +1297,14 @@ class SettingsGlobalPage(QWidget):
             _set_tone(self.ocr_status_label, "success")
             self._set_activity("Mesin OCR siap dipakai.", "success")
         else:
-            self.ocr_status_label.setText(f"Mesin OCR tidak siap: {result.get('detail')}")
+            self.ocr_status_label.setText(
+                f"Mesin OCR tidak siap: {result.get('detail')}"
+            )
             _set_tone(self.ocr_status_label, "danger")
-            self._set_activity("Mesin OCR tidak siap. Periksa pemasangan onnxruntime/RapidOCR.", "danger")
+            self._set_activity(
+                "Mesin OCR tidak siap. Periksa pemasangan onnxruntime/RapidOCR.",
+                "danger",
+            )
 
     def create_backup(self) -> Path:
         """Buat arsip backup sinkron (dipakai thread pool oleh tombol)."""

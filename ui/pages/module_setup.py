@@ -32,6 +32,10 @@ from core.settings import load_public_settings, save_settings
 from core.engine.skills_store import read_skill, reset_skill, write_skill
 
 SETUP_KEY = {"tu": "tu_setup_completed", "sekre": "sekre_setup_completed"}
+# Only modules whose setup is genuinely required may nag with a banner. Sekre
+# defaults (no. berkas terakhir, unit, lokasi, pemisah TSV) all have safe
+# fallbacks, so the banner is never shown for it.
+SETUP_MANDATORY = {"tu": True, "sekre": False}
 SETUP_TITLES = {
     "tu": "Setup Modul Tata Usaha",
     "sekre": "Setup Modul Sekretariat",
@@ -46,6 +50,11 @@ def is_setup_completed(module: str) -> bool:
         return bool(load_public_settings().get(key))
     except Exception:  # noqa: BLE001 - status setup tidak boleh memblokir UI
         return False
+
+
+def is_setup_mandatory(module: str) -> bool:
+    """Setup modul ini wajib dituntaskan (banner hanya untuk modul wajib)."""
+    return SETUP_MANDATORY.get(str(module or "").strip().lower(), False)
 
 
 def mark_setup_completed(module: str, completed: bool = True) -> None:
@@ -167,7 +176,7 @@ class ModuleSetupDialog(QDialog):
         self._skip_btn.setProperty("role", "ghost")
         self._skip_btn.clicked.connect(self.skip_setup)
         self._back_btn = QPushButton("Kembali")
-        self._back_btn.setProperty("role", "secondary")
+        self._back_btn.setProperty("role", "ghost")
         self._back_btn.clicked.connect(lambda: self._show_step(self.current_step() - 1))
         self._next_btn = QPushButton("Lanjut")
         self._next_btn.setProperty("role", "primary")
@@ -225,10 +234,10 @@ class ModuleSetupDialog(QDialog):
         actions = QHBoxLayout()
         actions.setSpacing(8)
         self.save_skill_btn = QPushButton("Simpan Skill")
-        self.save_skill_btn.setProperty("role", "secondary")
+        self.save_skill_btn.setProperty("role", "primary")
         self.save_skill_btn.clicked.connect(self.save_skill)
         self.reset_skill_btn = QPushButton("Kembalikan ke Bawaan")
-        self.reset_skill_btn.setProperty("role", "secondary")
+        self.reset_skill_btn.setProperty("role", "warning")
         self.reset_skill_btn.clicked.connect(self.reset_skill)
         actions.addWidget(self.save_skill_btn)
         actions.addWidget(self.reset_skill_btn)
@@ -248,7 +257,9 @@ class ModuleSetupDialog(QDialog):
         settings = load_public_settings()
         self.last_berkas_spin = QSpinBox()
         self.last_berkas_spin.setRange(0, 999999)
-        self.last_berkas_spin.setValue(int(settings.get("sekre_no_berkas_terakhir") or 0))
+        self.last_berkas_spin.setValue(
+            int(settings.get("sekre_no_berkas_terakhir") or 0)
+        )
         self.unit_edit = QLineEdit(str(settings.get("sekre_default_unit") or ""))
         self.lokasi_edit = QLineEdit(str(settings.get("sekre_default_lokasi") or ""))
         self.sep_combo = QComboBox()
@@ -414,7 +425,9 @@ class ModuleSetupDialog(QDialog):
                 nums = ""
             return nums or "Pengaturan dasar Sekretariat tersimpan."
         status = check_master_reference()
-        master = "Master referensi siap." if status.exists else "Master referensi belum ada."
+        master = (
+            "Master referensi siap." if status.exists else "Master referensi belum ada."
+        )
         return f"{master} Skill ekstraksi dapat diubah di tab Pengaturan modul TU."
 
 
@@ -431,6 +444,7 @@ class ModuleSetupBanner(QFrame):
     ) -> None:
         super().__init__(parent)
         self.module = str(module or "tu").strip().lower()
+        self._force_hidden = False
         self.setObjectName("setupBanner")
         self.setProperty("card", True)
         layout = QHBoxLayout(self)
@@ -450,7 +464,9 @@ class ModuleSetupBanner(QFrame):
         layout.addLayout(text_box, 1)
         self.start_button = QPushButton("Jalankan setup")
         self.start_button.setProperty("role", "primary")
-        self.start_button.clicked.connect(lambda: self.setup_requested.emit(self.module))
+        self.start_button.clicked.connect(
+            lambda: self.setup_requested.emit(self.module)
+        )
         self.skip_button = QPushButton("Lewati")
         self.skip_button.setProperty("role", "ghost")
         self.skip_button.clicked.connect(lambda: self.skip_requested.emit(self.module))
@@ -458,7 +474,19 @@ class ModuleSetupBanner(QFrame):
         layout.addWidget(self.start_button, 0)
         self.refresh()
 
+    def set_review_mode(self, active: bool) -> None:
+        """Sembunyikan banner saat pengguna berada di tab Review."""
+        self._force_hidden = bool(active)
+        self.refresh()
+
     def refresh(self) -> None:
+        if self._force_hidden:
+            self.setVisible(False)
+            return
+        if not is_setup_mandatory(self.module):
+            # Modul tanpa setup wajib tidak menampilkan banner pengingat.
+            self.setVisible(False)
+            return
         self.setVisible(not is_setup_completed(self.module))
 
 
@@ -466,5 +494,6 @@ __all__ = [
     "ModuleSetupBanner",
     "ModuleSetupDialog",
     "is_setup_completed",
+    "is_setup_mandatory",
     "mark_setup_completed",
 ]

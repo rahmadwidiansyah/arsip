@@ -160,7 +160,9 @@ def detect_disposition_checkboxes(
 
         # (a) Kotak persegi tercentang (interior gelap atau berisi centang miring).
         for box in boxes:
-            if not _is_box_checked(page, box, check_segs, dark_threshold, fill_ratio_threshold):
+            if not _is_box_checked(
+                page, box, check_segs, dark_threshold, fill_ratio_threshold
+            ):
                 continue
             label = _right_label(words, box.x1, (box.y0 + box.y1) / 2.0)
             if label:
@@ -270,9 +272,7 @@ def _is_box_checked(
     return _fill_ratio(page, box, dark_threshold) >= fill_ratio_threshold
 
 
-def _right_label(
-    words: List[List[Any]], x_ref: float, y_center: float
-) -> str:
+def _right_label(words: List[List[Any]], x_ref: float, y_center: float) -> str:
     """Teks di kanan kotak/sel pada baris yang sama (pencocokan pusat baris)."""
     cand = [
         w
@@ -291,9 +291,7 @@ def _penerima_row_label(words: List[List[Any]], cx: float, cy: float) -> str:
     else:
         x_lo, x_hi = 350.0, 470.0  # sel nama kanan
     cand = [
-        w
-        for w in words
-        if abs(_word_center_y(w) - cy) <= 7.0 and x_lo <= w[0] <= x_hi
+        w for w in words if abs(_word_center_y(w) - cy) <= 7.0 and x_lo <= w[0] <= x_hi
     ]
     cand.sort(key=lambda w: w[0])
     return " ".join(str(w[4]).strip() for w in cand if str(w[4]).strip())

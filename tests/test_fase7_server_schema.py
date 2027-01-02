@@ -72,7 +72,13 @@ class InitServerDbTests(unittest.TestCase):
         init_server_db(self.url)
         engine = get_engine(self.url)
         tables = set(inspect(engine).get_table_names())
-        for expected in ("users", "divisions", "sessions", "login_attempts", "schema_migrations"):
+        for expected in (
+            "users",
+            "divisions",
+            "sessions",
+            "login_attempts",
+            "schema_migrations",
+        ):
             self.assertIn(expected, tables)
         with engine.connect() as conn:
             names = {

@@ -89,7 +89,8 @@ class SessionTests(unittest.TestCase):
             token, _csrf = security.create_session(session, user, now=now)
             row = session.scalars(
                 select(security.SessionToken).where(
-                    security.SessionToken.token_hash == security.hash_session_token(token)
+                    security.SessionToken.token_hash
+                    == security.hash_session_token(token)
                 )
             ).first()
             row.expires_at = now - 1
@@ -114,7 +115,9 @@ class RateLimitTests(unittest.TestCase):
             """Kembalikan pesan galat; kosong bila login berhasil."""
             try:
                 with session_scope(url) as inner:
-                    security.authenticate(inner, "lock@b.c", "salah-total-123", "10.0.0.1")
+                    security.authenticate(
+                        inner, "lock@b.c", "salah-total-123", "10.0.0.1"
+                    )
                 return ""
             except AuthError as exc:
                 return str(exc)

@@ -206,7 +206,9 @@ def _format_date(value: Any) -> str:
         return text
 
 
-def _format_finished(job: Dict[str, Any], result: Dict[str, Any], ocr_meta: Dict[str, Any]) -> str:
+def _format_finished(
+    job: Dict[str, Any], result: Dict[str, Any], ocr_meta: Dict[str, Any]
+) -> str:
     raw_name = str(ocr_meta.get("pdf_name") or job.get("name") or "Tanpa nama")
     needs_review = bool(result.get("needs_review"))
 
@@ -259,9 +261,13 @@ def _format_finished(job: Dict[str, Any], result: Dict[str, Any], ocr_meta: Dict
         lines.append("")
         lines.append("*📑 Rincian Dokumen*")
         for index, item in enumerate(items[:MAX_ITEM_LINES], start=1):
-            jenis = _escape_md(str(
-                item.get("nama_jenis_surat") or item.get("jenis_dokumen") or "Dokumen"
-            ).strip())
+            jenis = _escape_md(
+                str(
+                    item.get("nama_jenis_surat")
+                    or item.get("jenis_dokumen")
+                    or "Dokumen"
+                ).strip()
+            )
 
             start = item.get("page_start")
             end = item.get("page_end") or start

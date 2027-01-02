@@ -74,9 +74,7 @@ def _make_loopback_cls(created: list):
 
 
 class GoogleConnectionCardTests(unittest.TestCase):
-    _BUILD_CFG = _cfg(
-        has_builtin_client_id=True, has_builtin_client_secret=True
-    )
+    _BUILD_CFG = _cfg(has_builtin_client_id=True, has_builtin_client_secret=True)
 
     def setUp(self) -> None:
         _app()
@@ -228,9 +226,7 @@ class GoogleConnectionCardTests(unittest.TestCase):
         self.assertEqual(len(created), 1)
         self.assertTrue(created[0].expected_state)
         self.assertTrue(opened)
-        self.assertEqual(
-            build_url.call_args.args[2], created[0].expected_state
-        )
+        self.assertEqual(build_url.call_args.args[2], created[0].expected_state)
         # pekerjaan OAuth diserahkan ke thread latar, bukan dipanggil langsung
         self.assertIn("on_success", kwargs)
         exchange.assert_called_once()
@@ -361,7 +357,9 @@ class GlobalSettingsPlacementTests(unittest.TestCase):
         names = [page.tabs.tabText(i) for i in range(page.tabs.count())]
         self.assertIn("Tampilan, OCR dan Data", names)
         idx = names.index("Tampilan, OCR dan Data")
-        self.assertIn(page.google_card, page.tabs.widget(idx).findChildren(GoogleConnectionCard))
+        self.assertIn(
+            page.google_card, page.tabs.widget(idx).findChildren(GoogleConnectionCard)
+        )
 
     def test_pengaturan_global_tombol_hubungkan_tersedia(self) -> None:
         from ui.pages.settings_global import SettingsGlobalPage

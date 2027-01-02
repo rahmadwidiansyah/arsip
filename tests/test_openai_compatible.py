@@ -9,18 +9,23 @@ from unittest.mock import patch
 import httpx
 
 # Gunakan database SQLite terisolasi sebelum modul database diimpor.
+# ruff: noqa: E402
 _TMP_DIR = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = f"sqlite:///{Path(_TMP_DIR.name) / 'test_ocr_arsip.db'}"
 
-from core.db import SessionLocal, init_db  # noqa: E402
-from core.engine.llm.adapters.openai_compatible import OpenAICompatibleAdapter  # noqa: E402
-from core.engine.llm.exceptions import AiProviderException, AiRateLimitException, AiTimeoutException  # noqa: E402
-from core import secrets as core_secrets  # noqa: E402
-from core.engine.llm.pool import classifier, discovery, manager, resolver  # noqa: E402
-from core.engine.llm.pool import crypto as pool_crypto  # noqa: E402
-from core.engine.llm.pool.crypto import encrypt  # noqa: E402
-from core.engine.llm.pool.models import AiAccount, AiModel, AiRouting  # noqa: E402
-from core.engine.llm.schemas import LLMRequest  # noqa: E402
+from core.db import SessionLocal, init_db
+from core.engine.llm.adapters.openai_compatible import OpenAICompatibleAdapter
+from core.engine.llm.exceptions import (
+    AiProviderException,
+    AiRateLimitException,
+    AiTimeoutException,
+)
+from core import secrets as core_secrets
+from core.engine.llm.pool import classifier, discovery, manager, resolver
+from core.engine.llm.pool import crypto as pool_crypto
+from core.engine.llm.pool.crypto import encrypt
+from core.engine.llm.pool.models import AiAccount, AiModel, AiRouting
+from core.engine.llm.schemas import LLMRequest
 
 
 class OpenAICompatibleAuditTests(unittest.TestCase):
@@ -71,7 +76,9 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
         self.assertNotEqual(res_unavail["category"], classifier.CAT_AUTH)
         self.assertEqual(res_unavail["action"], classifier.ACTION_NEXT_MODEL)
 
-    def test_openai_adapter_drops_image_on_fallback_and_skips_retry_on_404_or_timeout(self) -> None:
+    def test_openai_adapter_drops_image_on_fallback_and_skips_retry_on_404_or_timeout(
+        self,
+    ) -> None:
         adapter = OpenAICompatibleAdapter(base_url="https://example.invalid/v1")
         calls: list[dict] = []
 
@@ -80,7 +87,9 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
             if len(calls) == 1:
                 return httpx.Response(
                     400,
-                    json={"error": {"message": "vision / response_format not supported"}},
+                    json={
+                        "error": {"message": "vision / response_format not supported"}
+                    },
                 )
             return httpx.Response(
                 200,
@@ -129,7 +138,9 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
             with self.assertRaises(AiTimeoutException):
                 adapter.generate_text(req)
 
-    def test_manual_routing_includes_openai_compatible_even_when_allow_paid_false(self) -> None:
+    def test_manual_routing_includes_openai_compatible_even_when_allow_paid_false(
+        self,
+    ) -> None:
         import time
 
         now = time.time()
@@ -179,14 +190,23 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
                 )
             )
 
-        with patch("core.engine.llm.pool.resolver.load_settings", return_value={"gemini_api_key": "", "openai_api_key": "", "openai_base_url": ""}):
+        with patch(
+            "core.engine.llm.pool.resolver.load_settings",
+            return_value={
+                "gemini_api_key": "",
+                "openai_api_key": "",
+                "openai_base_url": "",
+            },
+        ):
             resolved = resolver.resolve()
 
         self.assertEqual(len(resolved["candidates"]), 1)
         self.assertEqual(resolved["candidates"][0]["provider"], "openai_compatible")
         self.assertEqual(resolved["candidates"][0]["model_id"], "Coding")
 
-    def test_create_openai_compatible_account_allows_empty_api_key_for_local_server(self) -> None:
+    def test_create_openai_compatible_account_allows_empty_api_key_for_local_server(
+        self,
+    ) -> None:
         acc = manager.create_account(
             provider="openai_compatible",
             alias="Ollama Lokal",
@@ -228,7 +248,10 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
         }
         with (
             patch("core.engine.llm.pool.executor.resolve", return_value=fake_resolved),
-            patch("core.engine.llm.pool.executor.LLMAdapterFactory.make", return_value=FakeAdapter()),
+            patch(
+                "core.engine.llm.pool.executor.LLMAdapterFactory.make",
+                return_value=FakeAdapter(),
+            ),
             patch("core.engine.llm.pool.executor.record_success"),
         ):
             out = executor.call_json_with_pool(
@@ -243,7 +266,11 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
     def test_openai_adapter_extracts_list_content_and_skips_retry_on_429(self) -> None:
         adapter = OpenAICompatibleAdapter(base_url="https://example.invalid/v1")
         text = adapter.extract_response_content(
-            {"choices": [{"message": {"content": [{"type": "text", "text": '{"a": 1}'}]}}]}
+            {
+                "choices": [
+                    {"message": {"content": [{"type": "text", "text": '{"a": 1}'}]}}
+                ]
+            }
         )
         self.assertEqual(text, '{"a": 1}')
 
@@ -265,7 +292,9 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
                 adapter.parse_json(req)
         self.assertEqual(calls, 1)
 
-    def test_discovery_and_test_account_recover_invalid_openai_compatible_account(self) -> None:
+    def test_discovery_and_test_account_recover_invalid_openai_compatible_account(
+        self,
+    ) -> None:
         acc = manager.create_account(
             provider="openai_compatible",
             alias="9router",
@@ -282,7 +311,9 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
             model_row.is_enabled = False
 
         def fake_get(self, url, **kwargs):  # type: ignore[no-untyped-def]
-            return httpx.Response(200, json={"data": [{"id": "Coding"}, {"id": "General"}]})
+            return httpx.Response(
+                200, json={"data": [{"id": "Coding"}, {"id": "General"}]}
+            )
 
         with patch("httpx.Client.get", fake_get):
             disc = discovery.discover(acc["id"], force=True)
@@ -294,7 +325,9 @@ class OpenAICompatibleAuditTests(unittest.TestCase):
         self.assertEqual(refreshed["health_status"], "unknown")
 
         def fake_post(url, json=None, headers=None):  # type: ignore[no-untyped-def]
-            return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+            return httpx.Response(
+                200, json={"choices": [{"message": {"content": "ok"}}]}
+            )
 
         with patch("httpx.Client.post", side_effect=fake_post):
             test_res = manager.test_account(acc["id"], model="Coding")

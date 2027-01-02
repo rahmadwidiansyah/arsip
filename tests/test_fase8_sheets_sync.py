@@ -24,7 +24,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
 from server import service_account, sheets_sync  # noqa: E402
 from server.sheets_sync import ServerSheetsError  # noqa: E402
 
-SHEET_URL = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWx/edit#gid=0"
+SHEET_URL = (
+    "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWx/edit#gid=0"
+)
 
 
 def _service_account_file(directory: Path) -> Path:
@@ -84,7 +86,9 @@ class SheetsSyncTests(unittest.TestCase):
             url = str(request.url)
             path = str(request.url.path)
             if "oauth2.googleapis.com" in url:
-                return httpx.Response(200, json={"access_token": "sa-token", "expires_in": 3600})
+                return httpx.Response(
+                    200, json={"access_token": "sa-token", "expires_in": 3600}
+                )
             if request.method == "GET" and "/values/" in path:
                 # Spreadsheet kosong: baris pertama setelah header.
                 return httpx.Response(200, json={"values": [["No"]]})
@@ -131,7 +135,9 @@ class SheetsSyncTests(unittest.TestCase):
         self.assertEqual(auth_headers[0], "Bearer sa-token")
 
         # Penukaran token memakai grant JWT, bukan client secret pengguna.
-        exchange = [call for call in self.calls if "oauth2.googleapis.com" in str(call.url)][0]
+        exchange = [
+            call for call in self.calls if "oauth2.googleapis.com" in str(call.url)
+        ][0]
         body = parse_qs(exchange.content.decode())
         self.assertEqual(
             body["grant_type"], ["urn:ietf:params:oauth:grant-type:jwt-bearer"]
@@ -152,12 +158,16 @@ class SheetsSyncTests(unittest.TestCase):
             return_value={"spreadsheet_url": ""},
         ):
             with self.assertRaises(ServerSheetsError):
-                sheets_sync.write_bundle({}, transport=self._transport(), account=self.account)
+                sheets_sync.write_bundle(
+                    {}, transport=self._transport(), account=self.account
+                )
 
     def test_galat_api_dibungkus_jadi_server_sheets_error(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             if "oauth2.googleapis.com" in str(request.url):
-                return httpx.Response(200, json={"access_token": "sa-token", "expires_in": 3600})
+                return httpx.Response(
+                    200, json={"access_token": "sa-token", "expires_in": 3600}
+                )
             return httpx.Response(403, json={"error": {"message": "denied"}})
 
         with self._settings():

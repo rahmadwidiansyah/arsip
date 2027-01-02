@@ -107,9 +107,7 @@ _ICON_PATHS: Dict[str, str] = {
 
 def make_icon(name: str, color: str, size: int = 16) -> QIcon:
     body = _ICON_PATHS.get(name, "").format(c=color)
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">{body}</svg>'
-    )
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">{body}</svg>'
     renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
     dpr = 2.0
     px = int(round(size * dpr))

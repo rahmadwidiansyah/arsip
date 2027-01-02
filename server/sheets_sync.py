@@ -52,18 +52,26 @@ def write_bundle(
     from core.engine import google_credentials
     from core.settings import load_settings
     from modules.sekre import sheets_writer
+    from modules.sekre.kk_formats import resolve_format_year, resolve_kk_spreadsheet_url
 
+    settings = load_settings()
     config = google_credentials.load_config()
-    spreadsheet_url = str(config.get("spreadsheet_url") or "")
+    # Spreadsheet KK dipilih per tahun format; link global dipakai sebagai
+    # fallback untuk instalasi yang belum memisahkan workbook 2026/2027.
+    year = resolve_format_year(
+        agenda_date=bundle.get("tanggal_agenda"),
+        tanggal_surat=bundle.get("tanggal_surat"),
+        explicit=bundle.get("format_year"),
+    ).year
+    spreadsheet_url = resolve_kk_spreadsheet_url(year, settings, config)
     spreadsheet_id = sheets_writer.extract_spreadsheet_id(spreadsheet_url)
     if not spreadsheet_id:
         raise ServerSheetsError(
-            "URL spreadsheet belum diatur. Atur di aplikasi desktop terlebih dahulu."
+            f"URL spreadsheet KK {year} belum diatur. Atur di aplikasi desktop "
+            "terlebih dahulu."
         )
 
-    kk_example_row, dib_example_row = sheets_writer.example_rows_from_settings(
-        load_settings()
-    )
+    kk_example_row, dib_example_row = sheets_writer.example_rows_from_settings(settings)
     client = build_client(transport=transport, account=account)
     try:
         result = sheets_writer.write_bundle(

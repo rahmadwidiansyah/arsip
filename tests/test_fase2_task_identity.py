@@ -55,16 +55,32 @@ class NamaTugasOverrideTests(unittest.TestCase):
         with (
             patch.object(pipeline, "resolve_pdf_name", return_value="berkas-asli.pdf"),
             patch.object(pipeline, "load_settings", return_value={}),
-            patch.object(pipeline, "extract_pdf_pages", return_value={
-                "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
-                "ocr_quality_score": 1.0, "full_text": "x", "pages_meta": [],
-            }),
+            patch.object(
+                pipeline,
+                "extract_pdf_pages",
+                return_value={
+                    "total_pages": 1,
+                    "scan_pages": 0,
+                    "low_text_pages": 0,
+                    "ocr_quality_score": 1.0,
+                    "full_text": "x",
+                    "pages_meta": [],
+                },
+            ),
             patch.object(pipeline, "run_extraction_agent", side_effect=fake_agent),
-            patch.object(pipeline, "validate_extraction", return_value={
-                "items": [], "no_berkas": "77", "review_flags": [],
-            }),
+            patch.object(
+                pipeline,
+                "validate_extraction",
+                return_value={
+                    "items": [],
+                    "no_berkas": "77",
+                    "review_flags": [],
+                },
+            ),
         ):
-            result, meta = pipeline.run_pipeline(get_job(job["id"]), lambda *_args: None)
+            result, meta = pipeline.run_pipeline(
+                get_job(job["id"]), lambda *_args: None
+            )
 
         stored = get_job(job["id"])
         self.assertEqual(stored["name"], "Nama Tugas Pengguna")
@@ -87,7 +103,9 @@ class NamaTugasOverrideTests(unittest.TestCase):
         )
         captured: dict[str, str] = {}
 
-        def fake_process(pdf_path, source_name="", drive_url="", progress=None, no_berkas_override=""):
+        def fake_process(
+            pdf_path, source_name="", drive_url="", progress=None, no_berkas_override=""
+        ):
             captured["no_berkas_override"] = no_berkas_override
             captured["source_name"] = source_name
             return {
@@ -105,10 +123,16 @@ class NamaTugasOverrideTests(unittest.TestCase):
             }
 
         with (
-            patch("modules.sekre.service.service.process_pdf", side_effect=fake_process),
+            patch(
+                "modules.sekre.service.service.process_pdf", side_effect=fake_process
+            ),
             patch(
                 "modules.sekre.service.service.auto_save_bundle",
-                side_effect=lambda bundle, pdf_path="": {"ok": True, "bundle_id": 3, "state": "review"},
+                side_effect=lambda bundle, pdf_path="": {
+                    "ok": True,
+                    "bundle_id": 3,
+                    "state": "review",
+                },
             ),
             patch("core.engine.notifications.notify_finished"),
             patch("core.engine.notifications.notify_failed"),
@@ -138,15 +162,32 @@ class NamaTugasOverrideTests(unittest.TestCase):
             pdf.write_bytes(_pdf_bytes("Override"))
             with (
                 patch("modules.sekre.service.load_settings", return_value={}),
-                patch("core.engine.ocr_processor.extract_pdf_pages", return_value={
-                    "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
-                    "ocr_quality_score": 1.0, "full_text": "x",
-                }),
-                patch("core.engine.archive_agent.run_extraction_agent", side_effect=fake_agent),
-                patch("core.engine.validator.validate_extraction", return_value={"items": []}),
-                patch("modules.sekre.checkboxes.detect_disposition_checkboxes", return_value={"is_scan": True}),
+                patch(
+                    "core.engine.ocr_processor.extract_pdf_pages",
+                    return_value={
+                        "total_pages": 1,
+                        "scan_pages": 0,
+                        "low_text_pages": 0,
+                        "ocr_quality_score": 1.0,
+                        "full_text": "x",
+                    },
+                ),
+                patch(
+                    "core.engine.archive_agent.run_extraction_agent",
+                    side_effect=fake_agent,
+                ),
+                patch(
+                    "core.engine.validator.validate_extraction",
+                    return_value={"items": []},
+                ),
+                patch(
+                    "modules.sekre.checkboxes.detect_disposition_checkboxes",
+                    return_value={"is_scan": True},
+                ),
             ):
-                svc.process_pdf(str(pdf), source_name="sekre-ovr.pdf", no_berkas_override="88")
+                svc.process_pdf(
+                    str(pdf), source_name="sekre-ovr.pdf", no_berkas_override="88"
+                )
         self.assertEqual(captured["no_berkas_override"], "88")
 
 

@@ -17,6 +17,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from core.engine.config import OUTPUT_XLSX_FILE, load_settings
+from core.field_rules import summary_text, validate_tu_payload
 from core.engine.dib_export import (
     build_tsv_from_db,
     build_tsv_from_rows,
@@ -49,7 +50,6 @@ from core.engine.master_loader import load_master_data
 from core.engine.xlsx_exporter import FIRST_DATA_ROW
 
 
-
 logger = logging.getLogger("ocr-arsip.tu.service")
 
 
@@ -63,6 +63,13 @@ class TuNotFoundError(TuServiceError, LookupError):
 
 class TuInvalidStateError(TuServiceError, RuntimeError):
     """Status job tidak mengizinkan aksi yang diminta."""
+
+
+def _required_guard(payload: Dict[str, Any]) -> None:
+    """Validasi field wajib payload review (aturan sama dengan UI)."""
+    problems = validate_tu_payload(payload)
+    if problems:
+        raise TuInvalidStateError("Data belum lengkap: " + summary_text(problems))
 
 
 class TuService:
@@ -111,7 +118,9 @@ class TuService:
     ) -> Dict[str, Any]:
         raw = str(source or drive_url or "").strip()
         if not raw:
-            raise TuServiceError("Sumber PDF kosong. Isi tautan Google Drive atau pilih file PDF lokal.")
+            raise TuServiceError(
+                "Sumber PDF kosong. Isi tautan Google Drive atau pilih file PDF lokal."
+            )
         try:
             return job_service.create_job_for_source(
                 job_service.MODULE_TU,
@@ -160,7 +169,9 @@ class TuService:
             raise TuNotFoundError("Job tidak ditemukan.")
         return job
 
-    def file_index(self, module: Optional[str] = job_service.MODULE_TU) -> Dict[str, Dict[str, Any]]:
+    def file_index(
+        self, module: Optional[str] = job_service.MODULE_TU
+    ) -> Dict[str, Dict[str, Any]]:
         return list_file_index(module=module)
 
     def update_label(self, job_id: str, label: str) -> Dict[str, Any]:
@@ -218,11 +229,17 @@ class TuService:
     # Simpan hasil review (DIB)
     # ------------------------------------------------------------------
     def _persist_job_payload(
-        self, job_id: str, payload: Dict[str, Any]
+        self, job_id: str, payload: Dict[str, Any], enforce_required: bool = True
     ) -> Dict[str, Any]:
         payload = dict(payload)
+        if enforce_required:
+            _required_guard(payload)
         job_before = get_job(job_id)
-        if not payload.get("document_id") and job_before and job_before.get("document_id"):
+        if (
+            not payload.get("document_id")
+            and job_before
+            and job_before.get("document_id")
+        ):
             payload["document_id"] = job_before.get("document_id")
         result = save_payload_to_db(job_id, payload)
         update_job(
@@ -234,7 +251,9 @@ class TuService:
             review_payload=payload,
             finished_at=time.time(),
         )
-        append_event(job_id, STATUS_COMPLETED, STATUS_COMPLETED, "Berkas tersimpan di database")
+        append_event(
+            job_id, STATUS_COMPLETED, STATUS_COMPLETED, "Berkas tersimpan di database"
+        )
         job = get_job(job_id)
         if job is not None:
             result["job"] = job
@@ -263,9 +282,7 @@ class TuService:
             raise TuInvalidStateError("Hasil ekstraksi tidak memuat item dokumen.")
         for index, item in enumerate(items, start=1):
             if not str(item.get("tanggal_iso") or "").strip():
-                raise TuInvalidStateError(
-                    f"Item ke-{index} belum memiliki tanggal."
-                )
+                raise TuInvalidStateError(f"Item ke-{index} belum memiliki tanggal.")
             if not str(item.get("uraian_informasi") or "").strip():
                 raise TuInvalidStateError(
                     f"Item ke-{index} belum memiliki uraian informasi."
@@ -378,13 +395,19 @@ class TuService:
         )
         document_id = None
         try:
-            from core.documents import SOURCE_DRIVE, SOURCE_LOCAL, store_document_from_file
+            from core.documents import (
+                SOURCE_DRIVE,
+                SOURCE_LOCAL,
+                store_document_from_file,
+            )
             from core.engine.drive_fetcher import resolve_pdf_name
 
             doc = store_document_from_file(
                 pdf_path,
                 original_name=resolve_pdf_name(file_id, canonical_url),
-                source_type=SOURCE_LOCAL if str(drive_url).startswith("local://") else SOURCE_DRIVE,
+                source_type=SOURCE_LOCAL
+                if str(drive_url).startswith("local://")
+                else SOURCE_DRIVE,
                 source_url=canonical_url,
             )
             document_id = int(doc["id"])
@@ -413,9 +436,7 @@ class TuService:
             "result": validated,
         }
 
-    def run_job_pipeline(
-        self, job: Dict[str, Any], progress: Any
-    ) -> None:
+    def run_job_pipeline(self, job: Dict[str, Any], progress: Any) -> None:
         """Proses satu job di antrean: download, OCR, AI, validasi, review.
 
         Dipanggil worker; tidak menyentuh HTTP. Error disimpan ke job.

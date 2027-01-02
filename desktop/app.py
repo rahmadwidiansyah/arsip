@@ -30,11 +30,15 @@ def _apply_app_icon(app) -> None:
     """Pakai ikon aplikasi baru (ui/assets/app-icon.png) di jendela/taskbar."""
     from PySide6.QtGui import QIcon
 
-    icon_path = Path(__file__).resolve().parent.parent / "ui" / "assets" / "app-icon.png"
+    icon_path = (
+        Path(__file__).resolve().parent.parent / "ui" / "assets" / "app-icon.png"
+    )
     if not icon_path.exists():
         # Build frozen: bundle PyInstaller menempatkan ui/assets di root bundle.
         meipass = getattr(sys, "_MEIPASS", "")
-        icon_path = Path(meipass) / "ui" / "assets" / "app-icon.png" if meipass else icon_path
+        icon_path = (
+            Path(meipass) / "ui" / "assets" / "app-icon.png" if meipass else icon_path
+        )
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
 

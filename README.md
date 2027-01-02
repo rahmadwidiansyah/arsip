@@ -44,7 +44,17 @@ pip install -r requirements-desktop.txt
 python main.py
 ```
 
-`main.py` menyiapkan aplikasi, menjalankan bootstrap (database, migrasi rahasia lama, pemulihan job yatim), lalu memulai worker proses-terpisah secara otomatis.
+`main.py` adalah titik masuk tipis yang memanggil `desktop.app.main()`. Modul `desktop/app.py` yang menyiapkan `QApplication`, ikon, tema, menjalankan bootstrap (database, migrasi rahasia lama, pemulihan job yatim), membuat `MainWindow`, lalu memulai worker proses-terpisah secara otomatis.
+
+Struktur paket:
+
+- `desktop/` — orkestrasi startup: `app.py` (entry) dan `smoke.py` (smoke test CI).
+- `ui/` — seluruh widget dan halaman PySide6 (`main_window.py`, `theme.py`, `pages/`, `widgets/`).
+- `core/` — database, settings, secrets, dokumen, worker, dan `core/engine/` (OCR, LLM, pipeline, Sheets).
+- `modules/` — logika per modul (TU, Sekre, Humas) dan `job_service.py`.
+- `server/` — aplikasi web Fase 7–9 (eksperimental).
+
+Mode smoke test untuk CI: `python main.py --smoke` (OCR, worker, dan jendela utama diuji lalu keluar tanpa cek pembaruan).
 
 ## Modul
 

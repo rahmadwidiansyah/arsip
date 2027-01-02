@@ -142,7 +142,9 @@ SAMPLES = [
 
 
 class SekreAcceptanceTests(unittest.TestCase):
-    def test_existing_bundle_schema_is_extended_without_changing_saved_rows(self) -> None:
+    def test_existing_bundle_schema_is_extended_without_changing_saved_rows(
+        self,
+    ) -> None:
         _factory, _root = _make_temp_db(self)
         engine = _factory.kw["bind"]
         with engine.begin() as conn:
@@ -167,9 +169,16 @@ class SekreAcceptanceTests(unittest.TestCase):
 
         ensure_sekre_tables(engine)
         inspector = inspect(engine)
-        bundle_columns = {column["name"] for column in inspector.get_columns("sekre_bundles")}
-        item_columns = {column["name"] for column in inspector.get_columns("sekre_items")}
-        self.assertTrue({"format_year", "year_fields", "extra_data", "tipe_dokumen_lainnya"} <= bundle_columns)
+        bundle_columns = {
+            column["name"] for column in inspector.get_columns("sekre_bundles")
+        }
+        item_columns = {
+            column["name"] for column in inspector.get_columns("sekre_items")
+        }
+        self.assertTrue(
+            {"format_year", "year_fields", "extra_data", "tipe_dokumen_lainnya"}
+            <= bundle_columns
+        )
         self.assertIn("extra_data", item_columns)
         with engine.connect() as conn:
             row = conn.exec_driver_sql(
@@ -186,7 +195,10 @@ class SekreAcceptanceTests(unittest.TestCase):
             patch("modules.sekre.service.SessionLocal", factory),
             patch("modules.sekre.service.init_db", lambda: None),
             patch("modules.sekre.service.load_settings", lambda: dict(settings)),
-            patch("modules.sekre.service.save_settings", lambda value: settings.update(value) or True),
+            patch(
+                "modules.sekre.service.save_settings",
+                lambda value: settings.update(value) or True,
+            ),
             patch("core.db.engine", engine),
         ]
         for item in patches:
@@ -200,14 +212,18 @@ class SekreAcceptanceTests(unittest.TestCase):
                 "tanggal_surat": "2027-01-04",
                 "agenda_number": 10,
                 "no_berkas": 20,
+                "asal_surat": "Direktur Umum",
                 "nomor_surat": "11/2027",
                 "hal": "Permohonan",
                 "jenis_surat": "Lainnya",
+                "sifat": "Biasa",
+                "kategori": "Intern",
+                "kode_klasifikasi": "KP.1",
                 "tipe_dokumen": "Lainnya",
                 "tipe_dokumen_lainnya": "Nota Khusus",
                 "link_url": "https://example.test/digital",
                 "year_fields": {
-                    "tujuan": "Kepala Stasiun",
+                    "tujuan": "KPP Keuangan",
                     "nomor_surat_tugas": "ST-7",
                     "digitalisasi": True,
                     "link_arsip": "https://example.test/arsip",
@@ -215,18 +231,20 @@ class SekreAcceptanceTests(unittest.TestCase):
                     "tanggal_pelaksanaan": "2027-01-09",
                     "waktu": "10.00",
                     "tempat": "Studio",
-                    "status": "Selesai",
+                    "status": "Diwakilkan",
                     "metode": "Daring",
                 },
                 "ocr_unmapped": {"field": "retained"},
                 "ocr_data": {"raw_text": "hasil OCR"},
             },
-            "items": [{
-                "no_item": 1,
-                "uraian": "Permohonan",
-                "tanggal_surat": "2027-01-04",
-                "ocr_confidence": 0.91,
-            }],
+            "items": [
+                {
+                    "no_item": 1,
+                    "uraian": "Permohonan",
+                    "tanggal_surat": "2027-01-04",
+                    "ocr_confidence": 0.91,
+                }
+            ],
         }
         saved = service.save_bundle(payload)
         bundle = service.get_bundle(saved["bundle_id"])
@@ -238,22 +256,27 @@ class SekreAcceptanceTests(unittest.TestCase):
 
         row = service.build_kk_row(bundle)
         self.assertEqual(len(service.build_kk_tsv(bundle).split("\t")), 24)
-        self.assertEqual(row["N"], "Kepala Stasiun")
+        self.assertEqual(row["N"], "KPP Keuangan")
         self.assertEqual(row["O"], "ST-7")
         self.assertTrue(row["P"])
         self.assertEqual(row["Q"], "https://example.test/arsip")
-        self.assertEqual(row["V"], "Selesai")
+        self.assertEqual(row["V"], "Diwakilkan")
         self.assertEqual(row["W"], "Daring")
         self.assertEqual(row["X"], "Pdf")
 
-        bundle_2026 = service.normalize_bundle({
-            "common": {
-                "tanggal_surat": "2026-12-30",
-                "link_url": "https://example.test/digital-2026",
-                "year_fields": {"arsip": True, "link_arsip": "https://example.test/archive-2026"},
-            },
-            "items": [{"uraian": "Arsip"}],
-        })
+        bundle_2026 = service.normalize_bundle(
+            {
+                "common": {
+                    "tanggal_surat": "2026-12-30",
+                    "link_url": "https://example.test/digital-2026",
+                    "year_fields": {
+                        "arsip": True,
+                        "link_arsip": "https://example.test/archive-2026",
+                    },
+                },
+                "items": [{"uraian": "Arsip"}],
+            }
+        )
         self.assertEqual(bundle_2026["format_year"], 2026)
         row_2026 = service.build_kk_row(bundle_2026)
         self.assertEqual(row_2026["P"], "https://example.test/digital-2026")
@@ -275,7 +298,10 @@ class SekreAcceptanceTests(unittest.TestCase):
             patch("modules.sekre.service.SessionLocal", factory),
             patch("modules.sekre.service.init_db", lambda: None),
             patch("modules.sekre.service.load_settings", lambda: dict(settings)),
-            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+            patch(
+                "modules.sekre.service.save_settings",
+                lambda s: settings.update(s) or True,
+            ),
         ]
         # ensure_tables uses core.db.engine to create tables; patch it to temp engine
         eng = factory.kw["bind"]
@@ -287,17 +313,23 @@ class SekreAcceptanceTests(unittest.TestCase):
 
         # create tables on temp engine
         from core.sekre_models import SekreBundle, SekreItem
+
         SekreBundle.__table__.create(bind=eng, checkfirst=True)
         SekreItem.__table__.create(bind=eng, checkfirst=True)
 
         for sample in SAMPLES:
-            export = service.build_export({"common": sample["common"], "items": sample["items"]}, separator="semicolon")
+            export = service.build_export(
+                {"common": sample["common"], "items": sample["items"]},
+                separator="semicolon",
+            )
             kk = export["kk_tsv"]
             dib = export["dib_tsv"]
             bundle = export["bundle"]
 
             # agenda/nomor surat
-            self.assertIn(str(sample["common"]["agenda_number"]), kk.split("\t")[1])  # kolom B
+            self.assertIn(
+                str(sample["common"]["agenda_number"]), kk.split("\t")[1]
+            )  # kolom B
             self.assertIn(sample["common"]["kode_klasifikasi"], dib)
             # Placeholder "-" pada TSV tetap "-" (bukan "'-").
             self.assertEqual(kk.split("\t")[6], "-")  # kolom G lampiran
@@ -319,9 +351,13 @@ class SekreAcceptanceTests(unittest.TestCase):
             self.assertNotIn("$C2", dib)
             self.assertNotIn("$B2", dib)
 
-            res = service.save_bundle({"common": sample["common"], "items": sample["items"]})
+            res = service.save_bundle(
+                {"common": sample["common"], "items": sample["items"]}
+            )
             self.assertTrue(res["ok"])
-            self.assertEqual(res["agenda_number"], int(sample["common"]["agenda_number"]))
+            self.assertEqual(
+                res["agenda_number"], int(sample["common"]["agenda_number"])
+            )
 
         bundles = service.list_bundles()
         self.assertEqual(len(bundles), 3)
@@ -337,13 +373,17 @@ class SekreAcceptanceTests(unittest.TestCase):
             patch("modules.sekre.service.SessionLocal", factory),
             patch("modules.sekre.service.init_db", lambda: None),
             patch("modules.sekre.service.load_settings", lambda: dict(settings)),
-            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+            patch(
+                "modules.sekre.service.save_settings",
+                lambda s: settings.update(s) or True,
+            ),
             patch("core.db.engine", eng),
         ]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
         from core.sekre_models import SekreBundle, SekreItem
+
         SekreBundle.__table__.create(bind=eng, checkfirst=True)
         SekreItem.__table__.create(bind=eng, checkfirst=True)
 
@@ -376,7 +416,9 @@ class SekreCheckboxTests(unittest.TestCase):
         page = doc.new_page()
 
         def box(x: float, y: float, checked: bool, size: float = 10.0) -> None:
-            page.draw_rect(pymupdf.Rect(x, y, x + size, y + size), color=(0, 0, 0), width=0.8)
+            page.draw_rect(
+                pymupdf.Rect(x, y, x + size, y + size), color=(0, 0, 0), width=0.8
+            )
             if checked:
                 page.draw_rect(
                     pymupdf.Rect(x + 2.5, y + 2.5, x + size - 2.5, y + size - 2.5),
@@ -402,7 +444,9 @@ class SekreCheckboxTests(unittest.TestCase):
         from modules.sekre.checkboxes import detect_disposition_checkboxes
 
         with tempfile.TemporaryDirectory() as td:
-            pdf = self._make_checkbox_pdf(Path(td), "sifat-penting.pdf", {"Penting"}, {"Kasubag TU", "PPK 1"})
+            pdf = self._make_checkbox_pdf(
+                Path(td), "sifat-penting.pdf", {"Penting"}, {"Kasubag TU", "PPK 1"}
+            )
             out = detect_disposition_checkboxes(pdf)
             self.assertEqual(out["sifat"], "Penting")
             self.assertFalse(out["sifat_ambiguous"])
@@ -414,7 +458,9 @@ class SekreCheckboxTests(unittest.TestCase):
         from modules.sekre.checkboxes import detect_disposition_checkboxes
 
         with tempfile.TemporaryDirectory() as td:
-            pdf = self._make_checkbox_pdf(Path(td), "dua-sifat.pdf", {"Biasa", "Segera"}, set())
+            pdf = self._make_checkbox_pdf(
+                Path(td), "dua-sifat.pdf", {"Biasa", "Segera"}, set()
+            )
             out = detect_disposition_checkboxes(pdf)
             self.assertTrue(out["sifat_ambiguous"])
             self.assertEqual(out["sifat"], "")
@@ -469,7 +515,11 @@ class SekreCheckboxTests(unittest.TestCase):
             con.commit()
             con.close()
 
-            eng = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False}, future=True)
+            eng = create_engine(
+                f"sqlite:///{db_path}",
+                connect_args={"check_same_thread": False},
+                future=True,
+            )
             self.addCleanup(eng.dispose)
             patches = [
                 patch("modules.sekre.service.init_db", lambda: None),
@@ -482,10 +532,15 @@ class SekreCheckboxTests(unittest.TestCase):
             sekre_service.ensure_tables()
 
             with eng.connect() as conn:
-                cols = {row[1] for row in conn.execute(text("PRAGMA table_info(sekre_bundles)"))}
+                cols = {
+                    row[1]
+                    for row in conn.execute(text("PRAGMA table_info(sekre_bundles)"))
+                }
             self.assertIn("penerima", cols)
             with eng.connect() as conn:
-                rows = conn.execute(text("SELECT agenda_number, sifat, penerima FROM sekre_bundles")).fetchall()
+                rows = conn.execute(
+                    text("SELECT agenda_number, sifat, penerima FROM sekre_bundles")
+                ).fetchall()
             self.assertEqual(rows[0][0], 1898)
             self.assertEqual(rows[0][1], "Biasa")
             self.assertEqual(rows[0][2], "")
@@ -500,13 +555,17 @@ class SekreCheckboxTests(unittest.TestCase):
             patch("modules.sekre.service.SessionLocal", factory),
             patch("modules.sekre.service.init_db", lambda: None),
             patch("modules.sekre.service.load_settings", lambda: dict(settings)),
-            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+            patch(
+                "modules.sekre.service.save_settings",
+                lambda s: settings.update(s) or True,
+            ),
             patch("core.db.engine", eng),
         ]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
         from core.sekre_models import SekreBundle, SekreItem
+
         SekreBundle.__table__.create(bind=eng, checkfirst=True)
         SekreItem.__table__.create(bind=eng, checkfirst=True)
 
@@ -551,7 +610,9 @@ class SekreCheckboxTests(unittest.TestCase):
         self.assertEqual(bundle["unit_pengolah"], "Tata Usaha")
 
         # Tanpa checkbox: uraian disposisi tetap terbentuk (format Master DIB asli), tanpa Kepada
-        bundle_plain = sekre_service.map_extraction_to_bundle(extraction, settings={}, source_name="1898.pdf")
+        bundle_plain = sekre_service.map_extraction_to_bundle(
+            extraction, settings={}, source_name="1898.pdf"
+        )
         uraian_plain = " | ".join(str(item["uraian"]) for item in bundle_plain["items"])
         self.assertIn("Disposisi Kepala TVRI Stasiun Jawa Tengah", uraian_plain)
         self.assertIn("Dari Direktur Umum LPP TVRI", uraian_plain)
@@ -562,9 +623,14 @@ class SekreCheckboxTests(unittest.TestCase):
 
         # Format daftar penerima 3+ nama memakai koma + 'dan' tanpa disingkat
         from modules.sekre.checkboxes import format_penerima_list, parse_penerima_list
-        from modules.sekre.service import build_sekre_disposisi_uraian, build_sekre_nota_dinas_uraian
+        from modules.sekre.service import (
+            build_sekre_disposisi_uraian,
+            build_sekre_nota_dinas_uraian,
+        )
 
-        joined = format_penerima_list(["Kasubag TU", "Katim PP Keuangan", "PPK 1", "PPK 2"])
+        joined = format_penerima_list(
+            ["Kasubag TU", "Katim PP Keuangan", "PPK 1", "PPK 2"]
+        )
         self.assertEqual(joined, "Kasubag TU, Katim PP Keuangan, PPK 1, dan PPK 2")
         self.assertEqual(
             parse_penerima_list("Kasubag TU dan Katim PP Keuangan dan PPK 1"),
@@ -672,7 +738,11 @@ class SekreUiTests(unittest.TestCase):
             patch.object(
                 sekre_service,
                 "get_next_numbers",
-                return_value={"next_agenda": 1, "next_no_berkas": 1, "last_no_berkas": 0},
+                return_value={
+                    "next_agenda": 1,
+                    "next_no_berkas": 1,
+                    "last_no_berkas": 0,
+                },
             ),
             patch.object(sekre_service, "list_bundles", side_effect=_fake_list_bundles),
             patch(
@@ -681,7 +751,9 @@ class SekreUiTests(unittest.TestCase):
             ),
             patch("ui.pages.sekre.settings_tab.save_settings", lambda s: s),
             # Mock auto-save agar tidak menulis DB nyata saat uji UI.
-            patch.object(sekre_service, "auto_save_bundle", side_effect=_fake_auto_save),
+            patch.object(
+                sekre_service, "auto_save_bundle", side_effect=_fake_auto_save
+            ),
             patch.object(
                 sekre_service,
                 "save_bundle",
@@ -702,39 +774,102 @@ class SekreUiTests(unittest.TestCase):
             self.addCleanup(p.stop)
         return sekre_service
 
-    def test_review_year_defaults_from_letter_date_and_custom_type_is_retained(self) -> None:
+    def test_review_format_follows_agenda_year_and_manual_fields_are_fixed_choices(
+        self,
+    ) -> None:
         from ui.pages.sekre.review_tab import SekreReviewTab
 
         tab = SekreReviewTab()
         self.addCleanup(tab.deleteLater)
         tab.load_bundle(dict(self.BUNDLE_1898))
-        self.assertEqual(tab.format_year_combo.currentText(), "2026")
+        # Agenda 2026 -> Otomatis (2026), 23 kolom.
+        self.assertEqual(tab.format_year_combo.currentText(), "Otomatis (2026)")
+        self.assertEqual(tab.copy_kk_btn.text(), "Salin TSV KK (2026)")
         self.assertTrue(tab.jenis_edit.isEditable())
-        self.assertTrue(tab.tujuan_edit.isEditable())
-        self.assertTrue(tab.status_edit.isEditable())
-        self.assertTrue(tab.metode_edit.isEditable())
-        self.assertIn("Diwakilkan", [tab.status_edit.itemText(i) for i in range(tab.status_edit.count())])
+        self.assertFalse(tab.tujuan_edit.isVisible())
+        self.assertFalse(tab.status_edit.isVisible())
 
+        # Format mengikuti tanggal agenda, bukan tanggal surat.
         tab.tgl_surat_edit.setText("2027-01-06")
-        self.assertEqual(tab.format_year_combo.currentText(), "2027")
-        tab.tgl_surat_edit.setText("2026-12-30")
-        self.assertEqual(tab.format_year_combo.currentText(), "2026")
-        tab.tgl_surat_edit.setText("2027-01-06")
+        self.assertEqual(tab.format_year_combo.currentText(), "Otomatis (2026)")
+        tab.tgl_agenda_edit.setText("2027-01-06")
+        self.assertEqual(tab.format_year_combo.currentText(), "Otomatis (2027)")
+        self.assertEqual(tab.copy_kk_btn.text(), "Salin TSV KK (2027)")
+        self.assertFalse(tab.jenis_edit.isEditable())
+        self.assertFalse(tab.tujuan_edit.isHidden())
+        self.assertIn(
+            "Diwakilkan",
+            [tab.status_edit.itemText(i) for i in range(tab.status_edit.count())],
+        )
+        self.assertNotEditableManualFields(tab)
+
+        # Override manual dipertahankan walau tanggal agenda berubah.
         tab.format_year_combo.setCurrentText("2026")
-        tab.tgl_surat_edit.setText("2027-02-01")
+        tab.tgl_agenda_edit.setText("2027-02-01")
         self.assertEqual(tab.format_year_combo.currentText(), "2026")
+        self.assertEqual(tab._collect_payload()["common"]["format_year"], 2026)
 
-        tab.tipe_dokumen_combo.setCurrentText("Lainnya")
-        tab.tipe_dokumen_lainnya_edit.setText("Berita Acara Khusus")
-        tab.tujuan_edit.setCurrentText("Kepala Stasiun")
+    def assertNotEditableManualFields(self, tab) -> None:
+        self.assertFalse(tab.tujuan_edit.isEditable())
+        self.assertFalse(tab.status_edit.isEditable())
+        self.assertFalse(tab.metode_edit.isEditable())
+        self.assertEqual(
+            [tab.tujuan_edit.itemText(i) for i in range(1, tab.tujuan_edit.count())],
+            [
+                "Kasubag TU",
+                "KPP Umum",
+                "KPP Keuangan",
+                "KPP Teknik",
+                "KPP PU",
+                "KPP Promo",
+                "KPP KMB",
+                "KPP Program",
+                "KPP Berita",
+                "PPK 1",
+                "PPK 2",
+            ],
+        )
+        self.assertEqual(
+            [tab.metode_edit.itemText(i) for i in range(1, tab.metode_edit.count())],
+            ["Luring", "Daring"],
+        )
+
+    def test_review_manual_2027_fields_and_tujuan_suggestions(self) -> None:
+        from ui.pages.sekre.review_tab import SekreReviewTab
+
+        tab = SekreReviewTab()
+        self.addCleanup(tab.deleteLater)
+        bundle = dict(self.BUNDLE_1898)
+        bundle["tanggal_agenda"] = "2027-01-05"
+        bundle["tanggal_surat"] = "2027-01-04"
+        bundle["penerima"] = "Kasubag TU, Ketua Tim PP Keuangan, PPK 1"
+        tab.load_bundle(bundle)
         common = tab._collect_payload()["common"]
-        self.assertEqual(common["format_year"], 2026)
-        self.assertEqual(common["tipe_dokumen"], "Lainnya")
-        self.assertEqual(common["tipe_dokumen_lainnya"], "Berita Acara Khusus")
-        self.assertEqual(common["year_fields"]["tujuan"], "Kepala Stasiun")
+        self.assertEqual(common["format_year"], 2027)
+        self.assertEqual(common["year_fields"]["tujuan"], "")
+        self.assertEqual(common["year_fields"]["status"], "")
+        self.assertEqual(common["year_fields"]["metode"], "")
+        # Saran dari penerima tercentang, tetapi tidak dipilih otomatis.
+        chip_labels = [
+            tab.tujuan_chips.itemAt(i).widget().text()
+            for i in range(tab.tujuan_chips.count())
+        ]
+        self.assertEqual(
+            chip_labels,
+            ["+ Kasubag TU", "+ KPP Keuangan", "+ PPK 1"],
+        )
+        tab.tujuan_edit.setCurrentText("KPP Keuangan")
+        tab.status_edit.setCurrentText("Diwakilkan")
+        tab.metode_edit.setCurrentText("Daring")
+        common = tab._collect_payload()["common"]
+        self.assertEqual(common["year_fields"]["tujuan"], "KPP Keuangan")
+        self.assertEqual(common["year_fields"]["status"], "Diwakilkan")
+        self.assertEqual(common["year_fields"]["metode"], "Daring")
 
     # ------------------------------------------------------------------
-    def test_sekre_tasks_uses_new_job_dialog_and_queue_without_old_source_form(self) -> None:
+    def test_sekre_tasks_uses_new_job_dialog_and_queue_without_old_source_form(
+        self,
+    ) -> None:
         from PySide6.QtWidgets import QLabel, QPushButton
 
         from ui.pages.sekre_page import SekrePage
@@ -754,9 +889,9 @@ class SekreUiTests(unittest.TestCase):
         ]
         from modules.sekre.service import service as sekre_service
 
-        self._start_service_patches((
-            patch.object(sekre_service, "list_jobs", return_value=jobs),
-        ))
+        self._start_service_patches(
+            (patch.object(sekre_service, "list_jobs", return_value=jobs),)
+        )
         page = SekrePage()
         self.addCleanup(page.deleteLater)
         try:
@@ -783,7 +918,9 @@ class SekreUiTests(unittest.TestCase):
         fake_dialog = MagicMock()
         fake_dialog.exec.return_value = True
         fake_dialog.created_jobs.return_value = [{"id": "baru", "module": "sekre"}]
-        with patch("ui.widgets.new_job_dialog.NewJobDialog", return_value=fake_dialog) as ctor:
+        with patch(
+            "ui.widgets.new_job_dialog.NewJobDialog", return_value=fake_dialog
+        ) as ctor:
             page.new_task_btn.click()
         ctor.assert_called_once()
         self.assertEqual(ctor.call_args.kwargs.get("module"), "sekre")
@@ -792,7 +929,9 @@ class SekreUiTests(unittest.TestCase):
 
         # Tugas gagal di antrean bisa diulang lewat aksi tabel.
         self.assertEqual(page.tasks_tab.tasks_table.rowCount(), 1)
-        with patch.object(sekre_service, "retry_job", return_value=dict(jobs[0])) as retry:
+        with patch.object(
+            sekre_service, "retry_job", return_value=dict(jobs[0])
+        ) as retry:
             page.tasks_tab._on_entry_action(
                 {"kind": "job", "job_id": "sekre-fail", "job_status": "failed"}
             )
@@ -826,7 +965,9 @@ class SekreUiTests(unittest.TestCase):
         self.assertEqual(page._title_label.text(), "Tugas")
         self.assertFalse(page.new_task_btn.isHidden())
 
-    def test_sekre_review_exposes_persisted_metadata_and_deletes_selected_item(self) -> None:
+    def test_sekre_review_exposes_persisted_metadata_and_deletes_selected_item(
+        self,
+    ) -> None:
         from ui.pages.sekre.review_tab import SekreReviewTab
 
         self._start_service_patches()
@@ -927,7 +1068,10 @@ class SekreUiTests(unittest.TestCase):
             patch("modules.sekre.service.SessionLocal", factory),
             patch("modules.sekre.service.init_db", lambda: None),
             patch("modules.sekre.service.load_settings", lambda: dict(settings)),
-            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+            patch(
+                "modules.sekre.service.save_settings",
+                lambda s: settings.update(s) or True,
+            ),
             patch("core.db.engine", eng),
         ]
         for p in patches:
@@ -939,7 +1083,10 @@ class SekreUiTests(unittest.TestCase):
         from modules.sekre.service import service as sekre_service
 
         res = sekre_service.save_bundle(
-            {"common": dict(SAMPLES[0]["common"]), "items": [dict(i) for i in SAMPLES[0]["items"]]}
+            {
+                "common": dict(SAMPLES[0]["common"]),
+                "items": [dict(i) for i in SAMPLES[0]["items"]],
+            }
         )
         self.assertTrue(res["ok"])
 
@@ -947,7 +1094,8 @@ class SekreUiTests(unittest.TestCase):
         self.addCleanup(tab.deleteLater)
         tab.refresh()
         self.assertEqual(tab.row_count(), 1)
-        self.assertEqual(tab.table().item(0, 6).text(), "Belum terkirim (lokal)")
+        self.assertEqual(tab.table().item(0, 1).text(), "2026")
+        self.assertEqual(tab.table().item(0, 7).text(), "Belum terkirim (lokal)")
 
         tab.select_row(0)
         bundle = tab.selected_bundle()
@@ -978,9 +1126,31 @@ class SekreUiTests(unittest.TestCase):
         self.assertEqual(tab.copy_tsv("kk"), "")
         self.assertIn("Pilih satu baris", tab.status_label.text())
 
+        # Tombol field manual membuka dialog pengisian opsional lalu menyimpan.
+        tab.select_row(0)
+        bundle = sekre_service.get_bundle(tab._selected_id)
+        self.assertEqual(bundle["format_year"], 2026)
+        with (
+            patch("ui.pages.sekre.data_tab.ManualFieldsDialog") as dialog_cls,
+            patch.object(SekreDataTab, "refresh"),
+        ):
+            fake = MagicMock()
+            fake.exec.return_value = True
+            fake.year_fields.return_value = {"tamu": "Budi", "waktu": "10.00"}
+            dialog_cls.return_value = fake
+            tab._kk_view._emit_edit_manual()
+        dialog_cls.assert_called_once()
+        saved = sekre_service.get_bundle(bundle["id"])
+        self.assertEqual(saved["year_fields"]["tamu"], "Budi")
+        self.assertEqual(saved["year_fields"]["waktu"], "10.00")
+        self.assertIn("Field manual disimpan", tab.status_label.text())
+
     def test_sekre_save_updates_existing_bundle_and_sheets_client(self) -> None:
         from modules.sekre import sheets_client
-        from modules.sekre.formulas import build_dib_formulas, build_kk_classification_formula
+        from modules.sekre.formulas import (
+            build_dib_formulas,
+            build_kk_classification_formula,
+        )
         from core.sekre_models import SekreBundle, SekreItem
         from ui.pages.sekre.review_tab import SekreReviewTab
 
@@ -991,7 +1161,10 @@ class SekreUiTests(unittest.TestCase):
             patch("modules.sekre.service.SessionLocal", factory),
             patch("modules.sekre.service.init_db", lambda: None),
             patch("modules.sekre.service.load_settings", lambda: dict(settings)),
-            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+            patch(
+                "modules.sekre.service.save_settings",
+                lambda s: settings.update(s) or True,
+            ),
             patch("core.db.engine", eng),
         ]
         for p in patches:
@@ -1013,6 +1186,7 @@ class SekreUiTests(unittest.TestCase):
         self.assertTrue(second["updated"])
         self.assertEqual(first["bundle_id"], second["bundle_id"])
         from modules.sekre.service import service as sekre_service
+
         bundles = sekre_service.list_bundles()
         self.assertEqual(len(bundles), 1)
         self.assertEqual(bundles[0]["hal"], "Perihal Diperbarui")
@@ -1054,17 +1228,19 @@ class SekreUiTests(unittest.TestCase):
         }
         saved: Dict[str, Any] = {}
         skill = {"name": "skill", "description": "uji", "content": "prompt"}
-        self._start_service_patches((
-            patch(
-                "ui.pages.sekre.settings_tab.load_settings",
-                return_value=settings,
-            ),
-            patch(
-                "ui.pages.sekre.settings_tab.save_settings",
-                side_effect=lambda s: saved.update(s) or True,
-            ),
-            patch("ui.pages.sekre.settings_tab.read_skill", return_value=skill),
-        ))
+        self._start_service_patches(
+            (
+                patch(
+                    "ui.pages.sekre.settings_tab.load_settings",
+                    return_value=settings,
+                ),
+                patch(
+                    "ui.pages.sekre.settings_tab.save_settings",
+                    side_effect=lambda s: saved.update(s) or True,
+                ),
+                patch("ui.pages.sekre.settings_tab.read_skill", return_value=skill),
+            )
+        )
         tab = SekreSettingsTab()
         self.addCleanup(tab.deleteLater)
         self.assertEqual(tab.sheet_kk_example_spin.value(), 4)

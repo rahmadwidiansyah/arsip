@@ -67,7 +67,9 @@ def _violations(roots: tuple[str, ...], forbidden: tuple[str, ...]) -> list[str]
     for path in _iter_python_files(*roots):
         rel = path.relative_to(REPO_ROOT).as_posix()
         for module in _imports(path):
-            if any(module == name or module.startswith(f"{name}.") for name in forbidden):
+            if any(
+                module == name or module.startswith(f"{name}.") for name in forbidden
+            ):
                 problems.append(f"{rel} -> {module}")
     return problems
 
@@ -86,9 +88,7 @@ class CoreHasNoUiDependencyTests(unittest.TestCase):
         # Satu-satunya impor ``ui`` yang diizinkan adalah registry halaman.
         ui_imports = _violations(("modules",), ("ui",))
         unexpected = [
-            item
-            for item in ui_imports
-            if not item.endswith(" -> ui.module_pages")
+            item for item in ui_imports if not item.endswith(" -> ui.module_pages")
         ]
         self.assertEqual(unexpected, [], f"modul mengimpor UI lain: {unexpected}")
 
@@ -118,7 +118,9 @@ class NoLegacySrcPackageTests(unittest.TestCase):
 class CoreModulesBoundaryTests(unittest.TestCase):
     def test_core_db_tidak_mengimpor_modules(self) -> None:
         imports = _imports(REPO_ROOT / "core" / "db.py")
-        offenders = {name for name in imports if name == "modules" or name.startswith("modules.")}
+        offenders = {
+            name for name in imports if name == "modules" or name.startswith("modules.")
+        }
         self.assertEqual(offenders, set(), "core/db.py harus bebas dari paket modul")
 
     def test_dependensi_core_ke_modules_hanya_worker_pipeline(self) -> None:

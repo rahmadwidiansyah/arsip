@@ -84,7 +84,9 @@ class SekreServerTestCase(unittest.TestCase):
 
     def _login(self, email: str, password: str = PASS):
         response = self.client.post(
-            "/login", data={"email": email, "password": password}, follow_redirects=False
+            "/login",
+            data={"email": email, "password": password},
+            follow_redirects=False,
         )
         self.assertEqual(response.status_code, 303, f"gagal login {email}")
         return response
@@ -122,7 +124,9 @@ class UploadQueueTests(SekreServerTestCase):
             self.assertEqual(job.division_id, 2)
             self.assertEqual(job.original_name, "uji.pdf")
             self.assertTrue((self.doc_dir / job.stored_name).exists())
-            self.assertEqual(job.size_bytes, (self.doc_dir / job.stored_name).stat().st_size)
+            self.assertEqual(
+                job.size_bytes, (self.doc_dir / job.stored_name).stat().st_size
+            )
 
     def test_admin_memilih_divisi_tujuan(self) -> None:
         response = self._upload("admin@kantor.id", division_id="3")
@@ -272,7 +276,9 @@ class SyncTests(SekreServerTestCase):
         job_id = self._job_id()
         self._review(job_id)
         with patch.object(
-            sheets_sync, "write_bundle", side_effect=sheets_sync.ServerSheetsError("gagal")
+            sheets_sync,
+            "write_bundle",
+            side_effect=sheets_sync.ServerSheetsError("gagal"),
         ):
             response = self.client.post(
                 f"/sekre/jobs/{job_id}/review",
@@ -292,9 +298,7 @@ class SyncTests(SekreServerTestCase):
         self._upload("sekre@kantor.id")
         job_id = self._job_id()
         self._review(job_id)
-        with patch.object(
-            sheets_sync, "write_bundle", return_value={"ok": True}
-        ):
+        with patch.object(sheets_sync, "write_bundle", return_value={"ok": True}):
             response = self.client.post(
                 f"/sekre/jobs/{job_id}/review",
                 data={

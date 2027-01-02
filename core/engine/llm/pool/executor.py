@@ -12,11 +12,19 @@ from typing import Any, Dict, Optional
 from ..exceptions import AiProviderException
 from ..factory import LLMAdapterFactory
 from ..schemas import LLMRequest
-from .classifier import ACTION_NEXT_ACCOUNT, ACTION_NEXT_PROVIDER, ACTION_PERMANENT, ACTION_RETRY_SAME, classify
+from .classifier import (
+    ACTION_NEXT_ACCOUNT,
+    ACTION_NEXT_PROVIDER,
+    ACTION_PERMANENT,
+    ACTION_RETRY_SAME,
+    classify,
+)
 from .health import is_usable, load_account, record_failure, record_success
 from .resolver import resolve
 
-LAST_ROUTING: ContextVar[Optional[Dict[str, Any]]] = ContextVar("llm_routing", default=None)
+LAST_ROUTING: ContextVar[Optional[Dict[str, Any]]] = ContextVar(
+    "llm_routing", default=None
+)
 DEFAULT_BUDGET = 300
 
 
@@ -56,14 +64,26 @@ def call_json_with_pool(
     if not candidates:
         error = AiProviderException("ai-router", "Tidak ada kandidat model yang layak.")
         LAST_ROUTING.set(
-            {"trace_id": trace_id, "status": "failed", "error": str(error), "candidates": []}
+            {
+                "trace_id": trace_id,
+                "status": "failed",
+                "error": str(error),
+                "candidates": [],
+            }
         )
         raise error
 
     for index, candidate in enumerate(candidates):
-        if candidate["account_id"] in skipped_accounts or candidate["provider"] in skipped_providers:
+        if (
+            candidate["account_id"] in skipped_accounts
+            or candidate["provider"] in skipped_providers
+        ):
             attempts.append(
-                {"account": candidate["alias"], "model": candidate["model_id"], "category": "SKIPPED"}
+                {
+                    "account": candidate["alias"],
+                    "model": candidate["model_id"],
+                    "category": "SKIPPED",
+                }
             )
             continue
         if tried >= max_attempts or (time.monotonic() - started) > budget:
@@ -172,7 +192,13 @@ def call_json_with_pool(
                         f"{classified['safe_message']} (tidak dicoba ke kandidat lain).",
                     )
                     LAST_ROUTING.set(
-                        {"trace_id": trace_id, "status": "failed", "error": str(error), "attempts": attempts, "failures": failures}
+                        {
+                            "trace_id": trace_id,
+                            "status": "failed",
+                            "error": str(error),
+                            "attempts": attempts,
+                            "failures": failures,
+                        }
                     )
                     raise error
                 if action == ACTION_NEXT_PROVIDER:
@@ -181,7 +207,11 @@ def call_json_with_pool(
                 if action == ACTION_NEXT_ACCOUNT:
                     skipped_accounts.add(candidate["account_id"])
                     break
-                if action == ACTION_RETRY_SAME and classified["retryable"] and retries_left > 0:
+                if (
+                    action == ACTION_RETRY_SAME
+                    and classified["retryable"]
+                    and retries_left > 0
+                ):
                     retries_left -= 1
                     delay = min(1.0, 0.2 + random.random() * 0.1)
                     time.sleep(delay)

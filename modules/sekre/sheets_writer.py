@@ -31,11 +31,19 @@ import json
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
-from core.engine.google_sheets import SheetsApiClient, SheetsApiError, extract_spreadsheet_id
+from core.engine.google_sheets import (
+    SheetsApiClient,
+    SheetsApiError,
+    extract_spreadsheet_id,
+)
 from core.engine.normalization import clean_sheet_text
 
 from .formulas import build_dib_formulas, build_kk_classification_formula
-from .service import KK_YEAR_FIELD_COLUMNS, KK_YEAR_HEADERS, _infer_format_year
+from .kk_formats import (
+    build_kk_values,
+    get_kk_format,
+    resolve_format_year,
+)
 
 SHEET_KK = "DISPOSISI"
 SHEET_DIB = "Master DIB"
@@ -241,7 +249,9 @@ def _cell_data(value: Any) -> Dict[str, Any]:
     return {"userEnteredValue": {"stringValue": str(value)}}
 
 
-def _grid_range(sheet_id: int, first_row: int, row_count: int, columns: int) -> Dict[str, Any]:
+def _grid_range(
+    sheet_id: int, first_row: int, row_count: int, columns: int
+) -> Dict[str, Any]:
     return {
         "sheetId": sheet_id,
         "startRowIndex": first_row - 1,
@@ -260,10 +270,7 @@ def _update_cells_request(
     return {
         "updateCells": {
             "range": _grid_range(sheet_id, first_row, len(rows), columns),
-            "rows": [
-                {"values": [_cell_data(value) for value in row]}
-                for row in rows
-            ],
+            "rows": [{"values": [_cell_data(value) for value in row]} for row in rows],
             "fields": "userEnteredValue",
         }
     }
@@ -344,7 +351,11 @@ def _matched_rows(
         sheet_id = dimension.get("sheetId")
         start = dimension.get("startIndex")
         end = dimension.get("endIndex")
-        if not isinstance(sheet_id, int) or not isinstance(start, int) or not isinstance(end, int):
+        if (
+            not isinstance(sheet_id, int)
+            or not isinstance(start, int)
+            or not isinstance(end, int)
+        ):
             continue
         rows = list(range(start + 1, end + 1))
         if sheet_id == kk_sheet_id:
@@ -363,57 +374,88 @@ def _matched_rows(
     return {"kkRow": kk_rows[0], "dibRows": dib_rows}
 
 
-def build_kk_row(common: Dict[str, Any], row_number: int, separator: str = ",") -> List[Any]:
-    """Susun baris KK memakai kolom eksplisit dari template tahun terpilih."""
-    try:
-        year = int(common.get("format_year") or common.get("tahun_format") or 0)
-    except (TypeError, ValueError):
-        year = 0
-    if year not in KK_YEAR_HEADERS:
-        year = _infer_format_year(common.get("tanggal_surat"), common.get("tanggal_agenda"))
-    row: List[Any] = [""] * len(KK_YEAR_HEADERS[year])
-    tingkat = _clean(common.get("tingkat_perkembangan")) or "Asli"
-    row[0] = _to_serial(common.get("tanggal_agenda") or common.get("tanggal_surat"))
-    row[1] = int(common.get("agenda_number") or 0) or ""
-    row[3] = clean_sheet_text(_clean(common.get("asal_surat")))
-    row[4] = clean_sheet_text(_clean(common.get("nomor_surat")))
-    row[5] = clean_sheet_text(_clean(common.get("hal")))
-    row[6] = clean_sheet_text(_clean(common.get("lampiran")) or "-")
-    row[7] = clean_sheet_text(_clean(common.get("jenis_surat")) or "Disposisi")
-    row[8] = clean_sheet_text(_clean(common.get("sifat")) or "Biasa")
-    row[9] = _SheetFormula(
-        build_kk_classification_formula(row=row_number, separator=separator)
+def _validate_kk_header(
+    values: List[List[Any]],
+    year: int,
+    header_row: int,
+) -> None:
+    """Bandingkan header sheet DISPOSISI dengan format tahun terpilih.
+
+    Penulisan dibatalkan bila ada kolom yang berbeda agar data tidak masuk ke
+    kolom yang salah. ``Digitalisai`` vs ``Digitalisasi`` dianggap sama (typo
+    pada workbook asli), perbedaan lain harus diperbaiki pengguna. Baris yang
+    jelas bukan header KK (mis. sheet uji minimal) dilewati.
+    """
+    format_ = get_kk_format(year)
+    row = values[header_row - 1] if header_row <= len(values or []) else []
+    found = [_normalize_header(cell) for cell in (row or []) if _clean(cell)]
+    if not found:
+        return
+    core = {_normalize_header(item) for item in KK_HEADER_SIGNATURE}
+    if not core <= set(found):
+        return  # bukan header KK yang dikenali
+    expected = [_normalize_header(h) for h in format_.headers]
+
+    def _canon(text: str) -> str:
+        return text.replace("digitalisasi", "digitalisai")
+
+    expected_canon = [_canon(h) for h in expected]
+    found_canon = [_canon(h) for h in found]
+    missing = [
+        format_.headers[i]
+        for i, token in enumerate(expected_canon)
+        if i >= len(found_canon) or found_canon[i] != token
+    ]
+    unexpected = [
+        (i + 1, row[i])
+        for i in range(len(found_canon))
+        if i >= len(expected_canon) or found_canon[i] != expected_canon[i]
+    ]
+    if missing or unexpected:
+        detail = []
+        if missing:
+            detail.append("kolom hilang/berbeda: " + ", ".join(missing))
+        if unexpected:
+            detail.append(
+                "kolom tak terduga: "
+                + ", ".join(
+                    f"kolom {chr(64 + pos)}='{val}'" for pos, val in unexpected[:6]
+                )
+            )
+        raise SheetsWriteError(
+            f"Header sheet {SHEET_KK} tidak cocok dengan format KK {year}. "
+            + "; ".join(detail)
+            + ". Periksa spreadsheet atau pilih format tahun yang sesuai."
+        )
+
+
+def build_kk_row(
+    common: Dict[str, Any], row_number: int, separator: str = ","
+) -> List[Any]:
+    """Susun baris KK dari spesifikasi format tahun terpilih (data-driven)."""
+    resolution = resolve_format_year(
+        agenda_date=common.get("tanggal_agenda"),
+        tanggal_surat=common.get("tanggal_surat"),
+        explicit=common.get("format_year") or common.get("tahun_format"),
     )
-    row[10] = "Asli" if tingkat == "Asli & Copy" else clean_sheet_text(tingkat)
-    row[11] = clean_sheet_text(_clean(common.get("kategori")) or "Intern")
-    fields = common.get("year_fields")
-    if isinstance(fields, str):
-        try:
-            fields = json.loads(fields)
-        except (TypeError, ValueError):
-            fields = {}
-    if not isinstance(fields, dict):
-        fields = {}
-    defaults = {
-        "tanggal_disposisi": common.get("tanggal_agenda") or common.get("tanggal_surat"),
-        "nomor_surat_tugas": common.get("nomor_surat_tugas", ""),
-        "digitalisasi": bool(common.get("digitalisasi")),
-        "bentuk_surat": common.get("bentuk_surat") or "Pdf",
-    }
-    if year == 2026:
-        defaults["link_digitalisasi"] = common.get("link_url", "")
-    else:
-        defaults["link_arsip"] = common.get("link_url", "")
-    for column, (_header, key) in KK_YEAR_FIELD_COLUMNS[year].items():
-        value = fields.get(key, defaults.get(key, ""))
-        index = ord(column) - ord("A")
-        if key in {"tanggal_disposisi", "tanggal_pelaksanaan"}:
-            value = _to_serial(value)
-        elif key == "digitalisasi":
-            value = bool(value)
+    year = resolution.year
+    format_ = get_kk_format(year)
+    values = build_kk_values(common, year)
+    row: List[Any] = [""] * len(format_.columns)
+    for index, column in enumerate(format_.columns):
+        value = values.get(column.source, "")
+        if column.source == "klasifikasi_formula":
+            row[index] = _SheetFormula(
+                build_kk_classification_formula(row=row_number, separator=separator)
+            )
+        elif column.kind == "date":
+            row[index] = _to_serial(value)
+        elif column.kind == "number":
+            row[index] = int(value or 0) or ""
+        elif column.kind == "bool":
+            row[index] = bool(value)
         else:
-            value = clean_sheet_text(_clean(value))
-        row[index] = value
+            row[index] = clean_sheet_text(_clean(value))
     return row
 
 
@@ -442,7 +484,9 @@ def build_dib_rows(
             or common.get("tanggal_agenda")
         )
         row[8] = clean_sheet_text(
-            _clean(item.get("tingkat")) or _clean(common.get("tingkat_perkembangan")) or "Asli"
+            _clean(item.get("tingkat"))
+            or _clean(common.get("tingkat_perkembangan"))
+            or "Asli"
         )
         row[9] = max(1, int(item.get("jumlah") or 1))
         row[10] = clean_sheet_text(_clean(common.get("unit_pengolah")) or "Tata Usaha")
@@ -455,7 +499,14 @@ def build_dib_rows(
         row[19] = clean_sheet_text(_clean(common.get("keterangan")))
 
         formulas = build_dib_formulas(row=row_number, separator=separator)
-        for letter, column_index in (("C", 2), ("D", 3), ("M", 12), ("N", 13), ("O", 14), ("P", 15)):
+        for letter, column_index in (
+            ("C", 2),
+            ("D", 3),
+            ("M", 12),
+            ("N", 13),
+            ("O", 14),
+            ("P", 15),
+        ):
             row[column_index] = _SheetFormula(formulas[letter])
         rows.append(row)
     return rows
@@ -542,13 +593,21 @@ def write_bundle(
     )
 
     agenda_token = _number_token(common.get("agenda_number"))
+    resolution = resolve_format_year(
+        agenda_date=common.get("tanggal_agenda"),
+        tanggal_surat=common.get("tanggal_surat"),
+        explicit=common.get("format_year") or common.get("tahun_format"),
+    )
+    format_year = resolution.year
     if agenda_token and agenda_token != "0":
         for row_number, token in kk_state["numbers"]:
             if token == agenda_token:
                 raise SheetsWriteError(
                     f"Nomor agenda {agenda_token} sudah ada di sheet {SHEET_KK} "
-                    f"baris {row_number}. Penulisan dibatalkan agar tidak dobel."
+                    f"baris {row_number} pada tahun {format_year}. "
+                    "Penulisan dibatalkan agar tidak dobel."
                 )
+    _validate_kk_header(kk_values, format_year, kk_state["header_row"])
 
     kk_row_number = kk_state["next_row"]
     dib_row_number = dib_state["next_row"]
@@ -580,9 +639,7 @@ def write_bundle(
         )
     )
     requests.append(_metadata_request(kk_sheet_id, kk_row_number, 1, uid))
-    requests.append(
-        _metadata_request(dib_sheet_id, dib_row_number, len(dib_rows), uid)
-    )
+    requests.append(_metadata_request(dib_sheet_id, dib_row_number, len(dib_rows), uid))
 
     try:
         sheets.batch_update(spreadsheet_id, requests, transport=transport)

@@ -24,7 +24,9 @@ def server_documents_dir() -> Path:
     try:
         target.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise StorageError(f"Folder dokumen server tidak dapat dibuat: {target}") from exc
+        raise StorageError(
+            f"Folder dokumen server tidak dapat dibuat: {target}"
+        ) from exc
     return target
 
 

@@ -81,8 +81,14 @@ class JobModuleSchemaTests(unittest.TestCase):
         engine = create_engine(f"sqlite:///{Path(tmp.name) / 'legacy.db'}", future=True)
         self.addCleanup(engine.dispose)
         with engine.begin() as conn:
-            conn.execute(text("CREATE TABLE jobs (id VARCHAR(64) PRIMARY KEY, name VARCHAR(255))"))
-            conn.execute(text("INSERT INTO jobs (id, name) VALUES ('legacy-1', 'Lama')"))
+            conn.execute(
+                text(
+                    "CREATE TABLE jobs (id VARCHAR(64) PRIMARY KEY, name VARCHAR(255))"
+                )
+            )
+            conn.execute(
+                text("INSERT INTO jobs (id, name) VALUES ('legacy-1', 'Lama')")
+            )
         _migrate_jobs_columns(engine)
         cols = {col["name"] for col in inspect(engine).get_columns("jobs")}
         self.assertTrue({"module", "routing", "document_id"}.issubset(cols))
@@ -94,7 +100,9 @@ class JobModuleSchemaTests(unittest.TestCase):
 
     def test_module_filtering_and_crash_recovery_for_both_modules(self) -> None:
         _factory, _root, _cache, _docs, _engine = _make_temp_env(self)
-        tu_job = create_job("https://drive.google.com/file/d/aaaaaaaaaaaaaaa/view", "TU")
+        tu_job = create_job(
+            "https://drive.google.com/file/d/aaaaaaaaaaaaaaa/view", "TU"
+        )
         sekre_job = create_job(
             "https://drive.google.com/file/d/bbbbbbbbbbbbbbb/view",
             "Sekre",
@@ -104,7 +112,9 @@ class JobModuleSchemaTests(unittest.TestCase):
         self.assertEqual(sekre_job["module"], MODULE_SEKRE)
 
         self.assertEqual([j["id"] for j in list_jobs(module=MODULE_TU)], [tu_job["id"]])
-        self.assertEqual([j["id"] for j in list_jobs(module=MODULE_SEKRE)], [sekre_job["id"]])
+        self.assertEqual(
+            [j["id"] for j in list_jobs(module=MODULE_SEKRE)], [sekre_job["id"]]
+        )
         self.assertEqual(len(list_jobs()), 2)
 
         # Crash recovery berlaku global untuk kedua modul.
@@ -188,22 +198,26 @@ class SharedBatchValidationTests(unittest.TestCase):
         self.assertIn("tidak ditemukan", str(ctx.exception).lower())
 
         # Partial success lewat wrapper layanan tetap mengembalikan job valid.
-        jobs = tu.create_jobs_batch([
-            {"source": str(root / "hilang.pdf")},
-            {"source": str(pdf), "name": "Valid"},
-        ])
+        jobs = tu.create_jobs_batch(
+            [
+                {"source": str(root / "hilang.pdf")},
+                {"source": str(pdf), "name": "Valid"},
+            ]
+        )
         self.assertEqual(len(jobs), 1)
         self.assertTrue(tu.last_batch_errors)
         self.assertEqual(jobs[0]["module"], MODULE_TU)
 
         sekre = SekreService()
-        sekre_jobs = sekre.create_jobs_batch([
-            {"source": str(root / "hilang.pdf")},
-            {
-                "source": "https://drive.google.com/file/d/abc123DEF45ghij/view",
-                "name": "Sekre Drive",
-            },
-        ])
+        sekre_jobs = sekre.create_jobs_batch(
+            [
+                {"source": str(root / "hilang.pdf")},
+                {
+                    "source": "https://drive.google.com/file/d/abc123DEF45ghij/view",
+                    "name": "Sekre Drive",
+                },
+            ]
+        )
         self.assertEqual(len(sekre_jobs), 1)
         self.assertEqual(sekre_jobs[0]["module"], MODULE_SEKRE)
         self.assertEqual(len(sekre.last_batch_errors), 1)
@@ -235,7 +249,9 @@ class SharedWorkerDispatchTests(unittest.TestCase):
         }
         progress_stages: list[str] = []
 
-        def fake_process(pdf_path, source_name="", drive_url="", progress=None, no_berkas_override=""):
+        def fake_process(
+            pdf_path, source_name="", drive_url="", progress=None, no_berkas_override=""
+        ):
             if progress:
                 progress("ocr", 30, "OCR")
                 progress_stages.append("ocr")
@@ -247,10 +263,12 @@ class SharedWorkerDispatchTests(unittest.TestCase):
             saved_payloads.append(dict(bundle))
             return {"ok": True, "bundle_id": 9, "state": "review"}
 
-        with patch.object(sekre_service, "process_pdf", side_effect=fake_process), \
-             patch.object(sekre_service, "auto_save_bundle", side_effect=fake_auto_save), \
-             patch("core.engine.notifications.notify_finished") as notify_ok, \
-             patch("core.engine.notifications.notify_failed") as notify_fail:
+        with (
+            patch.object(sekre_service, "process_pdf", side_effect=fake_process),
+            patch.object(sekre_service, "auto_save_bundle", side_effect=fake_auto_save),
+            patch("core.engine.notifications.notify_finished") as notify_ok,
+            patch("core.engine.notifications.notify_failed") as notify_fail,
+        ):
             from core.worker import process_job
 
             process_job(job)
@@ -283,9 +301,11 @@ class SharedWorkerDispatchTests(unittest.TestCase):
         job = create_job(f"local://{pdf.stem}", name="Batal", module=MODULE_SEKRE)
         update_job(job["id"], status="cancelled")
         called = MagicMock()
-        with patch.object(sekre_service, "process_pdf", called), \
-             patch("core.engine.notifications.notify_finished"), \
-             patch("core.engine.notifications.notify_failed"):
+        with (
+            patch.object(sekre_service, "process_pdf", called),
+            patch("core.engine.notifications.notify_finished"),
+            patch("core.engine.notifications.notify_failed"),
+        ):
             from core.worker import process_job
 
             process_job(get_job(job["id"]))
@@ -299,10 +319,15 @@ class SharedWorkerDispatchTests(unittest.TestCase):
             "TU Pipeline",
             module=MODULE_TU,
         )
-        with patch("core.engine.pipeline.run_pipeline", return_value=({"items": []}, {"total_pages": 1})) as run, \
-             patch("core.worker._run_sekre_pipeline") as sekre_run, \
-             patch("core.engine.notifications.notify_finished"), \
-             patch("core.engine.notifications.notify_failed"):
+        with (
+            patch(
+                "core.engine.pipeline.run_pipeline",
+                return_value=({"items": []}, {"total_pages": 1}),
+            ) as run,
+            patch("core.worker._run_sekre_pipeline") as sekre_run,
+            patch("core.engine.notifications.notify_finished"),
+            patch("core.engine.notifications.notify_failed"),
+        ):
             from core.worker import process_job
 
             process_job(job)
@@ -369,11 +394,15 @@ class SharedDialogTests(unittest.TestCase):
                     {"id": "j2", "module": "sekre"},
                 ]
 
-            with patch.object(sekre_service, "create_jobs_batch", side_effect=fake_batch):
+            with patch.object(
+                sekre_service, "create_jobs_batch", side_effect=fake_batch
+            ):
                 ok = dialog._create_jobs()
             self.assertTrue(ok)
             self.assertEqual(len(captured), 2)
-            self.assertEqual({item["source"] for item in captured}, {good_url, str(pdf)})
+            self.assertEqual(
+                {item["source"] for item in captured}, {good_url, str(pdf)}
+            )
             self.assertEqual(len(dialog.created_jobs()), 2)
 
     def test_shared_dialog_flags_bad_local_and_non_pdf_drive_links(self) -> None:
@@ -411,7 +440,9 @@ class SharedDialogTests(unittest.TestCase):
         self.assertEqual(dialog._rows[1].url_edit.text(), second)
         self.assertTrue(dialog._next_btn.isEnabled())
 
-    def test_shared_dialog_reports_partial_row_failure_without_cancelling_valid(self) -> None:
+    def test_shared_dialog_reports_partial_row_failure_without_cancelling_valid(
+        self,
+    ) -> None:
         from ui.widgets.new_job_dialog import NewJobDialog
 
         dialog = NewJobDialog(module="sekre")
@@ -470,7 +501,11 @@ class SekreQueueUiTests(unittest.TestCase):
                 "progress": 95,
                 "created_at": 2.0,
                 "document_id": 7,
-                "result": {"bundle_id": 5, "agenda_number": "77", "review_flags": ["cek"]},
+                "result": {
+                    "bundle_id": 5,
+                    "agenda_number": "77",
+                    "review_flags": ["cek"],
+                },
                 "review_payload": {
                     "id": 5,
                     "agenda_number": 77,
@@ -494,7 +529,9 @@ class SekreQueueUiTests(unittest.TestCase):
             patch.object(
                 sekre_service,
                 "list_jobs",
-                side_effect=lambda limit=100, include_events=False: [dict(j) for j in jobs],
+                side_effect=lambda limit=100, include_events=False: [
+                    dict(j) for j in jobs
+                ],
             ),
         ]
         for p in patches:
@@ -507,8 +544,7 @@ class SekreQueueUiTests(unittest.TestCase):
         self.assertEqual(tab.tasks_table.rowCount(), 3)
         self.assertEqual(tab.tasks_table.item(0, 0).text(), "Berjalan")
         status_labels = [
-            lbl.text()
-            for lbl in tab.tasks_table.cellWidget(0, 3).findChildren(QLabel)
+            lbl.text() for lbl in tab.tasks_table.cellWidget(0, 3).findChildren(QLabel)
         ]
         self.assertTrue(any("42%" in text for text in status_labels))
         # Tahap berjalan memakai label pipeline bersama (OCR), bukan
@@ -518,34 +554,48 @@ class SekreQueueUiTests(unittest.TestCase):
         emitted: list[dict] = []
         tab.open_bundle_requested.connect(lambda payload: emitted.append(payload))
         with patch.object(sekre_service, "get_job", return_value=dict(jobs[1])):
-            tab._on_entry_action({"kind": "job", "job_id": "job-review", "job_status": "review"})
+            tab._on_entry_action(
+                {"kind": "job", "job_id": "job-review", "job_status": "review"}
+            )
         self.assertEqual(len(emitted), 1)
         self.assertEqual(emitted[0]["bundle"]["id"], 5)
         self.assertEqual(emitted[0]["bundle"]["document_id"], 7)
         self.assertEqual(emitted[0]["flags"], ["cek"])
 
-        with patch.object(sekre_service, "cancel_job", return_value=dict(jobs[0])) as cancel:
-            tab._on_entry_action({"kind": "job", "job_id": "job-run", "job_status": "running"})
+        with patch.object(
+            sekre_service, "cancel_job", return_value=dict(jobs[0])
+        ) as cancel:
+            tab._on_entry_action(
+                {"kind": "job", "job_id": "job-run", "job_status": "running"}
+            )
         cancel.assert_called_once_with("job-run")
         self.assertIn("dibatalkan", tab.status_label.text().lower())
 
-        with patch.object(sekre_service, "retry_job", return_value=dict(jobs[2])) as retry:
-            tab._on_entry_action({"kind": "job", "job_id": "job-fail", "job_status": "failed"})
+        with patch.object(
+            sekre_service, "retry_job", return_value=dict(jobs[2])
+        ) as retry:
+            tab._on_entry_action(
+                {"kind": "job", "job_id": "job-fail", "job_status": "failed"}
+            )
         retry.assert_called_once_with("job-fail")
         self.assertIn("diantrekan ulang", tab.status_label.text().lower())
 
     def test_sekre_tasks_tab_new_job_button_uses_shared_dialog(self) -> None:
         from ui.pages.sekre.tasks_tab import SekreTasksTab
 
-        with patch.object(sekre_service, "list_bundles", return_value=[]), \
-             patch.object(sekre_service, "list_jobs", return_value=[]):
+        with (
+            patch.object(sekre_service, "list_bundles", return_value=[]),
+            patch.object(sekre_service, "list_jobs", return_value=[]),
+        ):
             tab = SekreTasksTab()
         self.addCleanup(tab.deleteLater)
 
         fake_dialog = MagicMock()
         fake_dialog.exec.return_value = True
         fake_dialog.created_jobs.return_value = [{"id": "baru", "module": "sekre"}]
-        with patch("ui.widgets.new_job_dialog.NewJobDialog", return_value=fake_dialog) as ctor:
+        with patch(
+            "ui.widgets.new_job_dialog.NewJobDialog", return_value=fake_dialog
+        ) as ctor:
             tab.open_new_job_dialog()
         ctor.assert_called_once()
         self.assertEqual(ctor.call_args.kwargs.get("module"), "sekre")

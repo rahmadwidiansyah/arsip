@@ -167,7 +167,11 @@ def authenticate(
             "Terlalu banyak percobaan login. Tunggu beberapa menit lalu coba lagi."
         )
     user = session.scalars(select(User).where(User.email == clean_email)).first()
-    if user is None or not user.is_active or not verify_password(password, user.password_hash):
+    if (
+        user is None
+        or not user.is_active
+        or not verify_password(password, user.password_hash)
+    ):
         record_attempt(session, clean_email, ip_address, success=False)
         # Commit di sini: percobaan gagal biasanya diikuti rollback oleh
         # pemanggil, dan catatan itu WAJIB tersimpan agar rate-limit bekerja.

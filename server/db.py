@@ -63,7 +63,9 @@ def get_engine(url: Optional[str] = None) -> Engine:
 
 def get_session_factory(url: Optional[str] = None) -> sessionmaker:
     if url is not None:
-        return sessionmaker(bind=get_engine(url), autoflush=False, expire_on_commit=False)
+        return sessionmaker(
+            bind=get_engine(url), autoflush=False, expire_on_commit=False
+        )
     get_engine()
     if _session_factory is None:
         raise RuntimeError("Session factory server belum diinisialisasi.")

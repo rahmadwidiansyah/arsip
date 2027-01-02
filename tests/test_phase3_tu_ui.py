@@ -20,11 +20,11 @@ from ui.pages.tu.tasks_tab import TuTasksTab  # noqa: E402
 from ui.pages.tu.tsv_dialog import TsvExportDialog  # noqa: E402
 
 
-
 def _cleanup_tmp(root: Path) -> None:
     import shutil
 
     shutil.rmtree(str(root), ignore_errors=True)
+
 
 JOBS = [
     {
@@ -41,7 +41,11 @@ JOBS = [
         "created_at": 1000.0,
         "updated_at": 1001.0,
         "events": [{"stage": "review", "status": "review", "detail": "siap"}],
-        "routing": {"status": "success", "selected_account": "Akun", "selected_model": "m"},
+        "routing": {
+            "status": "success",
+            "selected_account": "Akun",
+            "selected_model": "m",
+        },
     },
     {
         "id": "job-2",
@@ -114,8 +118,8 @@ REVIEW_JOB = {
                 "page_start": 1,
                 "page_end": 2,
                 "jumlah": 2,
-                "dari": "",
-                "kepada": "",
+                "dari": "Direktur Umum",
+                "kepada": "Kepala Stasiun",
                 "perihal": "Sosialisasi",
                 "uraian_informasi": "Disposisi awal",
             },
@@ -145,15 +149,41 @@ def _fake_service_patches():
     return (
         patch.object(tu_service, "get_state", return_value=dict(STATE)),
         patch.object(tu_service, "list_jobs", return_value=[dict(j) for j in JOBS]),
-        patch.object(tu_service, "get_job", side_effect=lambda jid: next((dict(j) for j in JOBS if j["id"] == jid), None)),
+        patch.object(
+            tu_service,
+            "get_job",
+            side_effect=lambda jid: next(
+                (dict(j) for j in JOBS if j["id"] == jid), None
+            ),
+        ),
         patch.object(tu_service, "file_index", return_value={}),
         patch.object(tu_service, "update_label", return_value=dict(JOBS[0])),
         patch.object(tu_service, "cancel_job", return_value=dict(JOBS[0])),
         patch.object(tu_service, "retry_job", return_value=dict(JOBS[0])),
         patch.object(tu_service, "delete_job", return_value=True),
-        patch.object(tu_service, "cleanup_jobs", return_value={"deleted_jobs": 1, "deleted_files": [], "statuses": ["completed"]}),
-        patch.object(tu_service, "list_saved_rows", return_value={"rows": [dict(r) for r in SAVED_ROWS], "total": 2, "page": 1, "per_page": 50, "total_pages": 1}),
-        patch.object(tu_service, "build_tsv", return_value={"tsv": "A\tB\n1\t2", "row_count": 1}),
+        patch.object(
+            tu_service,
+            "cleanup_jobs",
+            return_value={
+                "deleted_jobs": 1,
+                "deleted_files": [],
+                "statuses": ["completed"],
+            },
+        ),
+        patch.object(
+            tu_service,
+            "list_saved_rows",
+            return_value={
+                "rows": [dict(r) for r in SAVED_ROWS],
+                "total": 2,
+                "page": 1,
+                "per_page": 50,
+                "total_pages": 1,
+            },
+        ),
+        patch.object(
+            tu_service, "build_tsv", return_value={"tsv": "A\tB\n1\t2", "row_count": 1}
+        ),
         patch.object(tu_service, "export_workbook", return_value="/tmp/hasil.xlsx"),
         patch.object(tu_service, "reset_output", return_value=dict(STATE)),
     )
@@ -171,7 +201,9 @@ class TuUiHeadlessTests(unittest.TestCase):
             self.addCleanup(p.stop)
         return patches
 
-    def test_new_job_dialog_flags_duplicate_drive_id_and_accepts_local_pdfs(self) -> None:
+    def test_new_job_dialog_flags_duplicate_drive_id_and_accepts_local_pdfs(
+        self,
+    ) -> None:
         self._start_patches()
         dialog = NewJobDialog()
         self.addCleanup(dialog.deleteLater)
@@ -181,15 +213,21 @@ class TuUiHeadlessTests(unittest.TestCase):
         self.assertEqual(dialog.drive_rows_count(), 2)
 
         # duplikat file_id harus terdeteksi
-        dialog._rows[0].url_edit.setText("https://drive.google.com/file/d/abc123DEF45ghij/view")
-        dialog._rows[1].url_edit.setText("https://drive.google.com/file/d/abc123DEF45ghij/view?usp=sharing")
+        dialog._rows[0].url_edit.setText(
+            "https://drive.google.com/file/d/abc123DEF45ghij/view"
+        )
+        dialog._rows[1].url_edit.setText(
+            "https://drive.google.com/file/d/abc123DEF45ghij/view?usp=sharing"
+        )
         dialog._validate_entries()
         self.assertTrue(dialog.has_duplicate_warning())
         self.assertIn("DILEWATI", dialog.duplicate_warning.text())
         self.assertTrue(dialog._next_btn.isEnabled())
 
         # ubah baris kedua ke ID berbeda -> peringatan hilang
-        dialog._rows[1].url_edit.setText("https://drive.google.com/file/d/xyz987XYZ65ghij/view")
+        dialog._rows[1].url_edit.setText(
+            "https://drive.google.com/file/d/xyz987XYZ65ghij/view"
+        )
         dialog._validate_entries()
         self.assertFalse(dialog.has_duplicate_warning())
 
@@ -212,7 +250,8 @@ class TuUiHeadlessTests(unittest.TestCase):
         with patch.object(
             tu_service,
             "create_jobs_batch",
-            side_effect=lambda entries: created_calls.extend(entries) or [dict(JOBS[0]) for _ in entries],
+            side_effect=lambda entries: created_calls.extend(entries)
+            or [dict(JOBS[0]) for _ in entries],
         ):
             ok = dialog._create_jobs()
         self.assertTrue(ok)
@@ -242,21 +281,37 @@ class TuUiHeadlessTests(unittest.TestCase):
         self.assertEqual(tab.detail_label.text(), "Disposisi 1898")
 
         label_calls: list[str] = []
-        with patch.object(tu_service, "update_label", side_effect=lambda jid, label: label_calls.append((jid, label)) or dict(JOBS[0])):
+        with patch.object(
+            tu_service,
+            "update_label",
+            side_effect=lambda jid, label: label_calls.append((jid, label))
+            or dict(JOBS[0]),
+        ):
             tab.label_edit.setText("Label baru")
             tab.save_label()
         self.assertEqual(label_calls, [("job-1", "Label baru")])
 
         # cleanup panel
         cleanup_calls: list[dict] = []
-        with patch.object(tu_service, "cleanup_jobs", side_effect=lambda statuses=None, remove_cache=True: cleanup_calls.append({"statuses": statuses, "remove_cache": remove_cache}) or {"deleted_jobs": 2, "deleted_files": [], "statuses": statuses}):
+        with patch.object(
+            tu_service,
+            "cleanup_jobs",
+            side_effect=lambda statuses=None, remove_cache=True: cleanup_calls.append(
+                {"statuses": statuses, "remove_cache": remove_cache}
+            )
+            or {"deleted_jobs": 2, "deleted_files": [], "statuses": statuses},
+        ):
             tab.cleanup_check.setChecked(True)
             tab.run_cleanup()
-        self.assertEqual(cleanup_calls, [{"statuses": ["completed"], "remove_cache": True}])
+        self.assertEqual(
+            cleanup_calls, [{"statuses": ["completed"], "remove_cache": True}]
+        )
 
         # sinyal review
         review_requests: list[tuple[str, bool]] = []
-        tab.open_review_requested.connect(lambda jid, preview: review_requests.append((jid, preview)))
+        tab.open_review_requested.connect(
+            lambda jid, preview: review_requests.append((jid, preview))
+        )
         tab.jobs_table.selectRow(0)
         tab.request_review(preview=False)
         tab.request_review(preview=True)
@@ -328,7 +383,9 @@ class TuUiHeadlessTests(unittest.TestCase):
         tab.close_drawer()
         self.assertFalse(tab.is_drawer_open())
 
-    def test_saved_rows_tab_paginates_filters_and_builds_tsv_with_range_and_separator(self) -> None:
+    def test_saved_rows_tab_paginates_filters_and_builds_tsv_with_range_and_separator(
+        self,
+    ) -> None:
         self._start_patches()
         tab = TuSavedRowsTab()
         self.addCleanup(tab.deleteLater)
@@ -357,9 +414,12 @@ class TuUiHeadlessTests(unittest.TestCase):
         with patch.object(
             tu_service,
             "build_tsv",
-            side_effect=lambda separator="semicolon", row_from=None, row_to=None: tsv_calls.append(
+            side_effect=lambda separator="semicolon",
+            row_from=None,
+            row_to=None: tsv_calls.append(
                 {"separator": separator, "row_from": row_from, "row_to": row_to}
-            ) or {"tsv": "A\tB\n1\t2", "row_count": 1},
+            )
+            or {"tsv": "A\tB\n1\t2", "row_count": 1},
         ):
             dialog = TsvExportDialog(parent=tab)
             self.addCleanup(dialog.deleteLater)
@@ -367,7 +427,9 @@ class TuUiHeadlessTests(unittest.TestCase):
             dialog.row_from_spin.setValue(10)
             dialog.row_to_spin.setValue(25)
             dialog.build_and_copy()
-        self.assertEqual(tsv_calls, [{"separator": "comma", "row_from": 10, "row_to": 25}])
+        self.assertEqual(
+            tsv_calls, [{"separator": "comma", "row_from": 10, "row_to": 25}]
+        )
 
         # ekspor & reset lewat tombol tab
         from unittest.mock import MagicMock
@@ -400,12 +462,15 @@ class TuUiHeadlessTests(unittest.TestCase):
             tab.export_xlsx()
         with (
             patch.object(saved_tab_mod, "QMessageBox", mock_box),
-            patch.object(tu_service, "reset_output", side_effect=lambda: reset_calls.append(True) or dict(STATE)),
+            patch.object(
+                tu_service,
+                "reset_output",
+                side_effect=lambda: reset_calls.append(True) or dict(STATE),
+            ),
         ):
             tab.reset_output()
         self.assertEqual(export_calls, [True])
         self.assertEqual(reset_calls, [True])
-
 
     # ------------------------------------------------------------------
     # Task 6: Review tab
@@ -430,7 +495,10 @@ class TuUiHeadlessTests(unittest.TestCase):
         patches = [
             patch("core.engine.drive_fetcher.CACHE_DIR", root),
             patch.object(tu_service, "get_job", return_value=dict(REVIEW_JOB)),
-            patch("core.engine.dib_export.load_master_data", return_value={"classifications": []}),
+            patch(
+                "core.engine.dib_export.load_master_data",
+                return_value={"classifications": []},
+            ),
             patch(
                 "ui.pages.tu.review_tab.load_settings",
                 return_value={
@@ -444,7 +512,9 @@ class TuUiHeadlessTests(unittest.TestCase):
         self.addCleanup(lambda: [p.stop() for p in reversed(patches)])
         return root
 
-    def test_review_tab_loads_pdf_jumps_on_item_switch_and_preserves_manual_uraian(self) -> None:
+    def test_review_tab_loads_pdf_jumps_on_item_switch_and_preserves_manual_uraian(
+        self,
+    ) -> None:
         from ui.pages.tu.review_tab import TuReviewTab
 
         self._make_review_env()
@@ -474,7 +544,9 @@ class TuUiHeadlessTests(unittest.TestCase):
         tab.rebuild_uraian()
         self.assertIn("Hal Baru", tab.item_field("uraian_informasi"))
 
-    def test_review_tab_supports_split_merge_preview_readonly_and_post_save_tsv(self) -> None:
+    def test_review_tab_supports_split_merge_preview_readonly_and_post_save_tsv(
+        self,
+    ) -> None:
         from ui.pages.tu.review_tab import TuReviewTab
 
         save_calls: list[str] = []
@@ -484,7 +556,10 @@ class TuUiHeadlessTests(unittest.TestCase):
                     tu_service,
                     "save_job",
                     side_effect=lambda jid, payload: save_calls.append(jid)
-                    or {"no_berkas": payload.get("no_berkas"), "item_count": len(payload.get("items") or [])},
+                    or {
+                        "no_berkas": payload.get("no_berkas"),
+                        "item_count": len(payload.get("items") or []),
+                    },
                 ),
             )
         )
@@ -527,7 +602,9 @@ class TuUiHeadlessTests(unittest.TestCase):
             {"code": "KP.04.02", "uraian": "Sosialisasi"},
             {"code": "TU.02.01", "uraian": "Tata Usaha"},
         ]
-        self._make_review_env((patch.object(tu_service, "get_job", return_value=job_with_suggestions),))
+        self._make_review_env(
+            (patch.object(tu_service, "get_job", return_value=job_with_suggestions),)
+        )
         tab = TuReviewTab()
         self.addCleanup(tab.deleteLater)
         tab.load_job("job-1")
@@ -663,9 +740,7 @@ class TuUiHeadlessTests(unittest.TestCase):
         page = TuPage()
         self.addCleanup(page.deleteLater)
         self.assertIsInstance(page, ModuleWorkspaceShell)
-        self.assertEqual(
-            page.tab_keys(), ["tasks", "review", "data", "settings"]
-        )
+        self.assertEqual(page.tab_keys(), ["tasks", "review", "data", "settings"])
 
         page.open_job_by_id("job-1")
         self.assertEqual(page.current_tab_key(), "review")
@@ -723,7 +798,10 @@ class TuUiHeadlessTests(unittest.TestCase):
             side_effect=lambda rows, separator="semicolon": calls.append(
                 {"rows": rows, "separator": separator}
             )
-            or {"tsv": "\t".join(str(r["no_berkas"]) for r in rows), "row_count": len(rows)},
+            or {
+                "tsv": "\t".join(str(r["no_berkas"]) for r in rows),
+                "row_count": len(rows),
+            },
         ):
             tab.rows_table.selectRow(1)
             self.assertTrue(tab.copy_selected_btn.isEnabled())
@@ -866,7 +944,9 @@ class TuUiHeadlessTests(unittest.TestCase):
             job = _copy.deepcopy(REVIEW_JOB)
             job["result"]["confidence_score"] = score
             job["ocr_meta"]["ocr_quality_score"] = 0.98
-            self._make_review_env((patch.object(tu_service, "get_job", return_value=job),))
+            self._make_review_env(
+                (patch.object(tu_service, "get_job", return_value=job),)
+            )
             tab = TuReviewTab()
             self.addCleanup(tab.deleteLater)
             tab.load_job("job-1")

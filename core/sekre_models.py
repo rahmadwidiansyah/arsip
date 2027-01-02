@@ -29,7 +29,9 @@ class SekreBundle(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     agenda_number: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     no_berkas: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    kode_klasifikasi: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    kode_klasifikasi: Mapped[str] = mapped_column(
+        String(64), default="", nullable=False
+    )
     tanggal_agenda: Mapped[str] = mapped_column(String(20), default="", nullable=False)
     tanggal_surat: Mapped[str] = mapped_column(String(20), default="", nullable=False)
     asal_surat: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -40,7 +42,9 @@ class SekreBundle(Base):
     sifat: Mapped[str] = mapped_column(String(64), default="Biasa", nullable=False)
     kategori: Mapped[str] = mapped_column(String(64), default="Intern", nullable=False)
     tingkat_kk: Mapped[str] = mapped_column(String(32), default="Asli", nullable=False)
-    nomor_surat_tugas: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    nomor_surat_tugas: Mapped[str] = mapped_column(
+        String(255), default="", nullable=False
+    )
     digitalisasi: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     link_display: Mapped[str] = mapped_column(String(255), default="", nullable=False)
     link_url: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -52,14 +56,20 @@ class SekreBundle(Base):
     folder: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     keterangan: Mapped[str] = mapped_column(Text, default="", nullable=False)
     source_name: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    document_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    document_id: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, index=True
+    )
     penerima: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    tipe_dokumen: Mapped[str] = mapped_column(String(64), default="Disposisi", nullable=False)
+    tipe_dokumen: Mapped[str] = mapped_column(
+        String(64), default="Disposisi", nullable=False
+    )
     tipe_dokumen_lainnya: Mapped[str] = mapped_column(Text, default="", nullable=False)
     format_year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     year_fields: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     extra_data: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
-    sync_status: Mapped[str] = mapped_column(String(24), default="local", nullable=False)
+    sync_status: Mapped[str] = mapped_column(
+        String(24), default="local", nullable=False
+    )
     state: Mapped[str] = mapped_column(String(24), default="completed", nullable=False)
     sync_request_id: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     sync_error: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -126,7 +136,10 @@ class SekreItem(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     bundle_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("sekre_bundles.id", ondelete="CASCADE"), nullable=False, index=True
+        Integer,
+        ForeignKey("sekre_bundles.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     row_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     no_item: Mapped[int] = mapped_column(Integer, default=1, nullable=False)

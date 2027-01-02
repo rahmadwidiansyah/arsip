@@ -42,7 +42,9 @@ class DebUpdaterTests(unittest.TestCase):
         }
         with (
             patch.object(updater.sys, "platform", "win32"),
-            patch.object(updater, "_fetch_latest_release_payload", return_value=payload),
+            patch.object(
+                updater, "_fetch_latest_release_payload", return_value=payload
+            ),
         ):
             release = updater._get_latest_installer_release()
         self.assertEqual(release.version, "0.4.0")
@@ -65,7 +67,9 @@ class DebUpdaterTests(unittest.TestCase):
             patch.object(updater, "is_deb_installed", return_value=False),
             patch.object(updater.sys, "platform", "win32"),
             patch.object(updater, "app_version", return_value="0.3.0"),
-            patch.object(updater, "_fetch_latest_release_payload", return_value=payload),
+            patch.object(
+                updater, "_fetch_latest_release_payload", return_value=payload
+            ),
         ):
             result = updater.check_for_updates()
         self.assertTrue(result.has_update)
@@ -95,7 +99,9 @@ class DebUpdaterTests(unittest.TestCase):
         with (
             patch.object(updater.sys, "platform", "win32"),
             patch.object(updater, "app_version", return_value="0.3.0"),
-            patch.object(updater, "_fetch_latest_release_payload", return_value=payload),
+            patch.object(
+                updater, "_fetch_latest_release_payload", return_value=payload
+            ),
             patch.object(updater, "_download_file", side_effect=fake_download),
             patch("core.paths.CACHE_DIR", Path(tmp.name)),
         ):
@@ -120,7 +126,9 @@ class DebUpdaterTests(unittest.TestCase):
         with (
             patch.object(updater.sys, "platform", "linux"),
             patch.dict(os.environ, {"APPIMAGE": "/opt/OCRArsip.AppImage"}),
-            patch.object(updater, "_fetch_latest_release_payload", return_value=payload),
+            patch.object(
+                updater, "_fetch_latest_release_payload", return_value=payload
+            ),
         ):
             release = updater._get_latest_installer_release()
         self.assertEqual(release.asset_name, "OCRArsip-0.4.0-linux-x64.AppImage")
@@ -190,17 +198,23 @@ class DebUpdaterTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         marker = Path(tmp.name) / "install-method"
         marker.write_text("deb\n", encoding="utf-8")
-        with patch.object(updater, "DEB_MARKER_PATH", marker), \
-             patch.object(updater.sys, "executable", "/tmp/OCRArsip"):
+        with (
+            patch.object(updater, "DEB_MARKER_PATH", marker),
+            patch.object(updater.sys, "executable", "/tmp/OCRArsip"),
+        ):
             self.assertTrue(updater.is_deb_installed())
 
         marker.write_text("appimage\n", encoding="utf-8")
-        with patch.object(updater, "DEB_MARKER_PATH", marker), \
-             patch.object(updater.sys, "executable", "/tmp/OCRArsip"):
+        with (
+            patch.object(updater, "DEB_MARKER_PATH", marker),
+            patch.object(updater.sys, "executable", "/tmp/OCRArsip"),
+        ):
             self.assertFalse(updater.is_deb_installed())
 
-        with patch.object(updater, "DEB_MARKER_PATH", Path(tmp.name) / "tidak-ada"), \
-             patch.object(updater.sys, "executable", "/opt/ocr-arsip/OCRArsip"):
+        with (
+            patch.object(updater, "DEB_MARKER_PATH", Path(tmp.name) / "tidak-ada"),
+            patch.object(updater.sys, "executable", "/opt/ocr-arsip/OCRArsip"),
+        ):
             self.assertTrue(updater.is_deb_installed())
 
     def test_check_for_updates_deb_mendeteksi_versi_baru(self) -> None:
@@ -223,7 +237,9 @@ class DebUpdaterTests(unittest.TestCase):
             patch.object(updater, "is_deb_installed", return_value=True),
             patch.object(updater, "app_version", return_value="0.1.1"),
             patch.object(updater, "_deb_arch", return_value="amd64"),
-            patch.object(updater, "_fetch_latest_release_payload", return_value=payload),
+            patch.object(
+                updater, "_fetch_latest_release_payload", return_value=payload
+            ),
         ):
             result = updater.check_for_updates()
         self.assertTrue(result.supported)
@@ -251,7 +267,9 @@ class DebUpdaterTests(unittest.TestCase):
             patch.object(updater, "is_deb_installed", return_value=True),
             patch.object(updater, "app_version", return_value="0.1.1"),
             patch.object(updater, "_deb_arch", return_value="amd64"),
-            patch.object(updater, "_fetch_latest_release_payload", return_value=payload),
+            patch.object(
+                updater, "_fetch_latest_release_payload", return_value=payload
+            ),
         ):
             result = updater.check_for_updates()
         self.assertTrue(result.supported)
@@ -262,7 +280,11 @@ class DebUpdaterTests(unittest.TestCase):
             patch.object(updater, "is_frozen", return_value=True),
             patch.object(updater, "is_deb_installed", return_value=True),
             patch.object(updater, "app_version", return_value="0.1.1"),
-            patch.object(updater, "_fetch_latest_release_payload", side_effect=RuntimeError("offline")),
+            patch.object(
+                updater,
+                "_fetch_latest_release_payload",
+                side_effect=RuntimeError("offline"),
+            ),
         ):
             failed = updater.check_for_updates()
         self.assertTrue(failed.supported)
@@ -352,8 +374,12 @@ class DebUpdaterTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 updater.download_updates()
         self.assertIsNone(updater._pending_deb_path)
-        self.assertFalse((Path(tmp.name) / "updates" / "ocr-arsip_0.2.0_amd64.deb").exists())
-        self.assertFalse((Path(tmp.name) / "updates" / "ocr-arsip_0.2.0_amd64.deb.part").exists())
+        self.assertFalse(
+            (Path(tmp.name) / "updates" / "ocr-arsip_0.2.0_amd64.deb").exists()
+        )
+        self.assertFalse(
+            (Path(tmp.name) / "updates" / "ocr-arsip_0.2.0_amd64.deb.part").exists()
+        )
 
     def test_apply_deb_memakai_pkexec_apt_get_lalu_restart(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -422,7 +448,9 @@ class DebUpdaterTests(unittest.TestCase):
         deb = Path(tmp.name) / "ocr-arsip_0.2.0_amd64.deb"
         deb.write_bytes(b"deb")
         updater._pending_deb_path = deb
-        failed = subprocess.CompletedProcess(["pkexec"], 1, stdout="", stderr="izin ditolak")
+        failed = subprocess.CompletedProcess(
+            ["pkexec"], 1, stdout="", stderr="izin ditolak"
+        )
         with (
             patch.object(updater, "is_deb_installed", return_value=True),
             patch.object(updater.shutil, "which", return_value="/usr/bin/apt-get"),
@@ -433,6 +461,7 @@ class DebUpdaterTests(unittest.TestCase):
                 updater.apply_and_restart()
         self.assertIn("izin ditolak", str(ctx.exception))
         execv.assert_not_called()
+
 
 class SmokeEntryTests(unittest.TestCase):
     def test_smoke_test_menjalankan_ocr_worker_dan_ui(self) -> None:

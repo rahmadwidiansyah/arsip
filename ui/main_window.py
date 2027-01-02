@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -179,7 +180,9 @@ class MainWindow(QMainWindow):
 
         self.home_page = HomePage(parent=self.stack)
         self.stack.addWidget(self.home_page)
-        home_button = self._make_nav_button("Beranda", "Halaman beranda: ringkasan modul dan riwayat tugas")
+        home_button = self._make_nav_button(
+            "Beranda", "Halaman beranda: ringkasan modul dan riwayat tugas"
+        )
         self._nav_meta["home"] = ("Beranda", "home")
         self._register_nav(
             key="home",
@@ -286,13 +289,17 @@ class MainWindow(QMainWindow):
         latar pill aktif (bukan warna teks tidak aktif yang nyaris hilang).
         """
         pal = active_palette()
-        color = pal["sidebar_active_text"] if button.isChecked() else pal["sidebar_text"]
+        color = (
+            pal["sidebar_active_text"] if button.isChecked() else pal["sidebar_text"]
+        )
         button.setIcon(make_icon(icon_name or "tasks", color, 16))
 
     def _bind_nav_icon(self, button: QPushButton, icon_name: str) -> None:
         self._apply_nav_icon(button, icon_name)
         button.toggled.connect(
-            lambda _checked=False, b=button, name=icon_name: self._apply_nav_icon(b, name)
+            lambda _checked=False, b=button, name=icon_name: self._apply_nav_icon(
+                b, name
+            )
         )
 
     def _refresh_nav_icons(self) -> None:
@@ -331,8 +338,6 @@ class MainWindow(QMainWindow):
         _, icon_name = self._nav_meta.get(key, ("", "home"))
         self._bind_nav_icon(button, icon_name)
         layout.addWidget(button)
-
-
 
     def _build_content(self) -> QWidget:
         content = QWidget()
@@ -539,7 +544,9 @@ class MainWindow(QMainWindow):
             btn.setText("" if c else label)
             btn.setProperty("collapsed", c)
             btn.setChecked(key == current_key)
-            btn.clicked.connect(lambda _checked=False, p=page, k=key: p.set_current_tab(k))
+            btn.clicked.connect(
+                lambda _checked=False, p=page, k=key: p.set_current_tab(k)
+            )
             self._module_nav_group.addButton(btn)
             self._module_items_layout.addWidget(btn)
             self._module_nav_buttons[key] = btn
@@ -600,12 +607,21 @@ class MainWindow(QMainWindow):
         pal = active_palette()
         c = self._sidebar_collapsed
 
-        self._sidebar.setFixedWidth(_SIDEBAR_COLLAPSED_WIDTH if c else _SIDEBAR_EXPANDED_WIDTH)
-        self._sidebar_layout.setContentsMargins(10 if c else 16, 16 if c else 20, 10 if c else 16, 16)
+        self._sidebar.setFixedWidth(
+            _SIDEBAR_COLLAPSED_WIDTH if c else _SIDEBAR_EXPANDED_WIDTH
+        )
+        self._sidebar_layout.setContentsMargins(
+            10 if c else 16, 16 if c else 20, 10 if c else 16, 16
+        )
         self._brand_block.setVisible(not c)
-        self._brand_row.setAlignment(self.sidebar_toggle_btn, Qt.AlignmentFlag.AlignCenter if c else Qt.AlignmentFlag.AlignTop)
+        self._brand_row.setAlignment(
+            self.sidebar_toggle_btn,
+            Qt.AlignmentFlag.AlignCenter if c else Qt.AlignmentFlag.AlignTop,
+        )
         label = "Luaskan sidebar" if c else "Ciutkan sidebar"
-        self.sidebar_toggle_btn.setIcon(make_icon("expand" if c else "collapse", pal["sidebar_text"], 16))
+        self.sidebar_toggle_btn.setIcon(
+            make_icon("expand" if c else "collapse", pal["sidebar_text"], 16)
+        )
         self.sidebar_toggle_btn.setToolTip(label)
         self.sidebar_toggle_btn.setText("" if c else label)
         self.sidebar_toggle_btn.setProperty("collapsed", c)
@@ -669,7 +685,9 @@ class MainWindow(QMainWindow):
                 self.settings_page.theme_combo.setCurrentIndex(theme_index)
             finally:
                 self.settings_page.theme_combo.blockSignals(False)
-        if hasattr(self, "settings_page") and hasattr(self.settings_page, "refresh_accounts"):
+        if hasattr(self, "settings_page") and hasattr(
+            self.settings_page, "refresh_accounts"
+        ):
             self.settings_page.refresh_accounts()
         settings = load_public_settings()
         settings["theme"] = new_mode
@@ -690,7 +708,9 @@ class MainWindow(QMainWindow):
             if ai_manager.list_accounts():
                 return
         except Exception:
-            pass
+            logging.getLogger("ocr-arsip.ui.main").warning(
+                "Gagal memeriksa akun AI saat cek wizard awal", exc_info=True
+            )
         from ui.pages.first_run_wizard import FirstRunWizard
 
         wizard = FirstRunWizard(self)
@@ -706,7 +726,9 @@ class MainWindow(QMainWindow):
             if job:
                 module_id = str(job.get("module") or "tu")
         except Exception:  # noqa: BLE001
-            pass
+            logging.getLogger("ocr-arsip.ui.main").debug(
+                "Gagal membaca modul pemilik job %s, jatuh ke TU", job_id, exc_info=True
+            )
         self.open_module(module_id)
         page = self.module_pages.get(module_id)
         if page is not None and hasattr(page, "open_job_by_id"):
@@ -788,16 +810,22 @@ class MainWindow(QMainWindow):
 
         def on_success(result) -> None:
             if not manual and not result.supported:
-                logging.getLogger("ocr-arsip.update").info("Pengecekan dilewati: %s", result.detail)
+                logging.getLogger("ocr-arsip.update").info(
+                    "Pengecekan dilewati: %s", result.detail
+                )
                 return
             if result.has_update:
                 self._show_update_available(result)
             elif result.error and manual:
-                logging.getLogger("ocr-arsip.update").info("Cek gagal/terputus: %s", result.error)
+                logging.getLogger("ocr-arsip.update").info(
+                    "Cek gagal/terputus: %s", result.error
+                )
                 self._set_activity_status(f"Cek pembaruan gagal: {result.error}")
 
         def on_error(message: str) -> None:
-            logging.getLogger("ocr-arsip.update").info("Cek pembaruan error: %s", message)
+            logging.getLogger("ocr-arsip.update").info(
+                "Cek pembaruan error: %s", message
+            )
 
         submit_task(
             check_for_updates,
@@ -834,7 +862,9 @@ class MainWindow(QMainWindow):
 
             with engine.connect() as conn:
                 row = conn.execute(
-                    text("SELECT COUNT(*) FROM jobs WHERE status IN ('queued', 'running')")
+                    text(
+                        "SELECT COUNT(*) FROM jobs WHERE status IN ('queued', 'running')"
+                    )
                 ).scalar()
             return int(row or 0) > 0
         except Exception:  # noqa: BLE001

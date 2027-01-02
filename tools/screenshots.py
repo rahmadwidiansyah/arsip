@@ -52,15 +52,24 @@ def _demo_pdf(title: str, lines: List[str]) -> bytes:
     doc = pymupdf.open()
     for page_index in range(2):
         page = doc.new_page(width=595, height=842)
-        page.insert_text((56, 78), "DOKUMEN REKAAN — CONTOH TAMPILAN", fontsize=9, fontname="helv")
+        page.insert_text(
+            (56, 78), "DOKUMEN REKAAN — CONTOH TAMPILAN", fontsize=9, fontname="helv"
+        )
         page.insert_text((56, 112), title, fontsize=18, fontname="helv")
         y = 150
         for line in lines:
             page.insert_text((56, y), line, fontsize=11, fontname="helv")
             y += 20
         if page_index == 1:
-            page.insert_text((56, 260), "Lampiran / halaman kedua (data rekaan).", fontsize=11, fontname="helv")
-        page.insert_text((56, 800), f"Halaman {page_index + 1} dari 2", fontsize=9, fontname="helv")
+            page.insert_text(
+                (56, 260),
+                "Lampiran / halaman kedua (data rekaan).",
+                fontsize=11,
+                fontname="helv",
+            )
+        page.insert_text(
+            (56, 800), f"Halaman {page_index + 1} dari 2", fontsize=9, fontname="helv"
+        )
     return doc.tobytes()
 
 
@@ -339,14 +348,74 @@ def _seed_demo_data() -> Dict[str, Any]:
 
     # --- Baris DIB TU rekaan (halaman Data TU) ---
     dib_rows = [
-        ("demo-tu-done", 0, "312A", "KP.16.04", "Rapat Koordinasi", "Surat Undangan", "Undangan Rapat Koordinasi Pengelolaan Arsip", "2026-12-19", 1),
-        ("demo-tu-done", 1, "312A", "KP.16.04", "Rapat Koordinasi", "Surat Undangan", "Lampiran Susunan Acara Rapat", "2026-12-19", 2),
-        ("demo-tu-done", 2, "312B", "KP.16.01", "Kegiatan", "Nota Dinas", "Nota Dinas Perjalanan Dinas Luar Kota", "2026-12-18", 1),
-        ("demo-tu-done", 3, "312C", "KU.01.02", "Keuangan", "Surat", "Permohonan Pembayaran Honor Narasumber", "2026-12-17", 1),
-        ("demo-tu-done", 4, "313A", "UM.02.01", "Umum", "Surat Edaran", "Surat Edaran Jadwal Libur Akhir Tahun", "2026-12-16", 3),
+        (
+            "demo-tu-done",
+            0,
+            "312A",
+            "KP.16.04",
+            "Rapat Koordinasi",
+            "Surat Undangan",
+            "Undangan Rapat Koordinasi Pengelolaan Arsip",
+            "2026-12-19",
+            1,
+        ),
+        (
+            "demo-tu-done",
+            1,
+            "312A",
+            "KP.16.04",
+            "Rapat Koordinasi",
+            "Surat Undangan",
+            "Lampiran Susunan Acara Rapat",
+            "2026-12-19",
+            2,
+        ),
+        (
+            "demo-tu-done",
+            2,
+            "312B",
+            "KP.16.01",
+            "Kegiatan",
+            "Nota Dinas",
+            "Nota Dinas Perjalanan Dinas Luar Kota",
+            "2026-12-18",
+            1,
+        ),
+        (
+            "demo-tu-done",
+            3,
+            "312C",
+            "KU.01.02",
+            "Keuangan",
+            "Surat",
+            "Permohonan Pembayaran Honor Narasumber",
+            "2026-12-17",
+            1,
+        ),
+        (
+            "demo-tu-done",
+            4,
+            "313A",
+            "UM.02.01",
+            "Umum",
+            "Surat Edaran",
+            "Surat Edaran Jadwal Libur Akhir Tahun",
+            "2026-12-16",
+            3,
+        ),
     ]
     with SessionLocal.begin() as session:
-        for job_id, idx, no_berkas, kode, indeks1, indeks2, uraian, tanggal, jumlah in dib_rows:
+        for (
+            job_id,
+            idx,
+            no_berkas,
+            kode,
+            indeks1,
+            indeks2,
+            uraian,
+            tanggal,
+            jumlah,
+        ) in dib_rows:
             session.add(
                 jobs_mod.DibRow(
                     job_id=job_id,
@@ -688,9 +757,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         window.set_current_page("settings")
         _settle(app)
         settings_page = window.settings_page
-        for idx, name in enumerate(
-            ("akun-model", "routing", "telegram", "tampilan")
-        ):
+        for idx, name in enumerate(("akun-model", "routing", "telegram", "tampilan")):
             settings_page.tabs.setCurrentIndex(idx)
             _settle(app)
             shot(f"pengaturan-{name}")

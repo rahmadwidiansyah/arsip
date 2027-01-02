@@ -77,7 +77,9 @@ def _post_json(
     clean_url = str(url or "").strip()
     clean_token = str(token or "").strip()
     if not clean_url:
-        raise SheetsSyncError("URL Web App Apps Script belum diisi di Pengaturan Sekre.")
+        raise SheetsSyncError(
+            "URL Web App Apps Script belum diisi di Pengaturan Sekre."
+        )
     if not clean_url.lower().startswith(("https://", "http://")):
         raise SheetsSyncError("URL Web App harus diawali https:// atau http://")
     if not clean_token:
@@ -92,7 +94,9 @@ def _post_json(
                 headers={"Content-Type": "application/json"},
             )
     except httpx.TimeoutException as exc:
-        raise SheetsSyncError("Koneksi ke Apps Script timeout. Coba lagi nanti.") from exc
+        raise SheetsSyncError(
+            "Koneksi ke Apps Script timeout. Coba lagi nanti."
+        ) from exc
     except httpx.HTTPError as exc:
         raise SheetsSyncError(f"Gagal menghubungi Apps Script: {exc}") from exc
 
@@ -111,7 +115,9 @@ def _post_json(
     if not isinstance(data, dict):
         raise SheetsSyncError("Respons Apps Script tidak sesuai format.")
     if not data.get("ok"):
-        raise SheetsSyncError(str(data.get("error") or "Apps Script mengembalikan error."))
+        raise SheetsSyncError(
+            str(data.get("error") or "Apps Script mengembalikan error.")
+        )
     return data
 
 
@@ -122,7 +128,9 @@ def test_connection(
 ) -> Dict[str, Any]:
     cfg = load_config()
     target_url = cfg["url"] if url is None else str(url).strip()
-    target_token = cfg["token"] if token is None else (str(token).strip() or cfg["token"])
+    target_token = (
+        cfg["token"] if token is None else (str(token).strip() or cfg["token"])
+    )
     return _post_json(
         target_url,
         target_token,
@@ -134,9 +142,7 @@ def test_connection(
 def bundle_to_api_payload(bundle: Dict[str, Any]) -> Dict[str, Any]:
     """Konversi bundle hasil normalisasi / DB menjadi payload JSON ``save``."""
     tingkat = str(
-        bundle.get("tingkat_kk")
-        or bundle.get("tingkat_perkembangan")
-        or "Asli"
+        bundle.get("tingkat_kk") or bundle.get("tingkat_perkembangan") or "Asli"
     ).strip()
     common = {
         "agenda_number": bundle.get("agenda_number"),
@@ -178,7 +184,9 @@ def bundle_to_api_payload(bundle: Dict[str, Any]) -> Dict[str, Any]:
             {
                 "no_item": int(it.get("no_item") or (idx + 1)),
                 "uraian": str(it.get("uraian") or "").strip(),
-                "tanggal_surat": str(it.get("tanggal_surat") or common["tanggal_surat"]).strip(),
+                "tanggal_surat": str(
+                    it.get("tanggal_surat") or common["tanggal_surat"]
+                ).strip(),
                 "tingkat": str(it.get("tingkat") or tingkat).strip(),
                 "jumlah": max(1, int(it.get("jumlah") or 1)),
                 "extra_data": it.get("extra_data") or {},
@@ -197,7 +205,9 @@ def send_bundle(
     """Kirim satu bundle ke endpoint Apps Script dengan ``requestId`` idempotent."""
     cfg = load_config()
     target_url = cfg["url"] if url is None else str(url).strip()
-    target_token = cfg["token"] if token is None else (str(token).strip() or cfg["token"])
+    target_token = (
+        cfg["token"] if token is None else (str(token).strip() or cfg["token"])
+    )
     api_payload = bundle_to_api_payload(bundle)
     if not api_payload["items"]:
         raise SheetsSyncError("Bundle tidak memiliki item untuk dikirim.")

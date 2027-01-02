@@ -4,10 +4,14 @@
  * Cara pasang (sekali per spreadsheet / tim):
  * 1. Buka Google Spreadsheet KK (atau buat project Apps Script terpisah),
  *    klik Extensions → Apps Script, lalu hapus isi bawaan dan paste file ini.
- * 2. Buka Project Settings → Script Properties, tambahkan 3 properti:
- *      - KK_SPREADSHEET_ID  : ID spreadsheet KK 2026 (bagian antara /d/ dan /edit)
+ * 2. Buka Project Settings → Script Properties, tambahkan properti:
+ *      - KK_SPREADSHEET_ID  : ID spreadsheet KK (fallback kedua tahun)
+ *      - KK_SPREADSHEET_ID_2026 : ID spreadsheet KK format 2026 (opsional)
+ *      - KK_SPREADSHEET_ID_2027 : ID spreadsheet KK format 2027 (opsional)
  *      - DIB_SPREADSHEET_ID : ID spreadsheet Draft Pemberkasan / Master DIB
  *      - SEKRE_API_TOKEN    : Token rahasia (pakai tombol "Buat Token" di aplikasi)
+ *    Bila properti per tahun diisi, tahun format agenda menentukan spreadsheet
+ *    mana yang ditulis; bila kosong, KK_SPREADSHEET_ID dipakai untuk keduanya.
  * 3. Klik Deploy → New deployment → pilih jenis "Web app":
  *      - Execute as : Me
  *      - Who has access : Anyone (dilindungi SEKRE_API_TOKEN)
@@ -27,6 +31,8 @@ const IDEMPOTENCY_KEEP = 80;
 const CONFIG = Object.freeze({
   PROP: Object.freeze({
     KK_ID: 'KK_SPREADSHEET_ID',
+    KK_ID_2026: 'KK_SPREADSHEET_ID_2026',
+    KK_ID_2027: 'KK_SPREADSHEET_ID_2027',
     DIB_ID: 'DIB_SPREADSHEET_ID',
     TOKEN: 'SEKRE_API_TOKEN',
     FORMULA_CACHE: 'OCR_ARSIP_FORMULA_ENGINES'
@@ -38,6 +44,28 @@ const CONFIG = Object.freeze({
     PAYLOAD_COLS: Object.freeze([1, 3, 4, 5, 6, 7, 8, 13, 14, 16]),
     NUMBER_COL: 2,
     DATE_FORMAT: 'dd/mm/yyyy',
+    JENIS_SURAT_2027: Object.freeze([
+      'Nota Dinas', 'Surat', 'Undangan', 'Surat Perintah',
+      'Surat Keputusan', 'Surat Edaran', 'Surat Tugas'
+    ]),
+    HEADERS: Object.freeze({
+      2026: Object.freeze([
+        'Tanggal', 'Nomor Agenda', 'Tanggal Surat', 'Asal Surat', 'Nomor Surat',
+        'Hal', 'Lampiran', 'Jenis Surat', 'Sifat', 'Klasifikasi Surat',
+        'Tingkat Perkembangan', 'Kategori', 'Tanggal Disposisi',
+        'Nomor Surat Tugas', 'Digitalisai', 'Link Digitalisai', 'Arsip',
+        'Link Arsip', 'Tamu', 'Tanggal Pelaksanaan', 'Waktu', 'Tempat',
+        'Bentuk Surat'
+      ]),
+      2027: Object.freeze([
+        'Tanggal', 'Nomor Agenda', 'Tanggal Surat', 'Asal Surat', 'Nomor Surat',
+        'Hal', 'Lampiran', 'Jenis Surat', 'Sifat', 'Klasifikasi Surat',
+        'Tingkat Perkembangan', 'Kategori', 'Tanggal Disposisi', 'Tujuan',
+        'Nomor Surat Tugas', 'Digitalisai', 'Link Arsip', 'Tamu',
+        'Tanggal Pelaksanaan', 'Waktu', 'Tempat', 'Status', 'Metode',
+        'Bentuk Surat'
+      ])
+    }),
     COL: Object.freeze({
       A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, I: 9, J: 10,
       K: 11, L: 12, M: 13, N: 14, O: 15, P: 16, Q: 17, W: 23, X: 24
@@ -175,11 +203,42 @@ function verifyToken_(provided) {
   return diff === 0;
 }
 
-function getSpreadsheet_(which) {
-  const propKey = which === 'KK' ? CONFIG.PROP.KK_ID : CONFIG.PROP.DIB_ID;
+function getSpreadsheet_(which, year) {
+  let propKey = which === 'KK' ? CONFIG.PROP.KK_ID : CONFIG.PROP.DIB_ID;
+  if (which === 'KK' && (year === 2026 || year === 2027)) {
+    const perYear = clean_(PropertiesService.getScriptProperties().getProperty(
+      year === 2026 ? CONFIG.PROP.KK_ID_2026 : CONFIG.PROP.KK_ID_2027));
+    if (perYear) propKey = year === 2026 ? CONFIG.PROP.KK_ID_2026 : CONFIG.PROP.KK_ID_2027;
+  }
   const id = clean_(PropertiesService.getScriptProperties().getProperty(propKey));
   if (!id) throw new Error('Script Property ' + propKey + ' belum diisi.');
   return SpreadsheetApp.openById(id);
+}
+
+function validateKkHeader_(sheet, headerRow, formatYear) {
+  const expected = (CONFIG.KK.HEADERS[formatYear] || []).map(normalizeHeader_);
+  if (!expected.length) return;
+  const cols = Math.min(Math.max(sheet.getLastColumn(), 1), 30);
+  const found = sheet
+    .getRange(headerRow, 1, 1, cols)
+    .getDisplayValues()[0]
+    .map(normalizeHeader_)
+    .filter(function (v) { return v; });
+  if (!found.length) return;
+  const signature = CONFIG.KK.HEADER_SIGNATURE.map(normalizeHeader_);
+  if (!signature.every(function (name) { return found.indexOf(name) !== -1; })) {
+    return; // bukan header KK yang dikenali; biarkan penulisan lanjut
+  }
+  for (let i = 0; i < expected.length; i++) {
+    if (i >= found.length || found[i] !== expected[i]) {
+      throw new Error(
+        'Header sheet DISPOSISI tidak cocok dengan format KK ' + formatYear +
+        ' (kolom ' + String.fromCharCode(65 + i) + ': diharapkan "' +
+        (CONFIG.KK.HEADERS[formatYear][i] || '-') + '", ditemukan "' +
+        (found[i] || '-') + '"). Periksa spreadsheet atau pilih format tahun lain.'
+      );
+    }
+  }
 }
 
 function requireSheet_(ss, name) {
@@ -189,7 +248,7 @@ function requireSheet_(ss, name) {
 }
 
 function normalizeHeader_(v) {
-  return clean_(v).toLowerCase().replace(/\s+/g, ' ');
+  return clean_(v).toLowerCase().replace(/\s+/g, ' ').replace(/digitalisasi/g, 'digitalisai');
 }
 
 function findHeaderRow_(sheet, signature, scanRows) {
@@ -242,13 +301,25 @@ function testConnection_() {
   const dibSh = requireSheet_(dib, CONFIG.DIB.SHEET);
   const kkState = getSheetState_(kkSh, CONFIG.KK);
   const dibState = getSheetState_(dibSh, CONFIG.DIB);
+  const years = {};
+  [2026, 2027].forEach(function (year) {
+    try {
+      const ss = getSpreadsheet_('KK', year);
+      const sh = requireSheet_(ss, CONFIG.KK.SHEET);
+      validateKkHeader_(sh, findHeaderRow_(sh, CONFIG.KK.HEADER_SIGNATURE, CONFIG.KK.HEADER_SCAN_ROWS), year);
+      years[year] = { spreadsheetName: ss.getName(), ok: true };
+    } catch (err) {
+      years[year] = { ok: false, error: String(err && err.message ? err.message : err) };
+    }
+  });
   return {
     kk: {
       spreadsheetName: kk.getName(),
       sheetName: kkSh.getName(),
       headerRow: kkState.headerRow,
       nextRow: kkState.nextRow,
-      nextNumber: kkState.nextNumber
+      nextNumber: kkState.nextNumber,
+      perYear: years
     },
     dib: {
       spreadsheetName: dib.getName(),
@@ -479,15 +550,53 @@ function handleSave_(payload, requestId) {
     const cached = getCachedRequestResult_(requestId);
     if (cached) return Object.assign({ deduplicated: true }, cached);
 
-    const kkSh = requireSheet_(getSpreadsheet_('KK'), CONFIG.KK.SHEET);
+    // Tahun format ditentukan dari tanggal agenda (kolom A), fallback tanggal
+    // surat. Override eksplisit dari aplikasi dihormati.
+    const explicitYear = Number(common.format_year);
+    const agendaYearMatch = String(common.tanggal_agenda || '').match(/20\d{2}/);
+    const suratYearMatch = String(
+      common.tanggal_surat || common.tanggal_agenda || ''
+    ).match(/20\d{2}/);
+    const agendaYear = agendaYearMatch ? Number(agendaYearMatch[0]) : 0;
+    const suratYear = suratYearMatch ? Number(suratYearMatch[0]) : 0;
+    let formatYear;
+    if (explicitYear === 2026 || explicitYear === 2027) {
+      formatYear = explicitYear;
+    } else if (agendaYear) {
+      formatYear = agendaYear >= 2027 ? 2027 : 2026;
+    } else {
+      formatYear = suratYear >= 2027 ? 2027 : 2026;
+    }
+
+    const kkSh = requireSheet_(getSpreadsheet_('KK', formatYear), CONFIG.KK.SHEET);
     const dibSh = requireSheet_(getSpreadsheet_('DIB'), CONFIG.DIB.SHEET);
     const kkState = getSheetState_(kkSh, CONFIG.KK);
     const dibState = getSheetState_(dibSh, CONFIG.DIB);
+    // Header harus cocok sebelum menulis agar data tidak masuk ke kolom salah.
+    validateKkHeader_(kkSh, kkState.headerRow, formatYear);
 
     const agendaNumber = Number(common.agenda_number) || kkState.nextNumber;
     const noBerkas = Number(common.no_berkas) || dibState.nextNumber;
     if (!Number.isInteger(agendaNumber) || agendaNumber < 1) throw new Error('Nomor agenda tidak valid.');
     if (!Number.isInteger(noBerkas) || noBerkas < 1) throw new Error('No. berkas tidak valid.');
+    // Nomor agenda unik per tahun; spreadsheet per tahun mencegah bentrok antar
+    // tahun, pemeriksaan ini mencegah dobel di dalam satu spreadsheet.
+    if (Number(common.agenda_number)) {
+      const rows = Math.max(kkState.nextRow - kkState.firstDataRow, 0);
+      if (rows > 0) {
+        const existing = kkSh
+          .getRange(kkState.firstDataRow, CONFIG.KK.NUMBER_COL, rows, 1)
+          .getValues();
+        for (let i = 0; i < existing.length; i++) {
+          if (Math.floor(Number(existing[i][0])) === agendaNumber) {
+            throw new Error(
+              'Nomor agenda ' + agendaNumber + ' sudah ada di baris ' +
+              (kkState.firstDataRow + i) + ' (format KK ' + formatYear + ').'
+            );
+          }
+        }
+      }
+    }
 
     const kode = clean_(common.kode_klasifikasi).toUpperCase();
     if (!kode) throw new Error('Kode klasifikasi wajib diisi.');
@@ -497,10 +606,6 @@ function handleSave_(payload, requestId) {
     const tingkat = clean_(common.tingkat_perkembangan) || 'Asli';
     const kkTingkat = tingkat === 'Asli & Copy' ? 'Asli' : tingkat;
     const linkDisplay = clean_(common.link_display) || String(agendaNumber);
-    const explicitYear = Number(common.format_year);
-    const dateYearMatch = String(common.tanggal_surat || common.tanggal_agenda || '').match(/20\d{2}/);
-    const formatYear = explicitYear === 2026 || explicitYear === 2027
-      ? explicitYear : (dateYearMatch && Number(dateYearMatch[0]) === 2027 ? 2027 : 2026);
     const yearFields = common.year_fields && typeof common.year_fields === 'object'
       ? common.year_fields : {};
     const kkMaxCol = formatYear === 2027 ? 24 : 23;
@@ -533,7 +638,13 @@ function handleSave_(payload, requestId) {
     kkRow[CONFIG.KK.COL.E - 1] = clean_(common.nomor_surat);
     kkRow[CONFIG.KK.COL.F - 1] = clean_(common.hal);
     kkRow[CONFIG.KK.COL.G - 1] = clean_(common.lampiran) || '-';
-    kkRow[CONFIG.KK.COL.H - 1] = clean_(common.jenis_surat) || 'Disposisi';
+    if (formatYear === 2026) {
+      kkRow[CONFIG.KK.COL.H - 1] = clean_(common.jenis_surat) || 'Disposisi';
+    } else {
+      const jenis = clean_(common.jenis_surat);
+      kkRow[CONFIG.KK.COL.H - 1] =
+        CONFIG.KK.JENIS_SURAT_2027.indexOf(jenis) !== -1 ? jenis : '';
+    }
     kkRow[CONFIG.KK.COL.I - 1] = clean_(common.sifat) || 'Biasa';
     kkRow[CONFIG.KK.COL.K - 1] = kkTingkat;
     kkRow[CONFIG.KK.COL.L - 1] = clean_(common.kategori) || 'Intern';

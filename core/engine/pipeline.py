@@ -8,7 +8,13 @@ from typing import Any, Callable, Dict, Tuple
 from .archive_agent import run_extraction_agent
 from .config import load_settings
 from .drive_fetcher import download_pdf_from_drive, resolve_pdf_name, resolve_pdf_source
-from .jobs import STAGE_ANALYZING, STAGE_DOWNLOADING, STAGE_EXTRACTING, STAGE_VALIDATING, update_job
+from .jobs import (
+    STAGE_ANALYZING,
+    STAGE_DOWNLOADING,
+    STAGE_EXTRACTING,
+    STAGE_VALIDATING,
+    update_job,
+)
 from .llm_adapter import get_last_routing
 from .ocr_processor import classify_low_text_pages, extract_pdf_pages
 from .validator import validate_extraction
@@ -18,7 +24,9 @@ ProgressCallback = Callable[[str, int, str], None]
 logger = logging.getLogger("ocr-arsip.pipeline")
 
 
-def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+def run_pipeline(
+    job: Dict[str, Any], progress: ProgressCallback
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """Jalankan download, OCR, AI, dan validasi. Mengembalikan (result, ocr_meta)."""
     job_id = job["id"]
     settings = load_settings()
@@ -66,7 +74,9 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
     def on_page(page_num: int, total: int, mode: str) -> None:
         pct = 15 + int(40 * page_num / max(1, total))
         mode_label = "OCR scan" if mode == "ocr_scan" else "teks digital"
-        progress(STAGE_EXTRACTING, pct, f"Halaman {page_num} dari {total} ({mode_label})")
+        progress(
+            STAGE_EXTRACTING, pct, f"Halaman {page_num} dari {total} ({mode_label})"
+        )
 
     ocr_result = extract_pdf_pages(pdf_path, on_page=on_page)
     if document_id:
@@ -75,7 +85,11 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
 
             update_document_pages(document_id, int(ocr_result.get("total_pages") or 0))
         except Exception:  # noqa: BLE001
-            logger.warning("Gagal memperbarui jumlah halaman dokumen %s", document_id, exc_info=True)
+            logger.warning(
+                "Gagal memperbarui jumlah halaman dokumen %s",
+                document_id,
+                exc_info=True,
+            )
 
     # Golokkan halaman minim teks via vision bila tersedia; hanya 'scan_buram'
     # yang menurunkan skor OCR. Offline/non-vision fallback aman (flag review).
@@ -93,7 +107,9 @@ def run_pipeline(job: Dict[str, Any], progress: ProgressCallback) -> Tuple[Dict[
 
     routing = get_last_routing() or {}
     if routing.get("status") == "success":
-        ai_detail = f"AI: {routing.get('selected_account')} / {routing.get('selected_model')}"
+        ai_detail = (
+            f"AI: {routing.get('selected_account')} / {routing.get('selected_model')}"
+        )
         if routing.get("fallback_from"):
             ai_detail += f" (fallback dari {routing['fallback_from']})"
         progress(STAGE_ANALYZING, 85, ai_detail)

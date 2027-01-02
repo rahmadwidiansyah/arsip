@@ -108,9 +108,7 @@ def save_client_id(client_id: str, store: Optional[SecretStore] = None) -> None:
     set_secret(SECRET_GOOGLE_CLIENT_ID, _clean(client_id), store=store)
 
 
-def save_client_secret(
-    client_secret: str, store: Optional[SecretStore] = None
-) -> None:
+def save_client_secret(client_secret: str, store: Optional[SecretStore] = None) -> None:
     """Simpan Client secret OAuth di SecretStore (tidak ke settings.json)."""
     set_secret(SECRET_GOOGLE_CLIENT_SECRET, _clean(client_secret), store=store)
 
@@ -138,7 +136,9 @@ def save_tokens(
     except (TypeError, ValueError):
         lifetime = 3600
     set_secret(SECRET_GOOGLE_ACCESS_TOKEN, access, store=store)
-    set_secret(SECRET_GOOGLE_ACCESS_EXPIRES, str(int(time.time()) + lifetime), store=store)
+    set_secret(
+        SECRET_GOOGLE_ACCESS_EXPIRES, str(int(time.time()) + lifetime), store=store
+    )
     refresh = _clean(token_response.get("refresh_token"))
     if refresh:
         set_secret(SECRET_GOOGLE_REFRESH_TOKEN, refresh, store=store)

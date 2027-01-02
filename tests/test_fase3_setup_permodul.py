@@ -14,7 +14,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import openpyxl  # noqa: E402
 
 
-
 def _master_workbook(path: Path) -> None:
     wb = openpyxl.Workbook()
     wb.active.title = "Master Klas JRA SKKAAD"
@@ -158,11 +157,17 @@ class SetupWizardFlowTests(unittest.TestCase):
             skill_file.write_text("Skill awal Fase 3", encoding="utf-8")
 
             # Master belum ada -> status menyebut file belum ditemukan.
-            with patch.object(
-                __import__("core.references", fromlist=["MASTER_XLSX_FILE"]),
-                "MASTER_XLSX_FILE",
-                Path(td) / "master_reference.xlsx",
-            ), patch("ui.pages.module_setup.MASTER_XLSX_FILE", Path(td) / "master_reference.xlsx"):
+            with (
+                patch.object(
+                    __import__("core.references", fromlist=["MASTER_XLSX_FILE"]),
+                    "MASTER_XLSX_FILE",
+                    Path(td) / "master_reference.xlsx",
+                ),
+                patch(
+                    "ui.pages.module_setup.MASTER_XLSX_FILE",
+                    Path(td) / "master_reference.xlsx",
+                ),
+            ):
                 dialog = ModuleSetupDialog("tu")
                 self.addCleanup(dialog.deleteLater)
                 self.assertIn("belum ditemukan", dialog.master_status_label.text())
@@ -215,7 +220,9 @@ class SetupWizardFlowTests(unittest.TestCase):
                 saved = _read_json(settings_file)
                 self.assertEqual(str(saved.get("sekre_no_berkas_terakhir")), "41")
                 self.assertEqual(saved.get("sekre_default_unit"), "Tata Usaha")
-                self.assertEqual(saved.get("sekre_default_lokasi"), "Drive Kesekretariatan")
+                self.assertEqual(
+                    saved.get("sekre_default_lokasi"), "Drive Kesekretariatan"
+                )
                 self.assertEqual(saved.get("sekre_tsv_separator"), ",")
                 self.assertTrue(saved.get("sekre_setup_completed"))
 
@@ -237,9 +244,18 @@ class SetupWizardFlowTests(unittest.TestCase):
             banner = ModuleSetupBanner("tu")
             banner.addCleanup = banner.deleteLater  # type: ignore[attr-defined]
             self.addCleanup(banner.deleteLater)
-            self.assertTrue(banner.isVisibleTo(banner.parent() or banner.window()) or True)
+            self.assertTrue(
+                banner.isVisibleTo(banner.parent() or banner.window()) or True
+            )
             banner.refresh()
             self.assertTrue(banner.isVisible() or banner.isHidden() is False)
+
+            # Sekre tanpa setup wajib tidak menampilkan banner pengingat.
+            sekre_banner = ModuleSetupBanner("sekre")
+            sekre_banner.addCleanup = sekre_banner.deleteLater  # type: ignore[attr-defined]
+            self.addCleanup(sekre_banner.deleteLater)
+            sekre_banner.refresh()
+            self.assertFalse(sekre_banner.isVisibleTo(sekre_banner))
 
             with patch(
                 "core.engine.llm.pool.manager.list_accounts",
@@ -253,14 +269,28 @@ class SetupWizardFlowTests(unittest.TestCase):
                 sekre_page = SekrePage()
                 sekre_page.addCleanup = sekre_page.deleteLater  # type: ignore[attr-defined]
                 self.addCleanup(sekre_page.deleteLater)
-                self.assertTrue(sekre_page.setup_banner.isVisibleTo(sekre_page))
+                # Setup Sekre tidak wajib: banner tidak tampil di tab apa pun.
+                self.assertFalse(sekre_page.setup_banner.isVisibleTo(sekre_page))
+                sekre_page.set_current_tab("review")
+                self.assertFalse(sekre_page.setup_banner.isVisibleTo(sekre_page))
 
             # Tandai selesai -> banner disembunyikan saat refresh.
-            self._write_json(settings_file, {"tu_setup_completed": True, "sekre_setup_completed": True})
+            self._write_json(
+                settings_file,
+                {"tu_setup_completed": True, "sekre_setup_completed": True},
+            )
             tu_page.setup_banner.refresh()
             sekre_page.setup_banner.refresh()
             self.assertFalse(tu_page.setup_banner.isVisibleTo(tu_page))
             self.assertFalse(sekre_page.setup_banner.isVisibleTo(sekre_page))
+
+            # Tab Review menyembunyikan banner TU meski setup belum selesai.
+            self._write_json(settings_file, {"tu_setup_completed": False})
+            tu_page.setup_banner.set_review_mode(False)
+            tu_page.setup_banner.refresh()
+            self.assertTrue(tu_page.setup_banner.isVisibleTo(tu_page))
+            tu_page.set_current_tab("review")
+            self.assertFalse(tu_page.setup_banner.isVisibleTo(tu_page))
 
     def _write_json(self, path: Path, data: dict) -> None:
         import json

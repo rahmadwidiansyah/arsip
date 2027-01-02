@@ -65,7 +65,9 @@ def get_account_api_key(account: Any) -> str:
     return decrypt(raw) if raw else ""
 
 
-def set_account_api_key(account_id: int, plain: str, store: SecretStore | None = None) -> None:
+def set_account_api_key(
+    account_id: int, plain: str, store: SecretStore | None = None
+) -> None:
     if plain:
         set_secret(account_secret_name(int(account_id)), plain, store=store)
     else:

@@ -23,6 +23,7 @@ from .normalizer import (
 def _seed_free_tier(model_id: str) -> str:
     return free_tier_status(variant(model_id), release_channel(model_id)[0])
 
+
 PROVIDER_PRIORITY = {"gemini": 0, "openai_compatible": 1}
 PER_ACCOUNT_QUOTA = {"gemini": 4, "openai_compatible": 4}
 MAX_TOTAL_CANDIDATES = 12
@@ -120,9 +121,15 @@ def resolve() -> Dict[str, Any]:
                 "base_url": "",
                 "models": [
                     {
-                        "model_id": str(settings.get("gemini_model") or "gemini-2.5-flash"),
-                        "display_name": str(settings.get("gemini_model") or "gemini-2.5-flash"),
-                        "free_tier": _seed_free_tier(str(settings.get("gemini_model") or "gemini-2.5-flash")),
+                        "model_id": str(
+                            settings.get("gemini_model") or "gemini-2.5-flash"
+                        ),
+                        "display_name": str(
+                            settings.get("gemini_model") or "gemini-2.5-flash"
+                        ),
+                        "free_tier": _seed_free_tier(
+                            str(settings.get("gemini_model") or "gemini-2.5-flash")
+                        ),
                         "is_eligible": True,
                         "supports_generate": True,
                         "failure_count": 0,
@@ -135,9 +142,14 @@ def resolve() -> Dict[str, Any]:
     has_compatible = any(
         account.get("provider") == "openai_compatible" for account in accounts
     )
-    if not has_compatible and settings.get("openai_base_url") and (
-        settings.get("openai_api_key")
-        or str(settings.get("llm_provider") or "").strip().lower() == "openai_compatible"
+    if (
+        not has_compatible
+        and settings.get("openai_base_url")
+        and (
+            settings.get("openai_api_key")
+            or str(settings.get("llm_provider") or "").strip().lower()
+            == "openai_compatible"
+        )
     ):
         accounts.append(
             {
@@ -145,12 +157,15 @@ def resolve() -> Dict[str, Any]:
                 "provider": "openai_compatible",
                 "alias": "Default (pengaturan)",
                 "priority": 99,
-                "api_key": str(settings.get("openai_api_key") or "").strip() or "not-needed",
+                "api_key": str(settings.get("openai_api_key") or "").strip()
+                or "not-needed",
                 "base_url": str(settings.get("openai_base_url") or ""),
                 "models": [
                     {
                         "model_id": str(settings.get("openai_model") or "gpt-4o-mini"),
-                        "display_name": str(settings.get("openai_model") or "gpt-4o-mini"),
+                        "display_name": str(
+                            settings.get("openai_model") or "gpt-4o-mini"
+                        ),
                         "free_tier": "unknown",
                         "is_eligible": True,
                         "supports_generate": True,
@@ -162,7 +177,14 @@ def resolve() -> Dict[str, Any]:
         )
 
     if not accounts:
-        return {"candidates": [], "skipped": [{"provider": "*", "model": "*", "reason": "tidak ada akun aktif/sehat"}], "method": "none", "routing": routing}
+        return {
+            "candidates": [],
+            "skipped": [
+                {"provider": "*", "model": "*", "reason": "tidak ada akun aktif/sehat"}
+            ],
+            "method": "none",
+            "routing": routing,
+        }
 
     all_rows: List[Dict[str, Any]] = []
     rows: List[Dict[str, Any]] = []
@@ -210,7 +232,9 @@ def resolve() -> Dict[str, Any]:
                 "score": _score(model, provider, priority),
             }
             all_rows.append(candidate_row)
-            if not _passes_free_policy(model.get("free_tier", "unknown"), policy, allow_paid):
+            if not _passes_free_policy(
+                model.get("free_tier", "unknown"), policy, allow_paid
+            ):
                 skipped.append(
                     {
                         "provider": provider,
@@ -244,7 +268,7 @@ def resolve() -> Dict[str, Any]:
         buckets[key] = chosen[:quota]
 
     selected = [row for bucket in buckets.values() for row in bucket]
-    candidates = _interleave(selected)[:min(max_candidates, MAX_TOTAL_CANDIDATES)]
+    candidates = _interleave(selected)[: min(max_candidates, MAX_TOTAL_CANDIDATES)]
 
     if routing["mode"] == "manual" and routing["primary_model"]:
         wanted = [(routing["primary_provider"] or "gemini", routing["primary_model"])]

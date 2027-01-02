@@ -60,7 +60,9 @@ def _patched_sekre_service(testcase: unittest.TestCase):
         patch("modules.sekre.service.SessionLocal", factory),
         patch("modules.sekre.service.init_db", lambda: None),
         patch("modules.sekre.service.load_settings", lambda: dict(settings)),
-        patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
+        patch(
+            "modules.sekre.service.save_settings", lambda s: settings.update(s) or True
+        ),
         patch("core.db.engine", eng),
     ]
     for p in patches:
@@ -134,7 +136,9 @@ class SekreSample1901Tests(unittest.TestCase):
                 },
             ],
         }
-        bundle = service.map_extraction_to_bundle(extraction, source_name=pdf.name, checkboxes=out)
+        bundle = service.map_extraction_to_bundle(
+            extraction, source_name=pdf.name, checkboxes=out
+        )
         self.assertEqual(bundle["agenda_number"], 1901)
         self.assertEqual(bundle["sifat"], "Penting")
         self.assertEqual(
@@ -202,7 +206,9 @@ class SekreSample1900Tests(unittest.TestCase):
                 },
             ],
         }
-        bundle = service.map_extraction_to_bundle(extraction, source_name=pdf.name, checkboxes=out)
+        bundle = service.map_extraction_to_bundle(
+            extraction, source_name=pdf.name, checkboxes=out
+        )
         # Tanggal agenda dari Disposisi (18 Des), bukan 21 Des di blok tanda tangan.
         self.assertEqual(bundle["tanggal_agenda"], "2026-12-18")
         self.assertEqual(bundle["agenda_number"], 1900)

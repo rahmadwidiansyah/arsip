@@ -35,11 +35,15 @@ from .xlsx_exporter import (
 )
 
 
-def build_rows(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str, Dict[str, Any] | None]:
+def build_rows(
+    payload: Dict[str, Any],
+) -> Tuple[List[Dict[str, Any]], str, Dict[str, Any] | None]:
     """Validasi payload, hasilkan baris DB, TSV, dan calon entri Indeks 2."""
     no_berkas_raw = normalize_no_berkas(payload.get("no_berkas"))
     if not no_berkas_raw or not re.match(r"^[0-9]+[A-Z]?$", no_berkas_raw):
-        raise ValueError("Nomor berkas wajib diisi, angka atau angka dengan satu huruf.")
+        raise ValueError(
+            "Nomor berkas wajib diisi, angka atau angka dengan satu huruf."
+        )
 
     kode = normalize_kode_klasifikasi(payload.get("kode_klasifikasi"))
     if not kode:
@@ -88,7 +92,9 @@ def build_rows(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], str, Dict
 
         raw_document_id = payload.get("document_id")
         try:
-            document_id = int(raw_document_id) if raw_document_id not in (None, "") else None
+            document_id = (
+                int(raw_document_id) if raw_document_id not in (None, "") else None
+            )
         except (TypeError, ValueError):
             document_id = None
         row = {
@@ -254,16 +260,18 @@ def write_rows_to_workbook(rows: List[Dict[str, Any]]) -> None:
         ws.cell(r, 11).value = sanitize_xlsx_text(row["unit"])
         ws.cell(r, 12).value = sanitize_xlsx_text(row["location"])
         for column, lookup_column in ((13, 4), (14, 5), (15, 6), (16, 7)):
-            ws.cell(r, column).value = (
-                f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,{lookup_column},FALSE))'
-            )
+            ws.cell(
+                r, column
+            ).value = f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,{lookup_column},FALSE))'
         ws.cell(r, 17).value = (
             int(row["rack"])
             if row["rack"].isdigit()
             else sanitize_xlsx_text(row["rack"])
         )
         ws.cell(r, 18).value = sanitize_xlsx_text(row["box"]) if row["box"] else None
-        ws.cell(r, 19).value = sanitize_xlsx_text(row["folder"]) if row["folder"] else None
+        ws.cell(r, 19).value = (
+            sanitize_xlsx_text(row["folder"]) if row["folder"] else None
+        )
         ws.cell(r, 20).value = (
             sanitize_xlsx_text(row["drive_url"]) if row["drive_url"] else None
         )

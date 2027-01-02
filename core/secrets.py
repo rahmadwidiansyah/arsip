@@ -49,7 +49,12 @@ class SecretStore:
         self.key_path = Path(key_path or SECRET_KEY_PATH)
         self.vault_path = Path(vault_path or SECRET_VAULT_PATH)
         disabled = os.environ.get("OCR_ARSIP_DISABLE_KEYRING", "").strip().lower()
-        self.keyring_enabled = keyring_enabled and disabled not in {"1", "true", "yes", "on"}
+        self.keyring_enabled = keyring_enabled and disabled not in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
 
     def _fernet(self) -> Fernet:
         self.key_path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,10 +90,14 @@ class SecretStore:
 
     def _write_vault(self, items: Dict[str, str]) -> None:
         self.vault_path.parent.mkdir(parents=True, exist_ok=True)
-        plain = json.dumps({"version": 1, "items": items}, ensure_ascii=False).encode("utf-8")
+        plain = json.dumps({"version": 1, "items": items}, ensure_ascii=False).encode(
+            "utf-8"
+        )
         payload = self._fernet().encrypt(plain)
         fd, tmp_name = tempfile.mkstemp(
-            prefix=f".{self.vault_path.name}.", suffix=".tmp", dir=str(self.vault_path.parent)
+            prefix=f".{self.vault_path.name}.",
+            suffix=".tmp",
+            dir=str(self.vault_path.parent),
         )
         try:
             if hasattr(os, "fchmod"):
@@ -130,8 +139,8 @@ class SecretStore:
             import keyring
 
             keyring.delete_password(self.service, name)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Hapus password keyring %s gagal (abaikan): %s", name, exc)
 
     def get(self, name: str) -> str:
         available, value = self._keyring_get(name)

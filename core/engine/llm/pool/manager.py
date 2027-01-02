@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any, Dict, List, Optional
 
@@ -20,20 +21,33 @@ from .health import in_cooldown, reset_account
 from .models import AiAccount, AiModel, AiRouting
 from .normalizer import normalize_compatible
 
+logger = logging.getLogger("ocr-arsip.llm.manager")
+
 VALID_PROVIDERS = {"gemini", "openai_compatible"}
 
 
 def list_accounts() -> List[Dict[str, Any]]:
     with SessionLocal() as session:
         accounts = session.scalars(
-            select(AiAccount).order_by(AiAccount.provider, AiAccount.priority, AiAccount.id)
+            select(AiAccount).order_by(
+                AiAccount.provider, AiAccount.priority, AiAccount.id
+            )
         ).all()
         result = []
         for account in accounts:
-            count = session.scalar(
-                select(func.count(AiModel.id)).where(AiModel.account_id == account.id)
-            ) or 0
-            result.append(account.to_safe_dict(model_count=count, in_cooldown=in_cooldown(account)))
+            count = (
+                session.scalar(
+                    select(func.count(AiModel.id)).where(
+                        AiModel.account_id == account.id
+                    )
+                )
+                or 0
+            )
+            result.append(
+                account.to_safe_dict(
+                    model_count=count, in_cooldown=in_cooldown(account)
+                )
+            )
         return result
 
 
@@ -109,7 +123,9 @@ def create_account(
         try:
             discovery.discover(account_id, force=True)
         except Exception:
-            pass
+            logger.warning(
+                "Discovery model gagal untuk akun %s", account_id, exc_info=True
+            )
     return get_account(account_id)
 
 
@@ -118,9 +134,12 @@ def get_account(account_id: int) -> Dict[str, Any]:
         account = session.get(AiAccount, account_id)
         if account is None:
             raise ValueError("Akun tidak ditemukan.")
-        count = session.scalar(
-            select(func.count(AiModel.id)).where(AiModel.account_id == account.id)
-        ) or 0
+        count = (
+            session.scalar(
+                select(func.count(AiModel.id)).where(AiModel.account_id == account.id)
+            )
+            or 0
+        )
         return account.to_safe_dict(model_count=count, in_cooldown=in_cooldown(account))
 
 
@@ -162,7 +181,11 @@ def update_account(
         try:
             discovery.discover(account_id, force=True)
         except Exception:
-            pass
+            logger.warning(
+                "Discovery model gagal setelah ganti kunci akun %s",
+                account_id,
+                exc_info=True,
+            )
     return get_account(account_id)
 
 
@@ -171,11 +194,14 @@ def delete_account(account_id: int) -> None:
         account = session.get(AiAccount, account_id)
         if account is None:
             raise ValueError("Akun tidak ditemukan.")
-        remaining = session.scalar(
-            select(func.count(AiAccount.id)).where(
-                AiAccount.is_active.is_(True), AiAccount.id != account_id
+        remaining = (
+            session.scalar(
+                select(func.count(AiAccount.id)).where(
+                    AiAccount.is_active.is_(True), AiAccount.id != account_id
+                )
             )
-        ) or 0
+            or 0
+        )
         if remaining == 0:
             raise ValueError("Tidak dapat menghapus satu-satunya akun AI aktif.")
         session.delete(account)
@@ -224,9 +250,21 @@ def test_account(account_id: int, model: Optional[str] = None) -> Dict[str, Any]
         ]
 
     if provider == "gemini" and not api_key:
-        return {"ok": False, "model": "", "latency_ms": None, "error_code": "missing_api_key", "message": "API key belum diisi."}
+        return {
+            "ok": False,
+            "model": "",
+            "latency_ms": None,
+            "error_code": "missing_api_key",
+            "message": "API key belum diisi.",
+        }
     if provider == "openai_compatible" and not base_url:
-        return {"ok": False, "model": "", "latency_ms": None, "error_code": "missing_base_url", "message": "Base URL belum diisi."}
+        return {
+            "ok": False,
+            "model": "",
+            "latency_ms": None,
+            "error_code": "missing_base_url",
+            "message": "Base URL belum diisi.",
+        }
 
     effective_key = api_key or "not-needed"
 
@@ -271,7 +309,13 @@ def test_account(account_id: int, model: Optional[str] = None) -> Dict[str, Any]
                     tested_model.is_enabled = True
                     tested_model.failure_count = 0
                     tested_model.last_error = None
-            return {"ok": True, "model": candidate, "latency_ms": latency, "error_code": None, "message": "Koneksi berhasil."}
+            return {
+                "ok": True,
+                "model": candidate,
+                "latency_ms": latency,
+                "error_code": None,
+                "message": "Koneksi berhasil.",
+            }
         except Exception as exc:
             last_error = str(exc)
 
@@ -281,7 +325,13 @@ def test_account(account_id: int, model: Optional[str] = None) -> Dict[str, Any]
             row.last_tested_at = time.time()
             row.last_test_status = "error"
             row.last_test_message = last_error[:500]
-    return {"ok": False, "model": candidates[0], "latency_ms": None, "error_code": "connection_failed", "message": last_error[:500]}
+    return {
+        "ok": False,
+        "model": candidates[0],
+        "latency_ms": None,
+        "error_code": "connection_failed",
+        "message": last_error[:500],
+    }
 
 
 def get_routing() -> Dict[str, Any]:

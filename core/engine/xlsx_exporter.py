@@ -149,9 +149,7 @@ def _parse_iso_date(iso_str: str, item_no: int) -> datetime.date:
     try:
         return datetime.date(int(parts[0]), int(parts[1]), int(parts[2]))
     except ValueError as exc:
-        raise ValueError(
-            f"Tanggal item ke-{item_no} tidak valid: {text}."
-        ) from exc
+        raise ValueError(f"Tanggal item ke-{item_no} tidak valid: {text}.") from exc
 
 
 def _append_new_index2_to_workbook(
@@ -245,9 +243,7 @@ def append_berkas_to_xlsx(payload: Dict[str, Any]) -> Dict[str, Any]:
     ws = wb[SHEET_ARCHIVE]
 
     for offset in range(len(items)):
-        check_vals = tuple(
-            ws.cell(start_row + offset, c).value for c in range(1, 21)
-        )
+        check_vals = tuple(ws.cell(start_row + offset, c).value for c in range(1, 21))
         if _row_has_payload(check_vals):
             wb.close()
             raise ValueError(
@@ -292,9 +288,9 @@ def append_berkas_to_xlsx(payload: Dict[str, Any]) -> Dict[str, Any]:
         ws.cell(r, 1).value = no_berkas_val if is_first else None
         ws.cell(r, 2).value = sanitize_xlsx_text(kode)
         ws.cell(r, 3).value = f"=MID(B{r},1,8)"
-        ws.cell(r, 4).value = (
-            f'=IF(B{r}="","",VLOOKUP(C{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,2,FALSE))'
-        )
+        ws.cell(
+            r, 4
+        ).value = f'=IF(B{r}="","",VLOOKUP(C{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,2,FALSE))'
         ws.cell(r, 5).value = sanitize_xlsx_text(indeks_2) or None
         ws.cell(r, 6).value = idx + 1
         ws.cell(r, 7).value = sanitize_xlsx_text(uraian_val)
@@ -307,18 +303,18 @@ def append_berkas_to_xlsx(payload: Dict[str, Any]) -> Dict[str, Any]:
         ws.cell(r, 10).value = jumlah_val
         ws.cell(r, 11).value = sanitize_xlsx_text(unit)
         ws.cell(r, 12).value = sanitize_xlsx_text(location)
-        ws.cell(r, 13).value = (
-            f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,4,FALSE))'
-        )
-        ws.cell(r, 14).value = (
-            f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,5,FALSE))'
-        )
-        ws.cell(r, 15).value = (
-            f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,6,FALSE))'
-        )
-        ws.cell(r, 16).value = (
-            f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,7,FALSE))'
-        )
+        ws.cell(
+            r, 13
+        ).value = f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,4,FALSE))'
+        ws.cell(
+            r, 14
+        ).value = f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,5,FALSE))'
+        ws.cell(
+            r, 15
+        ).value = f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,6,FALSE))'
+        ws.cell(
+            r, 16
+        ).value = f'=IF(B{r}="","",VLOOKUP(B{r},\'Master Klas JRA SKKAAD\'!$B$8:$H$1101,7,FALSE))'
         ws.cell(r, 17).value = (
             rack_val if isinstance(rack_val, int) else sanitize_xlsx_text(rack_val)
         )

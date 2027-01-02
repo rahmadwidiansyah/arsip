@@ -11,7 +11,9 @@ from server.config import ServerConfigError
 
 class ServerConfigTests(unittest.TestCase):
     def test_database_url_wajib_postgresql(self) -> None:
-        with patch.dict("os.environ", {"OCR_ARSIP_SERVER_DATABASE_URL": ""}, clear=False):
+        with patch.dict(
+            "os.environ", {"OCR_ARSIP_SERVER_DATABASE_URL": ""}, clear=False
+        ):
             with self.assertRaises(ServerConfigError):
                 config.database_url()
 
@@ -41,7 +43,9 @@ class ServerConfigTests(unittest.TestCase):
             self.assertTrue(config.database_url().startswith("sqlite"))
 
     def test_secret_key_minimal_32_karakter(self) -> None:
-        with patch.dict("os.environ", {"OCR_ARSIP_SERVER_SECRET_KEY": "terlalu-pendek"}):
+        with patch.dict(
+            "os.environ", {"OCR_ARSIP_SERVER_SECRET_KEY": "terlalu-pendek"}
+        ):
             with self.assertRaises(ServerConfigError):
                 config.secret_key()
         with patch.dict("os.environ", {"OCR_ARSIP_SERVER_SECRET_KEY": "k" * 32}):

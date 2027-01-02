@@ -24,7 +24,10 @@ class SekreJob(ServerBase):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     division_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("divisions.id", ondelete="RESTRICT"), nullable=False, index=True
+        Integer,
+        ForeignKey("divisions.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
     )
     uploaded_by: Mapped[int] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True

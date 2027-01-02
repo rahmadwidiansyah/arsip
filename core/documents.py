@@ -46,7 +46,9 @@ class Document(Base):
     sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
     original_name: Mapped[str] = mapped_column(String(512), default="", nullable=False)
     relative_path: Mapped[str] = mapped_column(String(512), default="", nullable=False)
-    source_type: Mapped[str] = mapped_column(String(32), default="local", nullable=False)
+    source_type: Mapped[str] = mapped_column(
+        String(32), default="local", nullable=False
+    )
     source_url: Mapped[str] = mapped_column(Text, default="", nullable=False)
     size: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     pages: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -113,7 +115,9 @@ def default_session_factory() -> Callable[..., Any]:
     if core_db.engine is not _ORIGINAL_CORE_ENGINE:
         from sqlalchemy.orm import sessionmaker
 
-        return sessionmaker(bind=core_db.engine, autoflush=False, expire_on_commit=False)
+        return sessionmaker(
+            bind=core_db.engine, autoflush=False, expire_on_commit=False
+        )
     base = core_db.SessionLocal
     for module_name in ("core.engine.jobs", "modules.sekre.service"):
         module = sys.modules.get(module_name)
@@ -220,7 +224,9 @@ def _relative_for_sha(sha256: str) -> str:
     return f"documents/{sha256}.pdf"
 
 
-def _resolve_relative_path(relative_path: str, documents_dir: Optional[Path] = None) -> Optional[Path]:
+def _resolve_relative_path(
+    relative_path: str, documents_dir: Optional[Path] = None
+) -> Optional[Path]:
     rel = str(relative_path or "").strip().replace("\\", "/")
     if not rel or rel.startswith("/") or rel.startswith("~"):
         return None
@@ -287,7 +293,9 @@ def _register_document(
                 not doc.original_name or doc.original_name == "Dokumen hilang"
             ):
                 doc.original_name = original_name
-            if source_type and (not doc.source_type or doc.source_type == SOURCE_UNKNOWN):
+            if source_type and (
+                not doc.source_type or doc.source_type == SOURCE_UNKNOWN
+            ):
                 doc.source_type = source_type
             if source_url and not doc.source_url:
                 doc.source_url = source_url
@@ -474,11 +482,15 @@ def redownload_document(
         url = (drive_url or doc.source_url or "").strip()
         original_name = doc.original_name or ""
         if not url.lower().startswith("http"):
-            raise ValueError("Dokumen ini tidak memiliki tautan Google Drive untuk diunduh ulang.")
+            raise ValueError(
+                "Dokumen ini tidak memiliki tautan Google Drive untuk diunduh ulang."
+            )
 
     from core.engine.drive_fetcher import download_pdf_from_drive, resolve_pdf_name
 
-    pdf_path, file_id, canonical_url = download_pdf_from_drive(url, force_redownload=True)
+    pdf_path, file_id, canonical_url = download_pdf_from_drive(
+        url, force_redownload=True
+    )
     name = resolve_pdf_name(file_id, canonical_url) or original_name or f"{file_id}.pdf"
     return update_document_from_file(
         int(document_id),
@@ -517,7 +529,10 @@ def _missing_message(
             "Data lama ini tidak mencatat lokasi file asli."
         )
     if can_redownload:
-        return reason + " Tautkan ulang file dari komputer atau unduh ulang dari Google Drive."
+        return (
+            reason
+            + " Tautkan ulang file dari komputer atau unduh ulang dari Google Drive."
+        )
     return reason + " Tautkan ulang file dari komputer untuk membuka pratinjau kembali."
 
 
@@ -678,7 +693,11 @@ def migrate_legacy_documents(
     """Buat dokumen permanen untuk data lama; tandai hilang bila cache tak ada."""
     factory = _factory(session_factory)
     cache = _resolve_cache_dir(cache_dir)
-    docs_dir = Path(documents_dir) if documents_dir is not None else _storage_documents_dir_from_cache(cache)
+    docs_dir = (
+        Path(documents_dir)
+        if documents_dir is not None
+        else _storage_documents_dir_from_cache(cache)
+    )
 
     from core.engine.jobs import DibRow, Job, ReviewCorrection
     from core.sekre_models import SekreBundle
@@ -722,13 +741,21 @@ def migrate_legacy_documents(
                 "drive_url": job.drive_url or "",
                 "name": job.name or "",
             }
-            for job in session.scalars(select(Job).where(Job.document_id.is_(None))).all()
+            for job in session.scalars(
+                select(Job).where(Job.document_id.is_(None))
+            ).all()
         ]
     for item in legacy_jobs:
         source = item["drive_url"]
         file_id = str(item["file_id"] or "") or _cache_file_id_from_link(source)
-        source_type = SOURCE_DRIVE if source.lower().startswith("http") else (
-            SOURCE_LOCAL if source.lower().startswith("local://") or file_id.startswith("local-") else SOURCE_UNKNOWN
+        source_type = (
+            SOURCE_DRIVE
+            if source.lower().startswith("http")
+            else (
+                SOURCE_LOCAL
+                if source.lower().startswith("local://") or file_id.startswith("local-")
+                else SOURCE_UNKNOWN
+            )
         )
         doc_id, _miss = _store_or_missing(
             file_id=file_id,
@@ -773,9 +800,9 @@ def migrate_legacy_documents(
             file_id=file_id,
             link="",
             original_name=item["name"],
-            source_type=SOURCE_LOCAL if file_id.startswith("local-") else (
-                SOURCE_DRIVE if file_id else SOURCE_UNKNOWN
-            ),
+            source_type=SOURCE_LOCAL
+            if file_id.startswith("local-")
+            else (SOURCE_DRIVE if file_id else SOURCE_UNKNOWN),
         )
         with factory.begin() as session:
             corr = session.get(ReviewCorrection, item["id"])
@@ -790,7 +817,9 @@ def migrate_legacy_documents(
                 "job_id": row.job_id or "",
                 "drive_url": row.drive_url or "",
             }
-            for row in session.scalars(select(DibRow).where(DibRow.document_id.is_(None))).all()
+            for row in session.scalars(
+                select(DibRow).where(DibRow.document_id.is_(None))
+            ).all()
         ]
         job_docs = {
             jid: did
@@ -816,8 +845,10 @@ def migrate_legacy_documents(
             continue
         link = item["drive_url"]
         file_id = _cache_file_id_from_link(link)
-        source_type = SOURCE_DRIVE if link.lower().startswith("http") else (
-            SOURCE_LOCAL if file_id else SOURCE_UNKNOWN
+        source_type = (
+            SOURCE_DRIVE
+            if link.lower().startswith("http")
+            else (SOURCE_LOCAL if file_id else SOURCE_UNKNOWN)
         )
         doc_id, _miss = _store_or_missing(
             file_id=file_id,

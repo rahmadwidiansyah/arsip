@@ -29,14 +29,18 @@ def load_document_into_viewer(
         if resolution.get("ok") and resolution.get("path"):
             viewer.load_pdf(
                 Path(resolution["path"]),
-                on_redownload=on_redownload if resolution.get("can_redownload") else None,
+                on_redownload=on_redownload
+                if resolution.get("can_redownload")
+                else None,
                 on_relink=on_relink if resolution.get("can_relink") else None,
             )
         else:
             viewer.load_pdf(
                 None,
                 missing_hint=str(resolution.get("message") or fallback_missing_hint),
-                on_redownload=on_redownload if resolution.get("can_redownload") else None,
+                on_redownload=on_redownload
+                if resolution.get("can_redownload")
+                else None,
                 on_relink=on_relink if resolution.get("can_relink") else None,
             )
         return resolution

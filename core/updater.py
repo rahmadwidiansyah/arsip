@@ -140,7 +140,9 @@ def _deb_arch(machine: Optional[str] = None) -> str:
         return "amd64"
     if value in {"aarch64", "arm64"}:
         return "arm64"
-    raise RuntimeError(f"Arsitektur tidak didukung untuk paket .deb: {value or 'tidak diketahui'}")
+    raise RuntimeError(
+        f"Arsitektur tidak didukung untuk paket .deb: {value or 'tidak diketahui'}"
+    )
 
 
 def _version_key(version: str) -> tuple[int, ...]:
@@ -173,7 +175,9 @@ def _fetch_latest_release_payload() -> dict:
 def _fetch_text(url: str) -> str:
     import httpx
 
-    response = httpx.get(url, headers=_HTTP_HEADERS, timeout=30.0, follow_redirects=True)
+    response = httpx.get(
+        url, headers=_HTTP_HEADERS, timeout=30.0, follow_redirects=True
+    )
     response.raise_for_status()
     return response.text
 
@@ -249,13 +253,18 @@ def _get_latest_deb_release() -> _DebRelease:
             (
                 item
                 for item in assets
-                if _name(item).startswith("ocr-arsip_") and _name(item).endswith(f"_{arch}.deb")
+                if _name(item).startswith("ocr-arsip_")
+                and _name(item).endswith(f"_{arch}.deb")
             ),
             None,
         )
     if asset is None:
-        raise RuntimeError(f"Aset .deb untuk arsitektur {arch} tidak ditemukan di rilis {tag}.")
-    checksum_asset = next((item for item in assets if _name(item) == DEB_CHECKSUM_ASSET), None)
+        raise RuntimeError(
+            f"Aset .deb untuk arsitektur {arch} tidak ditemukan di rilis {tag}."
+        )
+    checksum_asset = next(
+        (item for item in assets if _name(item) == DEB_CHECKSUM_ASSET), None
+    )
     if checksum_asset is None:
         raise RuntimeError(f"Aset {DEB_CHECKSUM_ASSET} tidak ditemukan di rilis {tag}.")
 
@@ -414,7 +423,9 @@ def _download_deb_update(
     checksum_text = _fetch_text(release.checksum_url)
     expected = _parse_checksum(checksum_text, release.asset_name)
     if not expected:
-        raise RuntimeError(f"Checksum untuk {release.asset_name} tidak ditemukan di {DEB_CHECKSUM_ASSET}.")
+        raise RuntimeError(
+            f"Checksum untuk {release.asset_name} tidak ditemukan di {DEB_CHECKSUM_ASSET}."
+        )
 
     from core.paths import CACHE_DIR
 
@@ -486,7 +497,9 @@ def download_updates(progress_callback: Optional[Callable[[int], None]] = None) 
     _pending_installer_path = destination
     _report(100)
     return {
-        "package_format": "windows-installer" if sys.platform == "win32" else "appimage",
+        "package_format": "windows-installer"
+        if sys.platform == "win32"
+        else "appimage",
         "path": str(destination),
         "version": release.version,
     }
@@ -519,7 +532,9 @@ def _apply_deb_and_restart(restart_args: Optional[list] = None) -> None:
     global _pending_deb_path
     path = _pending_deb_path
     if path is None or not Path(path).is_file():
-        raise RuntimeError("Tidak ada pembaruan .deb yang sudah diunduh dan diverifikasi.")
+        raise RuntimeError(
+            "Tidak ada pembaruan .deb yang sudah diunduh dan diverifikasi."
+        )
 
     command = _deb_install_command(Path(path))
     try:
@@ -565,7 +580,9 @@ def apply_and_restart(restart_args: Optional[list] = None) -> None:
             if candidate.exists():
                 candidate.unlink()
             shutil.copy2(path, candidate)
-            candidate.chmod(candidate.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            candidate.chmod(
+                candidate.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+            )
             os.replace(candidate, current)
             args = [str(current)] + list(restart_args if restart_args else sys.argv[1:])
             subprocess.Popen(args, cwd=str(current.parent), close_fds=True)

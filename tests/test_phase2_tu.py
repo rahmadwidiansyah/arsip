@@ -92,15 +92,37 @@ class TuLocalPdfAndBatchTests(unittest.TestCase):
         def fake_progress(stage, pct, detail):
             return None
 
-        with patch("core.engine.pipeline.download_pdf_from_drive", side_effect=AssertionError("download tidak boleh dipanggil")):
-            with patch("core.engine.pipeline.resolve_pdf_name", return_value="sample.pdf"):
+        with patch(
+            "core.engine.pipeline.download_pdf_from_drive",
+            side_effect=AssertionError("download tidak boleh dipanggil"),
+        ):
+            with patch(
+                "core.engine.pipeline.resolve_pdf_name", return_value="sample.pdf"
+            ):
                 with patch("core.engine.pipeline.load_settings", return_value={}):
-                    with patch("core.engine.pipeline.extract_pdf_pages", return_value={
-                        "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
-                        "ocr_quality_score": 0.98, "full_text": "x", "pages_meta": [],
-                    }):
-                        with patch("core.engine.pipeline.run_extraction_agent", return_value={"items": [], "no_berkas": "1"}):
-                            with patch("core.engine.pipeline.validate_extraction", return_value={"items": [], "no_berkas": "1", "review_flags": []}):
+                    with patch(
+                        "core.engine.pipeline.extract_pdf_pages",
+                        return_value={
+                            "total_pages": 1,
+                            "scan_pages": 0,
+                            "low_text_pages": 0,
+                            "ocr_quality_score": 0.98,
+                            "full_text": "x",
+                            "pages_meta": [],
+                        },
+                    ):
+                        with patch(
+                            "core.engine.pipeline.run_extraction_agent",
+                            return_value={"items": [], "no_berkas": "1"},
+                        ):
+                            with patch(
+                                "core.engine.pipeline.validate_extraction",
+                                return_value={
+                                    "items": [],
+                                    "no_berkas": "1",
+                                    "review_flags": [],
+                                },
+                            ):
                                 result, meta = run_pipeline(job, fake_progress)
         self.assertEqual(meta["file_id"], job["file_id"])
         self.assertTrue(meta["drive_url"].startswith("local://"))
@@ -190,13 +212,20 @@ class TuServiceCharacterizationTests(unittest.TestCase):
             patch("core.engine.xlsx_exporter.ensure_master_exists", return_value=None),
             patch("core.engine.master_loader.MASTER_XLSX_FILE", real_master),
             patch("core.engine.config.OUTPUT_XLSX_FILE", output),
-            patch("core.engine.dib_export.load_master_data", wraps=__import__("core.engine.master_loader", fromlist=["load_master_data"]).load_master_data),
+            patch(
+                "core.engine.dib_export.load_master_data",
+                wraps=__import__(
+                    "core.engine.master_loader", fromlist=["load_master_data"]
+                ).load_master_data,
+            ),
         ]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
 
-        job = service.create_job("https://drive.google.com/file/d/abc123DEF45ghij/view", name="Tes TU")
+        job = service.create_job(
+            "https://drive.google.com/file/d/abc123DEF45ghij/view", name="Tes TU"
+        )
         self.assertEqual(job["status"], STATUS_QUEUED)
 
         claimed = service.claim_next_job()

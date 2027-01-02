@@ -172,7 +172,11 @@ class NewJobDialog(QDialog):
         module: str = "tu",
     ) -> None:
         super().__init__(parent)
-        self.module = job_service.normalize_module(module) if hasattr(job_service, "normalize_module") else str(module or "tu").strip().lower()
+        self.module = (
+            job_service.normalize_module(module)
+            if hasattr(job_service, "normalize_module")
+            else str(module or "tu").strip().lower()
+        )
         self.setWindowTitle(MODULE_TITLES.get(self.module, "Tugas Baru"))
         self.setModal(True)
         self.setMinimumSize(720, 540)
@@ -208,7 +212,7 @@ class NewJobDialog(QDialog):
         paste_btn.setProperty("role", "secondary")
         paste_btn.clicked.connect(self.paste_links_dialog)
         add_row_btn = QPushButton("Tambah baris")
-        add_row_btn.setProperty("role", "secondary")
+        add_row_btn.setProperty("role", "success")
         add_row_btn.clicked.connect(self.add_drive_row)
         drive_header.addWidget(title)
         drive_header.addStretch(1)
@@ -225,7 +229,7 @@ class NewJobDialog(QDialog):
         self._rows_layout.setSpacing(8)
         self._rows_layout.addStretch(1)
         self._empty_rows_label = QLabel(
-            "Belum ada tautan Google Drive.\nTempel tautan atau klik \"Tambah baris\"."
+            'Belum ada tautan Google Drive.\nTempel tautan atau klik "Tambah baris".'
         )
         self._empty_rows_label.setProperty("helper", True)
         self._empty_rows_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -277,7 +281,7 @@ class NewJobDialog(QDialog):
 
         nav = QHBoxLayout()
         cancel = QPushButton("Batal")
-        cancel.setProperty("role", "ghost")
+        cancel.setProperty("role", "warning")
         cancel.clicked.connect(self.reject)
         self._next_btn = QPushButton("Buat Tugas")
         self._next_btn.setProperty("role", "primary")
@@ -318,7 +322,9 @@ class NewJobDialog(QDialog):
             return
         row = _DriveRow(len(self._rows))
         row.remove_requested = lambda r=row: self.remove_drive_row(r)
-        row.remove_button.clicked.connect(lambda _checked=False, r=row: self.remove_drive_row(r))
+        row.remove_button.clicked.connect(
+            lambda _checked=False, r=row: self.remove_drive_row(r)
+        )
         row.url_edit.textChanged.connect(
             lambda text, r=row: self._on_row_url_changed(r, text)
         )
@@ -441,7 +447,11 @@ class NewJobDialog(QDialog):
                     self._distributing_links = False
                 for link in links[1:]:
                     target = next(
-                        (r for r in self._rows if r is not row and not r.url_edit.text().strip()),
+                        (
+                            r
+                            for r in self._rows
+                            if r is not row and not r.url_edit.text().strip()
+                        ),
                         None,
                     )
                     if target is None:
@@ -529,11 +539,7 @@ class NewJobDialog(QDialog):
             else:
                 row.set_error("")
 
-        duplicates = [
-            item
-            for item in validations
-            if item.get("duplicate")
-        ]
+        duplicates = [item for item in validations if item.get("duplicate")]
         if duplicates:
             labels: List[str] = []
             for item in duplicates:
@@ -552,7 +558,9 @@ class NewJobDialog(QDialog):
         else:
             invalid_summary = self._validation_error_summary(validations)
             non_duplicate_errors = [
-                item for item in validations if not item.get("valid") and not item.get("duplicate")
+                item
+                for item in validations
+                if not item.get("valid") and not item.get("duplicate")
             ]
             error_lines: List[str] = list(self._local_errors)
             if non_duplicate_errors and invalid_summary:
@@ -566,9 +574,7 @@ class NewJobDialog(QDialog):
         # Baris duplikat tidak lagi memblokir: baris itu dilewati saat membuat
         # tugas, baris valid lainnya tetap diproses.
         self._next_btn.setEnabled(
-            has_input
-            and len(entries) <= MAX_BATCH_ITEMS
-            and has_valid
+            has_input and len(entries) <= MAX_BATCH_ITEMS and has_valid
         )
         return validations
 
@@ -641,9 +647,7 @@ class NewJobDialog(QDialog):
                     f"Baris {int(item.get('index', 0)) + 1}: {item.get('error') or 'gagal'}"
                     for item in others[:4]
                 ]
-                lines.append(
-                    f"{len(others)} baris gagal:\n" + "\n".join(error_lines)
-                )
+                lines.append(f"{len(others)} baris gagal:\n" + "\n".join(error_lines))
             self._show_error(f"{len(jobs)} tugas dibuat.\n" + "\n".join(lines))
         return bool(jobs)
 

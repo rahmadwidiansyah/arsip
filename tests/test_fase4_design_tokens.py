@@ -155,7 +155,9 @@ class TableAndPaginationTests(unittest.TestCase):
         self.assertEqual(pager.page(), 1)
         self.assertEqual(pager.total_pages(), 1)
 
-    def test_tabel_tugas_memakai_tinggi_baris_52_dan_bisa_difokus_keyboard(self) -> None:
+    def test_tabel_tugas_memakai_tinggi_baris_52_dan_bisa_difokus_keyboard(
+        self,
+    ) -> None:
         from PySide6.QtCore import Qt
 
         from ui.pages.sekre.tasks_tab import SekreTasksTab
@@ -182,9 +184,7 @@ class TableAndPaginationTests(unittest.TestCase):
             self.assertEqual(
                 sekre_tab.tasks_table.verticalHeader().defaultSectionSize(), ROW_HEIGHT
             )
-            self.assertNotEqual(
-                tu_tab.jobs_table.focusPolicy(), Qt.FocusPolicy.NoFocus
-            )
+            self.assertNotEqual(tu_tab.jobs_table.focusPolicy(), Qt.FocusPolicy.NoFocus)
             self.assertNotEqual(
                 sekre_tab.tasks_table.focusPolicy(), Qt.FocusPolicy.NoFocus
             )

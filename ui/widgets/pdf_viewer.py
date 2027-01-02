@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -29,6 +30,8 @@ WHEEL_ZOOM_STEP = 1.15
 READABLE_ZOOM = 1.75
 FIT_BASE = 1.0
 _CANVAS_PAD = 16
+
+logger = logging.getLogger("ocr-arsip.ui.pdf_viewer")
 
 
 class _PdfCanvas(QLabel):
@@ -153,7 +156,9 @@ class PdfViewerWidget(QWidget):
 
         self._page_label = QLabel("/ -")
         self._page_label.setObjectName("pdfMeta")
-        self._page_label.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
+        self._page_label.setAlignment(
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+        )
         self._page_label.setMinimumWidth(24)
 
         self._btn_next = QPushButton("")
@@ -234,6 +239,26 @@ class PdfViewerWidget(QWidget):
         self._btn_redownload.clicked.connect(self._on_redownload_clicked)
         self._btn_redownload.setVisible(False)
         bar.addWidget(self._btn_redownload)
+
+        # Kontrol halaman & zoom disembunyikan (bukan sekadar disable) saat
+        # tidak ada dokumen, agar toolbar kosong tidak membingungkan.
+        self._page_controls = [
+            self._btn_prev,
+            self._page_input,
+            self._page_label,
+            self._btn_next,
+            self._btn_zoom_out,
+            self._zoom_label,
+            self._btn_zoom_in,
+            self._btn_fit_width,
+            self._btn_fit,
+            self._btn_rotate,
+        ]
+        self._page_dividers = [
+            widget
+            for widget in toolbar.findChildren(QFrame)
+            if widget.objectName() == "pdfDivider"
+        ]
 
         self._refresh_toolbar_icons()
         layout.addWidget(toolbar)
@@ -455,7 +480,11 @@ class PdfViewerWidget(QWidget):
         if avail_w <= 0 or avail_h <= 0:
             return FIT_BASE
         rect = self._doc[self._page - 1].rect
-        page_w, page_h = (rect.height, rect.width) if self._rotation in {90, 270} else (rect.width, rect.height)
+        page_w, page_h = (
+            (rect.height, rect.width)
+            if self._rotation in {90, 270}
+            else (rect.width, rect.height)
+        )
         if page_w <= 0 or page_h <= 0:
             return FIT_BASE
         if mode == "width":
@@ -490,7 +519,7 @@ class PdfViewerWidget(QWidget):
             try:
                 self._doc.close()
             except Exception:  # noqa: BLE001
-                pass
+                logger.debug("Gagal menutup dokumen PDF", exc_info=True)
             self._doc = None
         self._page = 0
         self._zoom = FIT_BASE
@@ -510,23 +539,49 @@ class PdfViewerWidget(QWidget):
             btn.setIcon(make_icon(icon_name, color, 15))
             btn.setIconSize(icon_size)
 
-        apply(self._btn_prev, "chevron_left", ink if self._btn_prev.isEnabled() else disabled)
-        apply(self._btn_next, "chevron_right", ink if self._btn_next.isEnabled() else disabled)
-        apply(self._btn_zoom_out, "minus", ink if self._btn_zoom_out.isEnabled() else disabled)
-        apply(self._btn_zoom_in, "plus", ink if self._btn_zoom_in.isEnabled() else disabled)
-        apply(self._btn_rotate, "rotate_cw", ink if self._btn_rotate.isEnabled() else disabled)
+        apply(
+            self._btn_prev,
+            "chevron_left",
+            ink if self._btn_prev.isEnabled() else disabled,
+        )
+        apply(
+            self._btn_next,
+            "chevron_right",
+            ink if self._btn_next.isEnabled() else disabled,
+        )
+        apply(
+            self._btn_zoom_out,
+            "minus",
+            ink if self._btn_zoom_out.isEnabled() else disabled,
+        )
+        apply(
+            self._btn_zoom_in,
+            "plus",
+            ink if self._btn_zoom_in.isEnabled() else disabled,
+        )
+        apply(
+            self._btn_rotate,
+            "rotate_cw",
+            ink if self._btn_rotate.isEnabled() else disabled,
+        )
 
-        fit_w_active = self._btn_fit_width.isChecked() and self._btn_fit_width.isEnabled()
+        fit_w_active = (
+            self._btn_fit_width.isChecked() and self._btn_fit_width.isEnabled()
+        )
         fit_p_active = self._btn_fit.isChecked() and self._btn_fit.isEnabled()
         apply(
             self._btn_fit_width,
             "fit_width",
-            accent if fit_w_active else (muted if self._btn_fit_width.isEnabled() else disabled),
+            accent
+            if fit_w_active
+            else (muted if self._btn_fit_width.isEnabled() else disabled),
         )
         apply(
             self._btn_fit,
             "fit_page",
-            accent if fit_p_active else (muted if self._btn_fit.isEnabled() else disabled),
+            accent
+            if fit_p_active
+            else (muted if self._btn_fit.isEnabled() else disabled),
         )
         apply(
             self._btn_redownload,
@@ -541,6 +596,10 @@ class PdfViewerWidget(QWidget):
 
     def _render(self) -> None:
         has_doc = self.has_document()
+        for widget in getattr(self, "_page_controls", []):
+            widget.setVisible(has_doc)
+        for divider in getattr(self, "_page_dividers", []):
+            divider.setVisible(has_doc)
         self._btn_prev.setEnabled(has_doc and self._page > 1)
         self._btn_next.setEnabled(has_doc and self._page < self.page_count())
         self._page_input.setEnabled(has_doc)
@@ -548,8 +607,12 @@ class PdfViewerWidget(QWidget):
         self._btn_zoom_out.setEnabled(has_doc)
         self._btn_fit.setEnabled(has_doc)
         self._btn_fit_width.setEnabled(has_doc)
-        self._btn_fit.setChecked(has_doc and self._fit_mode and self._fit_kind == "page")
-        self._btn_fit_width.setChecked(has_doc and self._fit_mode and self._fit_kind == "width")
+        self._btn_fit.setChecked(
+            has_doc and self._fit_mode and self._fit_kind == "page"
+        )
+        self._btn_fit_width.setChecked(
+            has_doc and self._fit_mode and self._fit_kind == "width"
+        )
         self._btn_rotate.setEnabled(has_doc)
         self._btn_redownload.setVisible(self._redownload is not None)
         self._btn_redownload.setEnabled(self._redownload is not None)
@@ -565,7 +628,9 @@ class PdfViewerWidget(QWidget):
             self._page_label.setText("/ -")
             self._zoom_label.setText("-")
             self._canvas.setPixmap(QPixmap())
-            self._canvas.setText(self._missing or "Pilih tugas untuk menampilkan pratinjau PDF")
+            self._canvas.setText(
+                self._missing or "Pilih tugas untuk menampilkan pratinjau PDF"
+            )
             return
 
         total = self._doc.page_count  # type: ignore[union-attr]
@@ -577,10 +642,16 @@ class PdfViewerWidget(QWidget):
         try:
             page = self._doc[self._page - 1]  # type: ignore[index]
             dpr = max(1.0, float(self.devicePixelRatioF() or 1.0))
-            matrix = pymupdf.Matrix(self._zoom * dpr, self._zoom * dpr).prerotate(self._rotation)
+            matrix = pymupdf.Matrix(self._zoom * dpr, self._zoom * dpr).prerotate(
+                self._rotation
+            )
             pix = page.get_pixmap(matrix=matrix, alpha=False)
             image = QImage(
-                pix.samples, pix.width, pix.height, pix.stride, QImage.Format.Format_RGB888
+                pix.samples,
+                pix.width,
+                pix.height,
+                pix.stride,
+                QImage.Format.Format_RGB888,
             ).copy()
             pixmap = QPixmap.fromImage(image)
             pixmap.setDevicePixelRatio(dpr)

@@ -28,7 +28,9 @@ class SkillStoreTest(unittest.TestCase):
         self.default.write_text(ORIGINAL_SKILL, encoding="utf-8")
 
         self.patch_active = patch.object(skills_store, "SKILL_FILE", self.active)
-        self.patch_default = patch.object(skills_store, "DEFAULT_SKILL_FILE", self.default)
+        self.patch_default = patch.object(
+            skills_store, "DEFAULT_SKILL_FILE", self.default
+        )
         self.patch_active.start()
         self.patch_default.start()
 

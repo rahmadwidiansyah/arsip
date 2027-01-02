@@ -60,7 +60,11 @@ def classify_category(model_id: str, methods: List[str]) -> str:
         return CAT_EMBEDDING
     if "imagen" in lower or ("image" in lower and "generatecontent" not in normalized):
         return CAT_IMAGE
-    if "tts" in lower or "text-to-speech" in lower or ("speech" in lower and "generatecontent" not in normalized):
+    if (
+        "tts" in lower
+        or "text-to-speech" in lower
+        or ("speech" in lower and "generatecontent" not in normalized)
+    ):
         return CAT_TTS
     if "live" in lower and "generatecontent" not in normalized:
         return CAT_LIVE
@@ -89,7 +93,9 @@ def normalize_gemini(raw: Dict[str, Any]) -> Dict[str, Any]:
     name = str(raw.get("name") or "")
     model_id = name.split("/", 1)[1] if "/" in name else name
     methods = [str(m) for m in (raw.get("supportedGenerationMethods") or [])]
-    supports_generate = any(m.lower().replace("_", "") == "generatecontent" for m in methods)
+    supports_generate = any(
+        m.lower().replace("_", "") == "generatecontent" for m in methods
+    )
     channel, is_preview, is_experimental, is_latest = release_channel(model_id)
     category = classify_category(model_id, methods)
     variant_name = variant(model_id)
@@ -116,7 +122,9 @@ def normalize_gemini(raw: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def normalize_compatible(model_id: str, provider: str = "openai_compatible") -> Dict[str, Any]:
+def normalize_compatible(
+    model_id: str, provider: str = "openai_compatible"
+) -> Dict[str, Any]:
     model_id = model_id.strip()
     lower = model_id.lower()
     unsupported = ("embed", "imagen", "tts", "whisper", "dall-e", "live")

@@ -87,9 +87,7 @@ class GoogleConnectionCard(QFrame):
         client_lbl = QLabel("OAuth Client ID (Desktop app)")
         client_lbl.setProperty("fieldLabel", True)
         self.google_client_edit = QLineEdit()
-        self.google_client_edit.setPlaceholderText(
-            "xxxxx.apps.googleusercontent.com"
-        )
+        self.google_client_edit.setPlaceholderText("xxxxx.apps.googleusercontent.com")
         self.google_client_edit.textChanged.connect(self._update_google_gating)
         credentials_layout.addWidget(client_lbl)
         credentials_layout.addWidget(self.google_client_edit)

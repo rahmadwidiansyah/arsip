@@ -69,7 +69,11 @@ class DuplicateSkipTests(unittest.TestCase):
                 captured.extend(entries)
                 # Tiru layanan: entri duplikat gagal dengan tanda duplicate.
                 self.last_batch_errors = [
-                    {"index": 1, "error": "Duplikat tautan dengan baris 1.", "duplicate": True}
+                    {
+                        "index": 1,
+                        "error": "Duplikat tautan dengan baris 1.",
+                        "duplicate": True,
+                    }
                 ]
                 self.last_batch_results = []
                 return [
@@ -77,11 +81,15 @@ class DuplicateSkipTests(unittest.TestCase):
                     {"id": "b", "module": "sekre"},
                 ]
 
-        with patch("ui.widgets.new_job_dialog._service_for_module", return_value=FakeService()):
+        with patch(
+            "ui.widgets.new_job_dialog._service_for_module", return_value=FakeService()
+        ):
             ok = dialog._create_jobs()
 
         self.assertTrue(ok, "baris valid harus tetap dibuat")
-        self.assertEqual(len(captured), 3, "semua entri dikirim; layanan yang memfilter")
+        self.assertEqual(
+            len(captured), 3, "semua entri dikirim; layanan yang memfilter"
+        )
         self.assertIn("tugas dibuat", dialog.error_label.text())
         self.assertIn("duplikat dilewati", dialog.error_label.text())
 

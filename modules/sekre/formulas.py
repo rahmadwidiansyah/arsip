@@ -70,9 +70,7 @@ def build_dib_formulas(
         c_blank = f"MID({c_ref}{s}1{s}0)"
 
         def flex_lookup(key: str, col_index: int, blank: str) -> str:
-            return (
-                f"=IFERROR(VLOOKUP({key}{s}{master}{s}{col_index}{s}0){s}{blank})"
-            )
+            return f"=IFERROR(VLOOKUP({key}{s}{master}{s}{col_index}{s}0){s}{blank})"
 
         return {
             "C": f"=MID({b_ref}{s}1{s}8)",
@@ -90,7 +88,7 @@ def build_dib_formulas(
     def lookup(key: str, col_index: int) -> str:
         return (
             f'=IF({key}=""{s}""{s}IFERROR(VLOOKUP({key}{s}{master}{s}'
-            f"{col_index}{s}FALSE){s}\"\"))"
+            f'{col_index}{s}FALSE){s}""))'
         )
 
     return {

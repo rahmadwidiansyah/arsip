@@ -44,7 +44,9 @@ class HumasPage(QWidget):
         title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         card_layout.addWidget(title)
 
-        helper = QLabel("Modul Humas disiapkan untuk menerima data arsip pada fase berikutnya.")
+        helper = QLabel(
+            "Modul Humas disiapkan untuk menerima data arsip pada fase berikutnya."
+        )
         helper.setProperty("helper", True)
         helper.setAlignment(Qt.AlignmentFlag.AlignCenter)
         helper.setWordWrap(True)

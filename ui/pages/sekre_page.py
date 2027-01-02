@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Callable, Dict, List, Optional
 
 from PySide6.QtCore import Qt
@@ -13,6 +14,8 @@ from ui.pages.sekre.review_tab import SekreReviewTab
 from ui.pages.sekre.settings_tab import SekreSettingsTab
 from ui.pages.sekre.tasks_tab import SekreTasksTab
 from ui.widgets.module_shell import ModuleWorkspaceShell
+
+logger = logging.getLogger("ocr-arsip.ui.sekre")
 
 
 class SekrePage(ModuleWorkspaceShell):
@@ -46,7 +49,7 @@ class SekrePage(ModuleWorkspaceShell):
 
         # Tombol "＋ Tugas baru" di samping h1, hanya di tab Tugas (sesuai sampel).
         new_task_btn = QPushButton("＋ Tugas baru")
-        new_task_btn.setProperty("role", "primary")
+        new_task_btn.setProperty("role", "success")
         new_task_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         new_task_btn.clicked.connect(self.tasks_tab.open_new_job_dialog)
         self.new_task_btn = new_task_btn
@@ -66,10 +69,18 @@ class SekrePage(ModuleWorkspaceShell):
         self.setup_banner.setup_requested.connect(self.open_setup_dialog)
         self.setup_banner.skip_requested.connect(lambda _mid: self._on_setup_finished())
         self.insert_widget_above_tabs(self.setup_banner)
+        # Banner disembunyikan saat tab Review aktif (fokus verifikasi data).
+        self.tab_changed.connect(self._on_tab_changed_for_banner)
+        self._on_tab_changed_for_banner(self.current_tab_key())
         self.review_tab.bundle_saved.connect(self._on_review_saved)
         self.review_tab.back_requested.connect(lambda: self.set_current_tab("tasks"))
         self.data_tab.refresh()
         self.settings_tab.refresh()
+
+    def _on_tab_changed_for_banner(self, key: str) -> None:
+        if getattr(self, "setup_banner", None) is None:
+            return
+        self.setup_banner.set_review_mode(str(key) == "review")
 
     # ------------------------------------------------------------------
     # API publik
@@ -142,7 +153,9 @@ class SekrePage(ModuleWorkspaceShell):
             try:
                 sekre_service.complete_job_for_bundle(int(bid))
             except Exception:  # noqa: BLE001
-                pass
+                logger.warning(
+                    "Gagal menandai job selesai untuk bundle %s", bid, exc_info=True
+                )
             self.tasks_tab.sync_finished()
         self.tasks_tab.refresh()
         self.data_tab.refresh()
