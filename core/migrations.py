@@ -25,7 +25,9 @@ _SECRET_ENV_KEYS = {
 }
 
 
-def _migrate_settings_file(store: SecretStore, path: Path, counts: Dict[str, int]) -> None:
+def _migrate_settings_file(
+    store: SecretStore, path: Path, counts: Dict[str, int]
+) -> None:
     if not path.exists():
         return
     try:

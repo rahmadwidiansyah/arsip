@@ -71,7 +71,9 @@ def _metadata(path: Path, raw: Optional[bytes] = None) -> Dict[str, Any]:
         "name": path.stem,
         "filename": path.name,
         "description": _parse_description(text),
-        "updated_at": datetime.fromtimestamp(stat.st_mtime).isoformat(timespec="seconds"),
+        "updated_at": datetime.fromtimestamp(stat.st_mtime).isoformat(
+            timespec="seconds"
+        ),
         "size": len(raw),
     }
 

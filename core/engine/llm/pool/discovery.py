@@ -62,7 +62,9 @@ def _persist(account_id: int, provider: str, normalized: List[Dict[str, Any]]) -
             existing.last_error = None
 
         if seen:
-            for model in session.scalars(select(AiModel).where(AiModel.account_id == account_id)).all():
+            for model in session.scalars(
+                select(AiModel).where(AiModel.account_id == account_id)
+            ).all():
                 if model.model_id not in seen:
                     model.failure_count = int(model.failure_count or 0) + 1
                     model.last_error = "Tidak muncul pada discovery terakhir (ditandai, tidak dihapus)."
@@ -71,18 +73,28 @@ def _persist(account_id: int, provider: str, normalized: List[Dict[str, Any]]) -
 def _load_catalog(account_id: int) -> List[Dict[str, Any]]:
     with SessionLocal() as session:
         models = session.scalars(
-            select(AiModel).where(AiModel.account_id == account_id).order_by(AiModel.model_id)
+            select(AiModel)
+            .where(AiModel.account_id == account_id)
+            .order_by(AiModel.model_id)
         ).all()
         return [model.to_dict() for model in models]
 
 
-def _result(account_id: int, provider: str, source: str, models: List[Dict[str, Any]], error: str = "") -> Dict[str, Any]:
+def _result(
+    account_id: int,
+    provider: str,
+    source: str,
+    models: List[Dict[str, Any]],
+    error: str = "",
+) -> Dict[str, Any]:
     return {
         "account_id": account_id,
         "provider": provider,
         "source": source,
         "discovered": len(models),
-        "eligible": sum(1 for m in models if m.get("is_eligible") and m.get("supports_generate")),
+        "eligible": sum(
+            1 for m in models if m.get("is_eligible") and m.get("supports_generate")
+        ),
         "models": models,
         "error": error,
     }
@@ -113,7 +125,9 @@ def discover(account_id: int, force: bool = False, timeout: int = 20) -> Dict[st
         if provider == "gemini":
             headers["x-goog-api-key"] = api_key
             page_token = ""
-            with httpx.Client(timeout=timeout, follow_redirects=False, headers=headers) as client:
+            with httpx.Client(
+                timeout=timeout, follow_redirects=False, headers=headers
+            ) as client:
                 for _ in range(MAX_PAGES):
                     params = {"pageSize": 100}
                     if page_token:
@@ -122,9 +136,13 @@ def discover(account_id: int, force: bool = False, timeout: int = 20) -> Dict[st
                     if response.status_code in (401, 403):
                         raise DiscoveryAuthException("Gemini authentication failed.")
                     if response.status_code in (408, 429, 500, 502, 503, 504):
-                        raise RuntimeError(f"Gemini models API transient error ({response.status_code}).")
+                        raise RuntimeError(
+                            f"Gemini models API transient error ({response.status_code})."
+                        )
                     if not (200 <= response.status_code < 300):
-                        raise RuntimeError(f"Gemini models API error ({response.status_code}).")
+                        raise RuntimeError(
+                            f"Gemini models API error ({response.status_code})."
+                        )
                     data = response.json()
                     batch = data.get("models") or []
                     for raw in batch:
@@ -137,7 +155,9 @@ def discover(account_id: int, force: bool = False, timeout: int = 20) -> Dict[st
             url = f"{_safe_base_url(base_url)}/models"
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
-            with httpx.Client(timeout=timeout, follow_redirects=False, headers=headers) as client:
+            with httpx.Client(
+                timeout=timeout, follow_redirects=False, headers=headers
+            ) as client:
                 response = client.get(url)
             if response.status_code in (302, 301, 307, 308):
                 raise RuntimeError("Endpoint me-redirect (ditolak demi keamanan).")
@@ -147,11 +167,15 @@ def discover(account_id: int, force: bool = False, timeout: int = 20) -> Dict[st
                 raise RuntimeError(f"Models API error ({response.status_code}).")
             data = response.json()
             for item in data.get("data") or []:
-                model_id = str(item.get("id") or "").strip() if isinstance(item, dict) else ""
+                model_id = (
+                    str(item.get("id") or "").strip() if isinstance(item, dict) else ""
+                )
                 if model_id:
                     normalized.append(normalize_compatible(model_id, provider))
         else:
-            raise RuntimeError(f"Provider {provider} tidak mendukung discovery di aplikasi ini.")
+            raise RuntimeError(
+                f"Provider {provider} tidak mendukung discovery di aplikasi ini."
+            )
 
         _persist(account_id, provider, normalized)
         with SessionLocal.begin() as session:
@@ -175,7 +199,9 @@ def discover(account_id: int, force: bool = False, timeout: int = 20) -> Dict[st
                 account.discovery_status = "error"
                 account.last_test_status = "auth_error"
                 account.last_test_message = str(exc)
-        return _result(account_id, provider, "error", _load_catalog(account_id), str(exc))
+        return _result(
+            account_id, provider, "error", _load_catalog(account_id), str(exc)
+        )
     except Exception as exc:
         with SessionLocal.begin() as session:
             account = session.get(AiAccount, account_id)

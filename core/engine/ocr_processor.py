@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
 import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import pymupdf  # PyMuPDF
 from PIL import Image
+
+logger = logging.getLogger("ocr-arsip.ocr")
 
 _OCR_ENGINE = None
 _OCR_API = ""
@@ -89,9 +92,7 @@ def _get_ocr_engine() -> tuple[Any, str]:
         raise OcrEngineError(_OCR_INIT_ERROR)
 
 
-def _run_rapidocr_on_pixmap(
-    pix: pymupdf.Pixmap, page_num: Optional[int] = None
-) -> str:
+def _run_rapidocr_on_pixmap(pix: pymupdf.Pixmap, page_num: Optional[int] = None) -> str:
     engine, api = _get_ocr_engine()
     image_bytes = pix.tobytes("png")
     try:
@@ -133,9 +134,7 @@ def _encode_page_jpeg_b64(page: pymupdf.Page, dpi: int = 150) -> str:
         return base64.b64encode(pix.tobytes("jpeg")).decode("ascii")
 
 
-def extract_pdf_pages(
-    pdf_path: Path, on_page: Optional[Any] = None
-) -> Dict[str, Any]:
+def extract_pdf_pages(pdf_path: Path, on_page: Optional[Any] = None) -> Dict[str, Any]:
     """
     Mengekstrak teks setiap halaman PDF dengan pembatas halaman eksplisit.
     Teks digital dipakai lebih dulu; RapidOCR hanya dijalankan pada halaman
@@ -229,7 +228,9 @@ def _page_image_b64(pdf_path: Path, page_num: int, ocr_result: Dict[str, Any]) -
         doc.close()
 
 
-def _default_vision_classifier(settings: Dict[str, Any]) -> Callable[[str, Dict[str, Any]], str]:
+def _default_vision_classifier(
+    settings: Dict[str, Any],
+) -> Callable[[str, Dict[str, Any]], str]:
     """Klasifikasi halaman minim teks memakai model vision (jika tersedia)."""
 
     def classify(image_b64: str, s: Dict[str, Any]) -> str:
@@ -239,7 +240,7 @@ def _default_vision_classifier(settings: Dict[str, Any]) -> Callable[[str, Dict[
             "Klasifikasikan satu halaman dokumen arsip ini ke tepat SATU kelas di antara: "
             "foto (halaman berisi foto/gambar), lampiran (halaman lampiran/dokumen pelengkap), "
             "kosong (halaman kosong), scan_buram (scan teks yang buram/patah dan sulit dibaca). "
-            "Jawab hanya JSON: {\"kelas\": \"foto|lampiran|kosong|scan_buram\"}."
+            'Jawab hanya JSON: {"kelas": "foto|lampiran|kosong|scan_buram"}.'
         )
         data = call_llm_json(
             system_prompt="Kamu pengklasifikasi halaman dokumen arsip. Jawab JSON valid saja.",
@@ -269,7 +270,9 @@ def classify_low_text_pages(
     total_pages = _coerce_int_or(ocr_result.get("total_pages"), 1)
     pages_meta = ocr_result.get("pages_meta") or []
     low_pages = [
-        m for m in pages_meta if _coerce_int_or(m.get("char_count"), 0) < _LOW_TEXT_CHAR_THRESHOLD
+        m
+        for m in pages_meta
+        if _coerce_int_or(m.get("char_count"), 0) < _LOW_TEXT_CHAR_THRESHOLD
     ]
 
     if classifier_fn is None:
@@ -289,6 +292,10 @@ def classify_low_text_pages(
                 scan_buram += 1
     except Exception:
         # Vision tidak tersedia/gagal: pertahankan skor konservatif, tandai belum terklasifikasi.
+        logger.debug(
+            "Klasifikasi halaman via vision gagal, pakai skor konservatif",
+            exc_info=True,
+        )
         ocr_result["page_classes"] = {}
         ocr_result["scan_buram_pages"] = 0
         ocr_result["classified"] = False

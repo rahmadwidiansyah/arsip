@@ -35,24 +35,31 @@ class MigrasiV020Tests(unittest.TestCase):
         shutil.copyfile(FIXTURE, self.db_path)
 
     def _run_init_db(self) -> subprocess.CompletedProcess[str]:
-        env = {k: v for k, v in os.environ.items() if k not in {
-            "DATABASE_URL",
-            "OCR_ARSIP_USE_PLATFORMDIRS",
-            "OCR_ARSIP_DISABLE_KEYRING",
-            "XDG_DATA_HOME",
-            "XDG_CONFIG_HOME",
-            "XDG_CACHE_HOME",
-        }}
-        env.update({
-            "DATABASE_URL": f"sqlite:///{self.db_path}",
-            "OCR_ARSIP_USE_PLATFORMDIRS": "1",
-            "OCR_ARSIP_DISABLE_KEYRING": "1",
-            "OCR_ARSIP_DESKTOP": "1",
-            "XDG_DATA_HOME": str(self.tmp / "xdg"),
-            "XDG_CONFIG_HOME": str(self.tmp / "config"),
-            "XDG_CACHE_HOME": str(self.tmp / "cache"),
-            "QT_QPA_PLATFORM": "offscreen",
-        })
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k
+            not in {
+                "DATABASE_URL",
+                "OCR_ARSIP_USE_PLATFORMDIRS",
+                "OCR_ARSIP_DISABLE_KEYRING",
+                "XDG_DATA_HOME",
+                "XDG_CONFIG_HOME",
+                "XDG_CACHE_HOME",
+            }
+        }
+        env.update(
+            {
+                "DATABASE_URL": f"sqlite:///{self.db_path}",
+                "OCR_ARSIP_USE_PLATFORMDIRS": "1",
+                "OCR_ARSIP_DISABLE_KEYRING": "1",
+                "OCR_ARSIP_DESKTOP": "1",
+                "XDG_DATA_HOME": str(self.tmp / "xdg"),
+                "XDG_CONFIG_HOME": str(self.tmp / "config"),
+                "XDG_CACHE_HOME": str(self.tmp / "cache"),
+                "QT_QPA_PLATFORM": "offscreen",
+            }
+        )
         return subprocess.run(
             [sys.executable, "-c", "from core.db import init_db; init_db()"],
             cwd=REPO_ROOT,
@@ -68,9 +75,10 @@ class MigrasiV020Tests(unittest.TestCase):
         self.addCleanup(con.close)
         version = con.execute("PRAGMA user_version").fetchone()[0]
         self.assertEqual(version, 3, "skema v0.2.0 seharusnya user_version=3")
-        tables = {r[0] for r in con.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        )}
+        tables = {
+            r[0]
+            for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
         self.assertNotIn("documents", tables, "tabel documents belum ada di v0.2.0")
         cols = {r[1] for r in con.execute("PRAGMA table_info(jobs)")}
         self.assertNotIn("task_label", cols)
@@ -89,9 +97,10 @@ class MigrasiV020Tests(unittest.TestCase):
         version = con.execute("PRAGMA user_version").fetchone()[0]
         self.assertEqual(version, 5)
 
-        tables = {r[0] for r in con.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        )}
+        tables = {
+            r[0]
+            for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
         self.assertIn("documents", tables)
         self.assertIn("sekre_bundles", tables)
 
@@ -109,9 +118,7 @@ class MigrasiV020Tests(unittest.TestCase):
         ).fetchall()
         self.assertEqual(bundles, [(LEGACY_BUNDLE_URL, "v020.pdf")])
 
-        items = con.execute(
-            "SELECT uraian, jumlah FROM sekre_items"
-        ).fetchall()
+        items = con.execute("SELECT uraian, jumlah FROM sekre_items").fetchall()
         self.assertEqual(items, [("Undangan rapat", 2)])
 
         # Tabel bawaan baru + migrasi data lama ke documents.
@@ -140,9 +147,7 @@ class MigrasiV020Tests(unittest.TestCase):
         self.addCleanup(con.close)
         self.assertEqual(con.execute("PRAGMA user_version").fetchone()[0], 5)
         self.assertEqual(con.execute("SELECT COUNT(*) FROM jobs").fetchone()[0], 1)
-        self.assertEqual(
-            con.execute("SELECT COUNT(*) FROM documents").fetchone()[0], 2
-        )
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM documents").fetchone()[0], 2)
 
 
 if __name__ == "__main__":

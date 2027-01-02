@@ -17,6 +17,7 @@ from sqlalchemy import create_engine, text
 from core import documents as docs
 from core import schema as core_schema
 
+
 def _pdf_bytes(label: str = "Fase 1") -> bytes:
     import pymupdf
 
@@ -27,6 +28,7 @@ def _pdf_bytes(label: str = "Fase 1") -> bytes:
         return doc.tobytes()
     finally:
         doc.close()
+
 
 class _LegacyDb:
     """DB sementara dengan skema v0.2.0 (tanpa tabel documents)."""
@@ -115,7 +117,8 @@ class _LegacyDb:
                 kk_row INTEGER,
                 dib_rows VARCHAR(255) NOT NULL DEFAULT '',
                 created_at FLOAT NOT NULL
-            )""",        ]
+            )""",
+        ]
         with self.engine.begin() as conn:
             for stmt in stmts:
                 conn.execute(text(stmt))
@@ -139,6 +142,7 @@ class _LegacyDb:
                 ),
                 {"now": now},
             )
+
 
 class MigrationReliabilityTests(unittest.TestCase):
     def _init_with_temp_runtime(self, db: _LegacyDb):
@@ -169,8 +173,12 @@ class MigrationReliabilityTests(unittest.TestCase):
 
         with (
             patch.object(docs, "migrate_legacy_documents", side_effect=fail_migrate),
-            patch("core.backup.create_backup_archive", return_value=db.root / "backup.zip"),
-            patch("core.backup.restore_backup_archive", return_value={"ok": True}) as restore,
+            patch(
+                "core.backup.create_backup_archive", return_value=db.root / "backup.zip"
+            ),
+            patch(
+                "core.backup.restore_backup_archive", return_value={"ok": True}
+            ) as restore,
         ):
             import core.db as core_db
 
@@ -187,7 +195,9 @@ class MigrationReliabilityTests(unittest.TestCase):
         self._init_with_temp_runtime(db)
 
         with (
-            patch("core.backup.create_backup_archive", return_value=db.root / "backup.zip"),
+            patch(
+                "core.backup.create_backup_archive", return_value=db.root / "backup.zip"
+            ),
             patch("core.backup.restore_backup_archive", return_value={"ok": True}),
         ):
             import core.db as core_db
@@ -196,12 +206,20 @@ class MigrationReliabilityTests(unittest.TestCase):
             core_db.init_db()
             core_db.init_db()
 
-        self.assertEqual(core_schema.get_schema_version(db.engine), core_schema.SCHEMA_VERSION)
+        self.assertEqual(
+            core_schema.get_schema_version(db.engine), core_schema.SCHEMA_VERSION
+        )
 
         with db.engine.connect() as conn:
-            rows = conn.execute(text("SELECT id, sha256, relative_path FROM documents")).all()
-            job_doc = conn.execute(text("SELECT document_id FROM jobs WHERE id='job-lama'")).scalar()
-            bundle_doc = conn.execute(text("SELECT document_id FROM sekre_bundles WHERE agenda_number=7")).scalar()
+            rows = conn.execute(
+                text("SELECT id, sha256, relative_path FROM documents")
+            ).all()
+            job_doc = conn.execute(
+                text("SELECT document_id FROM jobs WHERE id='job-lama'")
+            ).scalar()
+            bundle_doc = conn.execute(
+                text("SELECT document_id FROM sekre_bundles WHERE agenda_number=7")
+            ).scalar()
         self.assertEqual(len(rows), 2)  # satu dokumen cache + satu dokumen hilang
         self.assertEqual(len({row[0] for row in rows}), 2)
         self.assertIsNotNone(job_doc)
@@ -223,21 +241,31 @@ class MigrationReliabilityTests(unittest.TestCase):
 
         import core.db as core_db
 
-        with patch.object(docs, "migrate_legacy_documents", side_effect=AssertionError("tidak boleh dipanggil")):
+        with patch.object(
+            docs,
+            "migrate_legacy_documents",
+            side_effect=AssertionError("tidak boleh dipanggil"),
+        ):
             core_db.init_db()
 
     def test_migrasi_dokumen_sukses_dari_db_lama(self) -> None:
         db = _LegacyDb(self, schema_version=3)
         self._init_with_temp_runtime(db)
 
-        with patch("core.backup.create_backup_archive", return_value=db.root / "backup.zip"):
+        with patch(
+            "core.backup.create_backup_archive", return_value=db.root / "backup.zip"
+        ):
             import core.db as core_db
 
             core_db.init_db()
 
         with db.engine.connect() as conn:
-            job_doc = conn.execute(text("SELECT document_id FROM jobs WHERE id='job-lama'")).scalar()
-            bundle_doc = conn.execute(text("SELECT document_id FROM sekre_bundles WHERE agenda_number=7")).scalar()
+            job_doc = conn.execute(
+                text("SELECT document_id FROM jobs WHERE id='job-lama'")
+            ).scalar()
+            bundle_doc = conn.execute(
+                text("SELECT document_id FROM sekre_bundles WHERE agenda_number=7")
+            ).scalar()
         self.assertIsNotNone(job_doc)
         self.assertIsNotNone(bundle_doc)
         resolved = docs.resolve_document(job_doc)
@@ -245,6 +273,7 @@ class MigrationReliabilityTests(unittest.TestCase):
         missing = docs.resolve_document(bundle_doc)
         self.assertFalse(missing["ok"])
         self.assertTrue(missing["can_relink"])
+
 
 class DocumentStorageDedupTests(unittest.TestCase):
     def test_penulisan_ganda_tidak_menimpa_nama_asli(self) -> None:
@@ -286,14 +315,33 @@ class DocumentSaveFailureTests(unittest.TestCase):
 
         with (
             patch.object(pipeline, "load_settings", return_value={}),
-            patch.object(pipeline, "resolve_pdf_source", return_value=(Path("/tmp/x.pdf"), "local-f1", "local://x.pdf")),
+            patch.object(
+                pipeline,
+                "resolve_pdf_source",
+                return_value=(Path("/tmp/x.pdf"), "local-f1", "local://x.pdf"),
+            ),
             patch.object(pipeline, "resolve_pdf_name", return_value="x.pdf"),
-            patch("core.documents.store_document_from_file", side_effect=RuntimeError("disk penuh")),
-            patch.object(pipeline, "update_job", side_effect=lambda _jid, **kw: updates.append(kw)),
-            patch.object(pipeline, "extract_pdf_pages", return_value={
-                "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
-                "ocr_quality_score": 1.0, "full_text": "x", "pages_meta": [],
-            }),
+            patch(
+                "core.documents.store_document_from_file",
+                side_effect=RuntimeError("disk penuh"),
+            ),
+            patch.object(
+                pipeline,
+                "update_job",
+                side_effect=lambda _jid, **kw: updates.append(kw),
+            ),
+            patch.object(
+                pipeline,
+                "extract_pdf_pages",
+                return_value={
+                    "total_pages": 1,
+                    "scan_pages": 0,
+                    "low_text_pages": 0,
+                    "ocr_quality_score": 1.0,
+                    "full_text": "x",
+                    "pages_meta": [],
+                },
+            ),
             patch.object(pipeline, "run_extraction_agent", return_value={"items": []}),
             patch.object(pipeline, "validate_extraction", return_value={"items": []}),
             patch.object(pipeline, "get_last_routing", return_value={}),
@@ -310,18 +358,36 @@ class DocumentSaveFailureTests(unittest.TestCase):
         svc = SekreService()
         with (
             patch("modules.sekre.service.load_settings", return_value={}),
-            patch("core.documents.store_document_from_file", side_effect=RuntimeError("disk penuh")),
-            patch("core.engine.ocr_processor.extract_pdf_pages", return_value={
-                "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
-                "ocr_quality_score": 1.0, "full_text": "x",
-            }),
-            patch("core.engine.archive_agent.run_extraction_agent", return_value={"items": []}),
-            patch("core.engine.validator.validate_extraction", return_value={"items": []}),
-            patch("modules.sekre.checkboxes.detect_disposition_checkboxes", return_value={"is_scan": True}),
+            patch(
+                "core.documents.store_document_from_file",
+                side_effect=RuntimeError("disk penuh"),
+            ),
+            patch(
+                "core.engine.ocr_processor.extract_pdf_pages",
+                return_value={
+                    "total_pages": 1,
+                    "scan_pages": 0,
+                    "low_text_pages": 0,
+                    "ocr_quality_score": 1.0,
+                    "full_text": "x",
+                },
+            ),
+            patch(
+                "core.engine.archive_agent.run_extraction_agent",
+                return_value={"items": []},
+            ),
+            patch(
+                "core.engine.validator.validate_extraction", return_value={"items": []}
+            ),
+            patch(
+                "modules.sekre.checkboxes.detect_disposition_checkboxes",
+                return_value={"is_scan": True},
+            ),
             self.assertLogs("ocr-arsip.sekre.service", level="ERROR"),
         ):
             res = svc.process_pdf("/tmp/sekre-x.pdf", source_name="sekre-x.pdf")
         self.assertIsNone(res["document_id"])
+
 
 if __name__ == "__main__":
     unittest.main()

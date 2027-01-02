@@ -123,10 +123,18 @@ def exchange_authorization_code(
     except httpx.HTTPError as exc:
         raise GoogleAuthError(f"Gagal menghubungi Google: {exc}") from exc
     if resp.status_code >= 400:
-        raise GoogleAuthError(f"Google menolak pertukaran token (HTTP {resp.status_code}).")
+        raise GoogleAuthError(
+            f"Google menolak pertukaran token (HTTP {resp.status_code})."
+        )
     data = resp.json()
     if "access_token" not in data:
-        raise GoogleAuthError(str(data.get("error_description") or data.get("error") or "Token tidak diperoleh."))
+        raise GoogleAuthError(
+            str(
+                data.get("error_description")
+                or data.get("error")
+                or "Token tidak diperoleh."
+            )
+        )
     return data
 
 
@@ -155,7 +163,13 @@ def refresh_access_token(
         raise GoogleAuthError(f"Refresh token ditolak (HTTP {resp.status_code}).")
     data = resp.json()
     if "access_token" not in data:
-        raise GoogleAuthError(str(data.get("error_description") or data.get("error") or "Token tidak diperbarui."))
+        raise GoogleAuthError(
+            str(
+                data.get("error_description")
+                or data.get("error")
+                or "Token tidak diperbarui."
+            )
+        )
     return data
 
 
@@ -313,9 +327,7 @@ class SheetsApiClient:
                 f"{SHEETS_API_BASE}/{sid}/values/{quote(range_name, safe='')}"
             )
         if resp.status_code >= 400:
-            raise SheetsApiError(
-                f"Gagal membaca nilai (HTTP {resp.status_code})."
-            )
+            raise SheetsApiError(f"Gagal membaca nilai (HTTP {resp.status_code}).")
         return resp.json().get("values") or []
 
     def append_rows(
@@ -331,7 +343,10 @@ class SheetsApiClient:
             raise SheetsApiError("Tidak ada baris untuk ditulis.")
         from urllib.parse import quote
 
-        params = {"valueInputOption": value_input_option, "insertDataOption": "INSERT_ROWS"}
+        params = {
+            "valueInputOption": value_input_option,
+            "insertDataOption": "INSERT_ROWS",
+        }
         with self._client(transport) as client:
             resp = client.post(
                 f"{SHEETS_API_BASE}/{sid}/values/{quote(range_name, safe='')}:append",
@@ -339,9 +354,7 @@ class SheetsApiClient:
                 json={"values": rows},
             )
         if resp.status_code >= 400:
-            raise SheetsApiError(
-                f"Gagal menambahkan baris (HTTP {resp.status_code})."
-            )
+            raise SheetsApiError(f"Gagal menambahkan baris (HTTP {resp.status_code}).")
         return resp.json()
 
     def update_rows(
@@ -403,11 +416,7 @@ class SheetsApiClient:
             raise SheetsApiError("Spreadsheet ID kosong.")
         if not key:
             raise SheetsApiError("Kunci metadata kosong.")
-        body = {
-            "dataFilters": [
-                {"developerMetadataLookup": {"metadataKey": key}}
-            ]
-        }
+        body = {"dataFilters": [{"developerMetadataLookup": {"metadataKey": key}}]}
         with self._client(transport) as client:
             resp = client.post(
                 f"{SHEETS_API_BASE}/{sid}/developerMetadata:search",
@@ -464,7 +473,9 @@ def probe_sheets_access(
         "ok": True,
         "spreadsheet_id": sid,
         "title": title,
-        "sheets": [s.get("properties", {}).get("title") for s in meta.get("sheets", [])],
+        "sheets": [
+            s.get("properties", {}).get("title") for s in meta.get("sheets", [])
+        ],
         "probe_range": probe_range,
         "probe_existing": existing,
     }

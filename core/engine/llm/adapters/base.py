@@ -118,13 +118,17 @@ class BaseAdapter(ABC):
         try:
             url = self.get_base_url(request.model)
             body = self.build_request_body(request)
-            response = self.send_request(url, request.api_key, body, self.get_timeout(request))
+            response = self.send_request(
+                url, request.api_key, body, self.get_timeout(request)
+            )
             self.assert_successful(response)
 
             response_data = response.json()
             content = self.extract_response_content(response_data)
             if not content or not content.strip():
-                raise AiProviderException(self.get_provider_name(), "Respons LLM kosong.")
+                raise AiProviderException(
+                    self.get_provider_name(), "Respons LLM kosong."
+                )
 
             return LLMResponse(
                 success=True,
@@ -189,7 +193,8 @@ class BaseAdapter(ABC):
             match = re.search(r"\{.*\}", clean, flags=re.DOTALL)
             if not match:
                 raise AiProviderException(
-                    self.get_provider_name(), f"Respons LLM bukan JSON valid:\n{clean[:500]}"
+                    self.get_provider_name(),
+                    f"Respons LLM bukan JSON valid:\n{clean[:500]}",
                 )
             try:
                 parsed = json.loads(match.group(0))
@@ -215,7 +220,14 @@ class BaseAdapter(ABC):
         )
 
     def _sanitize_response(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        sensitive = {"api_key", "apikey", "key", "token", "authorization", "access_token"}
+        sensitive = {
+            "api_key",
+            "apikey",
+            "key",
+            "token",
+            "authorization",
+            "access_token",
+        }
         out: Dict[str, Any] = {}
         for key, value in data.items():
             if str(key).lower() in sensitive:

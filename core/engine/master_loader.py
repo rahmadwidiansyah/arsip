@@ -85,9 +85,7 @@ def load_master_data() -> Dict[str, Any]:
     )
     if idx2_sheet_name:
         ws_idx2 = wb[idx2_sheet_name]
-        for row in ws_idx2.iter_rows(
-            min_row=2, min_col=1, max_col=4, values_only=True
-        ):
+        for row in ws_idx2.iter_rows(min_row=2, min_col=1, max_col=4, values_only=True):
             idx1 = str(row[0] or "").strip()
             idx2 = str(row[1] or "").strip()
             if not idx2:
@@ -117,11 +115,15 @@ def load_master_data() -> Dict[str, Any]:
 def build_prompt_reference_context(master: Dict[str, Any]) -> str:
     """Menyusun ringkasan Master Indeks 2 dan Master Klas JRA untuk prompt LLM."""
     lines: List[str] = []
-    lines.append("### DAFTAR REFERENSI MASTER INDEKS 2 (Indeks 2 | Kode JRA | Indeks 1):")
+    lines.append(
+        "### DAFTAR REFERENSI MASTER INDEKS 2 (Indeks 2 | Kode JRA | Indeks 1):"
+    )
     for it in master["indexes2"]:
         lines.append(f"- {it['index2']} | {it['jra_code']} | {it['index1']}")
 
-    lines.append("\n### DAFTAR KODE KLASIFIKASI MASTER JRA (Kode | Fungsi | Ringkasan):")
+    lines.append(
+        "\n### DAFTAR KODE KLASIFIKASI MASTER JRA (Kode | Fungsi | Ringkasan):"
+    )
     for c in master["classifications"]:
         if "." in c["code"]:
             uraian_short = c["uraian"].replace("\n", " ")[:110]

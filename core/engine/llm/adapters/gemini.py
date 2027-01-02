@@ -52,7 +52,9 @@ class GeminiAdapter(BaseAdapter):
         return body
 
     def extract_response_content(self, data: Dict[str, Any]) -> str:
-        parts = (data.get("candidates") or [{}])[0].get("content", {}).get("parts") or []
+        parts = (data.get("candidates") or [{}])[0].get("content", {}).get(
+            "parts"
+        ) or []
         return "".join(
             part.get("text", "") for part in parts if isinstance(part.get("text"), str)
         ).strip()

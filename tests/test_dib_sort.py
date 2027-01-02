@@ -59,7 +59,9 @@ class SortDibRowsTests(unittest.TestCase):
             _row(10, "", 5),
         ]
         ordered = sort_dib_rows(rows)
-        self.assertEqual([row["id"] for row in ordered], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        self.assertEqual(
+            [row["id"] for row in ordered], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        )
 
     def test_parent_always_before_children(self) -> None:
         rows = [
@@ -81,12 +83,16 @@ class SortDibRowsTests(unittest.TestCase):
     def test_parent_no_berkas_is_filled_down(self) -> None:
         rows = [_row(1, "316"), _row(2, "", 1), _row(3, "", 2)]
         ordered = sort_dib_rows(rows)
-        self.assertEqual([row["parent_no_berkas"] for row in ordered], ["316", "316", "316"])
+        self.assertEqual(
+            [row["parent_no_berkas"] for row in ordered], ["316", "316", "316"]
+        )
 
     def test_group_start_flags(self) -> None:
         rows = [_row(1, "316"), _row(2, "", 1), _row(3, "317")]
         ordered = sort_dib_rows(rows)
-        self.assertEqual([row["is_group_start"] for row in ordered], [True, False, True])
+        self.assertEqual(
+            [row["is_group_start"] for row in ordered], [True, False, True]
+        )
 
     def test_orphan_rows_go_last(self) -> None:
         rows = [_row(1, ""), _row(2, "316")]

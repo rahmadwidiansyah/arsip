@@ -61,10 +61,14 @@ def _status(exc: Exception) -> Optional[int]:
 
 
 def _retry_after(exc: Exception) -> Optional[float]:
-    match = re.search(r"retry[_\s-]*after[:\s]+(\d+(?:\.\d+)?)", str(exc), flags=re.IGNORECASE)
+    match = re.search(
+        r"retry[_\s-]*after[:\s]+(\d+(?:\.\d+)?)", str(exc), flags=re.IGNORECASE
+    )
     if match:
         return float(match.group(1))
-    match = re.search(r"try again in (\d+(?:\.\d+)?)\s*s", str(exc), flags=re.IGNORECASE)
+    match = re.search(
+        r"try again in (\d+(?:\.\d+)?)\s*s", str(exc), flags=re.IGNORECASE
+    )
     if match:
         return float(match.group(1))
     return None
@@ -74,44 +78,120 @@ def classify(exc: Exception) -> Dict[str, Any]:
     text = f"{exc} {type(exc).__name__}".lower()
     status = _status(exc)
 
-    if status in (401, 403) or "api key tidak valid" in text or "api_key_invalid" in text:
-        return _out(CAT_AUTH, ACTION_NEXT_ACCOUNT, "account", safe_message="API key tidak valid atau akses ditolak.")
+    if (
+        status in (401, 403)
+        or "api key tidak valid" in text
+        or "api_key_invalid" in text
+    ):
+        return _out(
+            CAT_AUTH,
+            ACTION_NEXT_ACCOUNT,
+            "account",
+            safe_message="API key tidak valid atau akses ditolak.",
+        )
 
     if isinstance(exc, AiTokenLimitException) or (
-        status == 400 and any(h in text for h in ("token", "context", "input too long", "exceeded", "maximum"))
+        status == 400
+        and any(
+            h in text
+            for h in ("token", "context", "input too long", "exceeded", "maximum")
+        )
     ):
-        return _out(CAT_CONTEXT_LIMIT, ACTION_NEXT_MODEL, "model", safe_message="Konteks/token melebihi batas.")
+        return _out(
+            CAT_CONTEXT_LIMIT,
+            ACTION_NEXT_MODEL,
+            "model",
+            safe_message="Konteks/token melebihi batas.",
+        )
 
     if (
         status == 404
         or "no active credentials" in text
         or "model is unavailable" in text
-        or any(h in text for h in ("model_not_found", "not found", "no such model", "not supported"))
+        or any(
+            h in text
+            for h in ("model_not_found", "not found", "no such model", "not supported")
+        )
     ):
-        return _out(CAT_MODEL_NOT_FOUND, ACTION_NEXT_MODEL, "model", safe_message="Model tidak ditemukan atau tidak tersedia di provider.")
+        return _out(
+            CAT_MODEL_NOT_FOUND,
+            ACTION_NEXT_MODEL,
+            "model",
+            safe_message="Model tidak ditemukan atau tidak tersedia di provider.",
+        )
 
-    if isinstance(exc, AiRateLimitException) or status == 429 or "rate limit" in text or "resource exhausted" in text:
+    if (
+        isinstance(exc, AiRateLimitException)
+        or status == 429
+        or "rate limit" in text
+        or "resource exhausted" in text
+    ):
         after = _retry_after(exc)
         if any(h in text for h in ("quota", "billing", "project", "account")):
-            return _out(CAT_QUOTA, ACTION_NEXT_ACCOUNT, "account", retry_after=after, safe_message="Kuota akun/project habis.")
-        return _out(CAT_RATE_LIMIT_MODEL, ACTION_NEXT_MODEL, "model", retry_after=after, safe_message="Rate limit model tercapai.")
+            return _out(
+                CAT_QUOTA,
+                ACTION_NEXT_ACCOUNT,
+                "account",
+                retry_after=after,
+                safe_message="Kuota akun/project habis.",
+            )
+        return _out(
+            CAT_RATE_LIMIT_MODEL,
+            ACTION_NEXT_MODEL,
+            "model",
+            retry_after=after,
+            safe_message="Rate limit model tercapai.",
+        )
 
     if isinstance(exc, AiTimeoutException) or status in (408, 500, 502, 503, 504):
         category = CAT_SERVER if status in (500, 502, 503, 504) else CAT_TIMEOUT
-        return _out(category, ACTION_RETRY_SAME, "pair", retryable=True, retry_after=_retry_after(exc), safe_message="Provider sibuk atau timeout.")
+        return _out(
+            category,
+            ACTION_RETRY_SAME,
+            "pair",
+            retryable=True,
+            retry_after=_retry_after(exc),
+            safe_message="Provider sibuk atau timeout.",
+        )
 
-    if any(h in text for h in ("connecterror", "connection", "network", "timed out", "timeout")):
-        return _out(CAT_NETWORK, ACTION_RETRY_SAME, "pair", retryable=True, safe_message="Gangguan jaringan ke provider.")
+    if any(
+        h in text
+        for h in ("connecterror", "connection", "network", "timed out", "timeout")
+    ):
+        return _out(
+            CAT_NETWORK,
+            ACTION_RETRY_SAME,
+            "pair",
+            retryable=True,
+            safe_message="Gangguan jaringan ke provider.",
+        )
 
     if status == 400 or isinstance(exc, ValueError):
-        return _out(CAT_INVALID_REQUEST, ACTION_PERMANENT, "request", safe_message="Permintaan tidak valid.")
+        return _out(
+            CAT_INVALID_REQUEST,
+            ACTION_PERMANENT,
+            "request",
+            safe_message="Permintaan tidak valid.",
+        )
 
     if isinstance(exc, AiProviderException) and any(
         h in text for h in ("kosong", "decode json", "tidak valid", "bukan json")
     ):
-        return _out(CAT_INVALID_RESPONSE, ACTION_NEXT_MODEL, "model", safe_message="Respons provider tidak valid.")
+        return _out(
+            CAT_INVALID_RESPONSE,
+            ACTION_NEXT_MODEL,
+            "model",
+            safe_message="Respons provider tidak valid.",
+        )
 
     if isinstance(exc, AiConfigurationException):
-        return _out(CAT_AUTH, ACTION_NEXT_ACCOUNT, "account", safe_message="Konfigurasi akun tidak valid.")
+        return _out(
+            CAT_AUTH,
+            ACTION_NEXT_ACCOUNT,
+            "account",
+            safe_message="Konfigurasi akun tidak valid.",
+        )
 
-    return _out(CAT_UNKNOWN, ACTION_NEXT_MODEL, "model", safe_message="Kegagalan tidak dikenal.")
+    return _out(
+        CAT_UNKNOWN, ACTION_NEXT_MODEL, "model", safe_message="Kegagalan tidak dikenal."
+    )

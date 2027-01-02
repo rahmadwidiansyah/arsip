@@ -79,7 +79,9 @@ def record_failure(
             account.is_valid = False
             account.health_status = "invalid"
             account.last_test_status = "auth_error"
-            account.last_test_message = "API key tidak valid atau revoked (ditandai otomatis)."
+            account.last_test_message = (
+                "API key tidak valid atau revoked (ditandai otomatis)."
+            )
         elif category in (CAT_QUOTA, CAT_RATE_LIMIT_MODEL):
             account.health_status = "rate_limited"
             account.cooldown_until = now + float(retry_after or 60)
@@ -87,7 +89,9 @@ def record_failure(
             account.health_status = "unavailable" if failures >= 3 else "degraded"
             account.cooldown_until = now + float(retry_after or 30)
         elif category in (CAT_TIMEOUT, CAT_NETWORK):
-            account.health_status = "degraded" if failures >= 3 else account.health_status
+            account.health_status = (
+                "degraded" if failures >= 3 else account.health_status
+            )
             account.cooldown_until = now + 15
         elif failures >= 5:
             account.health_status = "degraded"

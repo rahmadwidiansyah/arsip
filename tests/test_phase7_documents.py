@@ -138,18 +138,29 @@ class DocumentStorageTests(unittest.TestCase):
 
         fresh = root / "fresh.pdf"
         fresh.write_bytes(_pdf_bytes("Unduhan Baru"))
-        with patch(
-            "core.engine.drive_fetcher.download_pdf_from_drive",
-            return_value=(fresh, "abc123DEF45", "https://drive.google.com/file/d/abc123DEF45/view"),
-        ), patch("core.engine.drive_fetcher.resolve_pdf_name", return_value="drive.pdf"):
+        with (
+            patch(
+                "core.engine.drive_fetcher.download_pdf_from_drive",
+                return_value=(
+                    fresh,
+                    "abc123DEF45",
+                    "https://drive.google.com/file/d/abc123DEF45/view",
+                ),
+            ),
+            patch(
+                "core.engine.drive_fetcher.resolve_pdf_name", return_value="drive.pdf"
+            ),
+        ):
             res = docs.redownload_document(first["id"])
         self.assertTrue(res["ok"])
         self.assertTrue(Path(res["path"]).exists())
         self.assertEqual(Path(res["path"]).read_bytes(), fresh.read_bytes())
 
         local = docs.store_document_bytes(
-            _pdf_bytes("Lokal"), original_name="lokal.pdf",
-            source_type=docs.SOURCE_LOCAL, source_url="local://lokal-1",
+            _pdf_bytes("Lokal"),
+            original_name="lokal.pdf",
+            source_type=docs.SOURCE_LOCAL,
+            source_url="local://lokal-1",
         )
         (docs_dir / f"{local['sha256']}.pdf").unlink()
         local_miss = docs.resolve_document(local["id"])
@@ -170,35 +181,55 @@ class DocumentStorageTests(unittest.TestCase):
         with factory.begin() as session:
             session.add(
                 Job(
-                    id="legacy-job", name="Arsip Lama", drive_url="https://drive.google.com/file/d/drive-legacy/view",
-                    file_id="drive-legacy", status="completed", stage="completed",
-                    progress=100, created_at=now, updated_at=now,
+                    id="legacy-job",
+                    name="Arsip Lama",
+                    drive_url="https://drive.google.com/file/d/drive-legacy/view",
+                    file_id="drive-legacy",
+                    status="completed",
+                    stage="completed",
+                    progress=100,
+                    created_at=now,
+                    updated_at=now,
                 )
             )
             session.add(
                 Job(
-                    id="missing-job", name="Hilang", drive_url="local://local-zzz",
-                    file_id="local-zzz", status="completed", stage="completed",
-                    progress=100, created_at=now, updated_at=now,
+                    id="missing-job",
+                    name="Hilang",
+                    drive_url="local://local-zzz",
+                    file_id="local-zzz",
+                    status="completed",
+                    stage="completed",
+                    progress=100,
+                    created_at=now,
+                    updated_at=now,
                 )
             )
             session.add(
                 ReviewCorrection(
-                    job_id="legacy-job", name="Arsip Lama", file_id="drive-legacy",
-                    created_at=now, updated_at=now,
+                    job_id="legacy-job",
+                    name="Arsip Lama",
+                    file_id="drive-legacy",
+                    created_at=now,
+                    updated_at=now,
                 )
             )
             session.add(
                 DibRow(
-                    job_id="legacy-job", row_index=0,
+                    job_id="legacy-job",
+                    row_index=0,
                     drive_url="https://drive.google.com/file/d/drive-legacy/view",
                     created_at=now,
                 )
             )
             session.add(
                 SekreBundle(
-                    agenda_number=99, no_berkas=1, source_name="Lokal Lama",
-                    link_url="", state="completed", created_at=now,
+                    agenda_number=99,
+                    no_berkas=1,
+                    source_name="Lokal Lama",
+                    link_url="",
+                    state="completed",
+                    created_at=now,
                 )
             )
 
@@ -206,7 +237,9 @@ class DocumentStorageTests(unittest.TestCase):
             session_factory=factory, cache_dir=cache, documents_dir=docs_dir
         )
         self.assertEqual(stats["missing"], 2)  # missing-job + local Sekre
-        self.assertGreaterEqual(stats["migrated"], 1)  # satu berkas cache di-dedup per sha
+        self.assertGreaterEqual(
+            stats["migrated"], 1
+        )  # satu berkas cache di-dedup per sha
 
         with factory() as session:
             job = session.get(Job, "legacy-job")
@@ -236,7 +269,9 @@ class DocumentStorageTests(unittest.TestCase):
 
         factory, root, cache, docs_dir = _make_temp_env(self)
         kept = docs.store_document_bytes(_pdf_bytes("Kept"), original_name="kept.pdf")
-        unused = docs.store_document_bytes(_pdf_bytes("Unused"), original_name="unused.pdf")
+        unused = docs.store_document_bytes(
+            _pdf_bytes("Unused"), original_name="unused.pdf"
+        )
         orphan = docs_dir / "orphan-file.pdf"
         orphan.write_bytes(_pdf_bytes("Orphan"))
         cache_keep = cache / "local-keep.pdf"
@@ -247,15 +282,27 @@ class DocumentStorageTests(unittest.TestCase):
         with factory.begin() as session:
             session.add(
                 Job(
-                    id="done-job", name="Selesai", drive_url="local://local-drop", file_id="local-drop",
-                    document_id=unused["id"], status="completed", stage="completed",
-                    progress=100, created_at=now, updated_at=now,
+                    id="done-job",
+                    name="Selesai",
+                    drive_url="local://local-drop",
+                    file_id="local-drop",
+                    document_id=unused["id"],
+                    status="completed",
+                    stage="completed",
+                    progress=100,
+                    created_at=now,
+                    updated_at=now,
                 )
             )
             session.add(
                 SekreBundle(
-                    agenda_number=1, no_berkas=1, source_name="Tetap", link_url="local://local-keep",
-                    document_id=kept["id"], state="completed", created_at=now,
+                    agenda_number=1,
+                    no_berkas=1,
+                    source_name="Tetap",
+                    link_url="local://local-keep",
+                    document_id=kept["id"],
+                    state="completed",
+                    created_at=now,
                 )
             )
 
@@ -295,7 +342,9 @@ class DocumentAcceptanceTests(unittest.TestCase):
 
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_tu_local_file_preview_survives_original_removal_cleanup_and_ui(self) -> None:
+    def test_tu_local_file_preview_survives_original_removal_cleanup_and_ui(
+        self,
+    ) -> None:
         from modules.tu.service import TuService
         from ui.pages.tu.review_tab import TuReviewTab
 
@@ -306,7 +355,10 @@ class DocumentAcceptanceTests(unittest.TestCase):
         from core.engine import drive_fetcher
 
         service = TuService()
-        with patch("core.engine.drive_fetcher.ingest_local_pdf", wraps=drive_fetcher.ingest_local_pdf):
+        with patch(
+            "core.engine.drive_fetcher.ingest_local_pdf",
+            wraps=drive_fetcher.ingest_local_pdf,
+        ):
             job = service.create_job(str(pdf), name="Berkas TU")
         self.assertIsNotNone(job.get("document_id"))
         doc_id = job["document_id"]
@@ -363,28 +415,58 @@ class DocumentAcceptanceTests(unittest.TestCase):
         }
         patches = [
             patch("modules.sekre.service.load_settings", lambda: dict(settings)),
-            patch("modules.sekre.service.save_settings", lambda s: settings.update(s) or True),
-            patch("core.engine.ocr_processor.extract_pdf_pages", return_value={
-                "total_pages": 1, "scan_pages": 0, "low_text_pages": 0,
-                "ocr_quality_score": 1.0, "full_text": "Sekre", "pages_meta": [],
-            }),
-            patch("core.engine.archive_agent.run_extraction_agent", return_value={
-                "items": [{
-                    "jenis_dokumen": "SURAT", "nomor_surat": "123/X/2026",
-                    "tanggal_iso": "2026-12-01", "perihal": "Uji",
-                    "dari": "Bagian Umum", "uraian_informasi": "Uji dokumen",
-                }],
-                "no_berkas": "AG-77",
-            }),
-            patch("core.engine.validator.validate_extraction", return_value={
-                "items": [{
-                    "jenis_dokumen": "SURAT", "nomor_surat": "123/X/2026",
-                    "tanggal_iso": "2026-12-01", "perihal": "Uji",
-                    "dari": "Bagian Umum", "uraian_informasi": "Uji dokumen",
-                }],
-                "no_berkas": "AG-77", "review_flags": [],
-            }),
-            patch("modules.sekre.checkboxes.detect_disposition_checkboxes", return_value={"is_scan": False}),
+            patch(
+                "modules.sekre.service.save_settings",
+                lambda s: settings.update(s) or True,
+            ),
+            patch(
+                "core.engine.ocr_processor.extract_pdf_pages",
+                return_value={
+                    "total_pages": 1,
+                    "scan_pages": 0,
+                    "low_text_pages": 0,
+                    "ocr_quality_score": 1.0,
+                    "full_text": "Sekre",
+                    "pages_meta": [],
+                },
+            ),
+            patch(
+                "core.engine.archive_agent.run_extraction_agent",
+                return_value={
+                    "items": [
+                        {
+                            "jenis_dokumen": "SURAT",
+                            "nomor_surat": "123/X/2026",
+                            "tanggal_iso": "2026-12-01",
+                            "perihal": "Uji",
+                            "dari": "Bagian Umum",
+                            "uraian_informasi": "Uji dokumen",
+                        }
+                    ],
+                    "no_berkas": "AG-77",
+                },
+            ),
+            patch(
+                "core.engine.validator.validate_extraction",
+                return_value={
+                    "items": [
+                        {
+                            "jenis_dokumen": "SURAT",
+                            "nomor_surat": "123/X/2026",
+                            "tanggal_iso": "2026-12-01",
+                            "perihal": "Uji",
+                            "dari": "Bagian Umum",
+                            "uraian_informasi": "Uji dokumen",
+                        }
+                    ],
+                    "no_berkas": "AG-77",
+                    "review_flags": [],
+                },
+            ),
+            patch(
+                "modules.sekre.checkboxes.detect_disposition_checkboxes",
+                return_value={"is_scan": False},
+            ),
         ]
         for p in patches:
             p.start()
@@ -430,11 +512,14 @@ class DocumentAcceptanceTests(unittest.TestCase):
 
         factory, root, cache, docs_dir = _make_temp_env(self)
         local = docs.store_document_bytes(
-            _pdf_bytes("Lokal"), original_name="lokal.pdf",
-            source_type=docs.SOURCE_LOCAL, source_url="local://lokal-1",
+            _pdf_bytes("Lokal"),
+            original_name="lokal.pdf",
+            source_type=docs.SOURCE_LOCAL,
+            source_url="local://lokal-1",
         )
         drive = docs.store_document_bytes(
-            _pdf_bytes("Drive"), original_name="drive.pdf",
+            _pdf_bytes("Drive"),
+            original_name="drive.pdf",
             source_type=docs.SOURCE_DRIVE,
             source_url="https://drive.google.com/file/d/abc123DEF45/view",
         )

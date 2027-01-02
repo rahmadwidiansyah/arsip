@@ -165,7 +165,14 @@ def process_job(job: dict[str, Any]) -> None:
         _ensure_not_cancelled(job_id)
         update_progress(job_id, stage, pct, detail)
         append_event(job_id, stage, "running", detail)
-        logger.info("job=%s module=%s stage=%s progress=%d detail=%s", job_id, module, stage, pct, detail)
+        logger.info(
+            "job=%s module=%s stage=%s progress=%d detail=%s",
+            job_id,
+            module,
+            stage,
+            pct,
+            detail,
+        )
 
     try:
         from core.engine.notifications import notify_failed, notify_finished
@@ -186,7 +193,12 @@ def process_job(job: dict[str, Any]) -> None:
         latest_job = get_job(job_id, include_events=False) or job
         notify_finished(latest_job, result, ocr_meta)
     except CancelledError:
-        append_event(job_id, job.get("stage", "queued"), STATUS_CANCELLED, "Job dibatalkan saat berjalan")
+        append_event(
+            job_id,
+            job.get("stage", "queued"),
+            STATUS_CANCELLED,
+            "Job dibatalkan saat berjalan",
+        )
         logger.info("job=%s dibatalkan", job_id)
     except Exception as exc:
         from core.engine.notifications import notify_failed

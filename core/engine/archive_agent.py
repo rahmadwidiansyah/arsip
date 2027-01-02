@@ -45,12 +45,12 @@ PROMPT_INJECTION_GUARD = (
 LOCKED_OUTPUT_CONTRACT = (
     "KONTRAK OUTPUT WAJIB (ditambahkan sistem, tidak dapat diubah lewat skill): "
     "Jawab HANYA satu objek JSON valid, tanpa Markdown, tanpa teks di luar JSON. "
-    "Skema: {\"no_berkas\", \"kode_klasifikasi\", \"kode_klasifikasi_disposisi\", "
-    "\"indeks_2\", \"is_new_index2\", \"suggested_indeks_1\", \"confidence_score\", "
-    "\"review_flags\": [], \"reasoning_singkat\", \"items\": [{\"no_item\", "
-    "\"jenis_dokumen\", \"nama_jenis_surat\", \"page_start\", \"page_end\", "
-    "\"jumlah\", \"nomor_dokumen\", \"nomor_surat\", \"tanggal_iso\", \"dari\", "
-    "\"kepada\", \"perihal\", \"uraian_informasi\"}]}"
+    'Skema: {"no_berkas", "kode_klasifikasi", "kode_klasifikasi_disposisi", '
+    '"indeks_2", "is_new_index2", "suggested_indeks_1", "confidence_score", '
+    '"review_flags": [], "reasoning_singkat", "items": [{"no_item", '
+    '"jenis_dokumen", "nama_jenis_surat", "page_start", "page_end", '
+    '"jumlah", "nomor_dokumen", "nomor_surat", "tanggal_iso", "dari", '
+    '"kepada", "perihal", "uraian_informasi"}]}'
 )
 
 # Pola indikasi upaya injeksi prompt pada teks OCR (data tidak tepercaya).
@@ -158,9 +158,7 @@ def _parse_page_number(value: Any, item_no: int, field: str, default: int) -> in
     if value is None or value == "":
         return default
     if isinstance(value, bool):
-        raise AgentError(
-            f"Item ke-{item_no} memiliki {field} tidak valid: {value!r}."
-        )
+        raise AgentError(f"Item ke-{item_no} memiliki {field} tidak valid: {value!r}.")
     try:
         return int(str(value).strip())
     except (TypeError, ValueError) as exc:
@@ -169,9 +167,7 @@ def _parse_page_number(value: Any, item_no: int, field: str, default: int) -> in
         ) from exc
 
 
-def validate_extraction_schema(
-    raw_json: Any, total_pages: int = 0
-) -> Dict[str, Any]:
+def validate_extraction_schema(raw_json: Any, total_pages: int = 0) -> Dict[str, Any]:
     """Validasi bentuk dasar hasil LLM sebelum dipakai pipeline."""
     if not isinstance(raw_json, dict):
         raise AgentError("Respons LLM harus berupa objek JSON ekstraksi.")
@@ -319,15 +315,17 @@ def _collapse_spaces(text: str) -> str:
 
 def _disposition_number_part(item: Dict[str, Any], settings: Dict[str, Any]) -> str:
     """Pilih nomor uraian Disposisi: nomor surat (default) atau nomor agenda."""
-    mode = str(settings.get("sekre_uraian_disposisi_nomor") or "nomor_surat").strip().lower()
+    mode = (
+        str(settings.get("sekre_uraian_disposisi_nomor") or "nomor_surat")
+        .strip()
+        .lower()
+    )
     if mode == "nomor_agenda":
         nomor = normalize_no_berkas(
             item.get("nomor_agenda") or item.get("nomor_dokumen")
         )
         return f"Nomor Agenda {nomor} " if nomor else ""
-    nomor = normalize_nomor_surat(
-        item.get("nomor_surat") or item.get("nomor_dokumen")
-    )
+    nomor = normalize_nomor_surat(item.get("nomor_surat") or item.get("nomor_dokumen"))
     return f"Nomor Surat {nomor} " if nomor else ""
 
 
@@ -348,9 +346,7 @@ def build_uraian_informasi(
         dari = settings.get(
             "default_disposition_from", "Kepala TVRI Stasiun Jawa Tengah"
         )
-        kepada = settings.get(
-            "default_disposition_to", "Kepala Sub Bagian Tata Usaha"
-        )
+        kepada = settings.get("default_disposition_to", "Kepala Sub Bagian Tata Usaha")
         nomor_part = _disposition_number_part(item, settings)
         text = (
             f"Disposisi {nomor_part}{date_part}"

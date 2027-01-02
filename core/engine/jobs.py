@@ -33,6 +33,7 @@ def normalize_module(module: Any) -> str:
     value = str(module or "").strip().lower()
     return value or MODULE_TU
 
+
 ACTIVE_STATUSES = {STATUS_QUEUED, STATUS_RUNNING}
 TERMINAL_STATUSES = {STATUS_COMPLETED, STATUS_FAILED, STATUS_CANCELLED}
 
@@ -52,13 +53,21 @@ class Job(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(String(512), default="", nullable=False)
     module: Mapped[str] = mapped_column(
-        String(24), default=MODULE_TU, server_default=MODULE_TU, nullable=False, index=True
+        String(24),
+        default=MODULE_TU,
+        server_default=MODULE_TU,
+        nullable=False,
+        index=True,
     )
     label: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     drive_url: Mapped[str] = mapped_column(Text, default="", nullable=False)
     file_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
-    document_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
-    status: Mapped[str] = mapped_column(String(24), default=STATUS_QUEUED, nullable=False, index=True)
+    document_id: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(24), default=STATUS_QUEUED, nullable=False, index=True
+    )
     stage: Mapped[str] = mapped_column(String(24), default=STAGE_QUEUED, nullable=False)
     progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     stage_detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -68,7 +77,9 @@ class Job(Base):
     review_payload: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     routing: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     task_label: Mapped[str] = mapped_column(String(512), default="", nullable=False)
-    no_berkas_override: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    no_berkas_override: Mapped[str] = mapped_column(
+        String(64), default="", nullable=False
+    )
     force_redownload: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[float] = mapped_column(Float, nullable=False)
     started_at: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
@@ -107,7 +118,9 @@ class Job(Base):
             raw = getattr(self, field)
             data[field] = json.loads(raw) if raw else None
         if include_events:
-            ordered = sorted(self.events, key=lambda e: (e.created_at or 0.0, e.id or 0))
+            ordered = sorted(
+                self.events, key=lambda e: (e.created_at or 0.0, e.id or 0)
+            )
             data["events"] = [
                 {
                     "id": e.id,
@@ -127,7 +140,9 @@ class DibRow(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     job_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     row_index: Mapped[int] = mapped_column(Integer, nullable=False)
-    document_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    document_id: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, index=True
+    )
     no_berkas: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     kode: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     mid_code: Mapped[str] = mapped_column(String(32), default="", nullable=False)
@@ -205,7 +220,12 @@ class JobEvent(Base):
     __tablename__ = "job_events"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    job_id: Mapped[str] = mapped_column(String(64), ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    job_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("jobs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     stage: Mapped[str] = mapped_column(String(24), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False)
     detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -222,10 +242,14 @@ class ReviewCorrection(Base):
     __tablename__ = "review_corrections"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    job_id: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    job_id: Mapped[str] = mapped_column(
+        String(64), unique=True, index=True, nullable=False
+    )
     name: Mapped[str] = mapped_column(String(512), default="", nullable=False)
     file_id: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
-    document_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    document_id: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, index=True
+    )
     ai_result: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     review_payload: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[float] = mapped_column(Float, nullable=False)
@@ -265,7 +289,9 @@ def create_job(
     )
     with SessionLocal.begin() as session:
         session.add(job)
-    emit_event("job.created", job.id, {"status": "queued", "stage": "queued", "progress": 0})
+    emit_event(
+        "job.created", job.id, {"status": "queued", "stage": "queued", "progress": 0}
+    )
     return get_job(job.id) or {}
 
 
@@ -277,7 +303,9 @@ def recover_orphaned_running_jobs(session_factory: Any = None) -> int:
     """
     factory = session_factory or SessionLocal
     now = time.time()
-    detail = "Dikembalikan ke antrean karena aplikasi sebelumnya berhenti saat job berjalan"
+    detail = (
+        "Dikembalikan ke antrean karena aplikasi sebelumnya berhenti saat job berjalan"
+    )
     with factory.begin() as session:
         jobs = session.scalars(select(Job).where(Job.status == STATUS_RUNNING)).all()
         recovered_ids: List[str] = []
@@ -397,9 +425,23 @@ def _sync_review_correction(session: Any, job: Job) -> None:
 
 def update_job(job_id: str, **fields: Any) -> Optional[Dict[str, Any]]:
     allowed = {
-        "name", "task_label", "module", "label", "file_id", "document_id", "status", "stage", "progress",
-        "stage_detail", "error", "result", "ocr_meta", "review_payload", "routing",
-        "started_at", "finished_at",
+        "name",
+        "task_label",
+        "module",
+        "label",
+        "file_id",
+        "document_id",
+        "status",
+        "stage",
+        "progress",
+        "stage_detail",
+        "error",
+        "result",
+        "ocr_meta",
+        "review_payload",
+        "routing",
+        "started_at",
+        "finished_at",
     }
     with SessionLocal.begin() as session:
         job = session.scalar(select(Job).where(Job.id == job_id))
@@ -448,23 +490,35 @@ def claim_next_job() -> Optional[Dict[str, Any]]:
     now = time.time()
     with SessionLocal.begin() as session:
         candidate = session.scalar(
-            select(Job).where(Job.status == STATUS_QUEUED).order_by(Job.created_at).limit(1)
+            select(Job)
+            .where(Job.status == STATUS_QUEUED)
+            .order_by(Job.created_at)
+            .limit(1)
         )
         if candidate is None:
             return None
         result = session.execute(
             Job.__table__.update()
             .where(Job.id == candidate.id, Job.status == STATUS_QUEUED)
-            .values(status=STATUS_RUNNING, stage=STAGE_DOWNLOADING, started_at=now, updated_at=now)
+            .values(
+                status=STATUS_RUNNING,
+                stage=STAGE_DOWNLOADING,
+                started_at=now,
+                updated_at=now,
+            )
         )
         if result.rowcount != 1:
             return None
         job_id = candidate.id
-    append_event(job_id, STAGE_DOWNLOADING, STATUS_RUNNING, "Worker mulai memproses job")
+    append_event(
+        job_id, STAGE_DOWNLOADING, STATUS_RUNNING, "Worker mulai memproses job"
+    )
     return get_job(job_id)
 
 
-def set_review(job_id: str, result: Dict[str, Any], ocr_meta: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def set_review(
+    job_id: str, result: Dict[str, Any], ocr_meta: Dict[str, Any]
+) -> Optional[Dict[str, Any]]:
     now = time.time()
     updated = update_job(
         job_id,
@@ -525,14 +579,26 @@ def set_cancelled(job_id: str) -> bool:
         job.updated_at = time.time()
     stage = job.stage if job else STAGE_QUEUED
     append_event(job_id, stage, STATUS_CANCELLED, "Dibatalkan oleh user")
-    emit_event("job.cancelled", job_id, {"status": STATUS_CANCELLED, "stage": stage, "stage_detail": "Dibatalkan oleh user"})
+    emit_event(
+        "job.cancelled",
+        job_id,
+        {
+            "status": STATUS_CANCELLED,
+            "stage": stage,
+            "stage_detail": "Dibatalkan oleh user",
+        },
+    )
     return True
 
 
 def retry_job(job_id: str) -> bool:
     with SessionLocal.begin() as session:
         job = session.scalar(select(Job).where(Job.id == job_id))
-        if job is None or job.status not in {STATUS_FAILED, STATUS_CANCELLED, STATUS_COMPLETED}:
+        if job is None or job.status not in {
+            STATUS_FAILED,
+            STATUS_CANCELLED,
+            STATUS_COMPLETED,
+        }:
             return False
         job.status = STATUS_QUEUED
         job.stage = STAGE_QUEUED
@@ -546,7 +612,11 @@ def retry_job(job_id: str) -> bool:
         job.finished_at = None
         job.updated_at = time.time()
     append_event(job_id, STAGE_QUEUED, STATUS_QUEUED, "Diantrekan ulang oleh user")
-    emit_event("job.queued", job_id, {"status": STATUS_QUEUED, "stage": STAGE_QUEUED, "progress": 0})
+    emit_event(
+        "job.queued",
+        job_id,
+        {"status": STATUS_QUEUED, "stage": STAGE_QUEUED, "progress": 0},
+    )
     return True
 
 
@@ -650,7 +720,9 @@ def cleanup_jobs(
 
     remaining_ids: set[str] = set()
     with SessionLocal() as session:
-        for file_id in session.scalars(select(Job.file_id).where(Job.file_id.is_not(None))).all():
+        for file_id in session.scalars(
+            select(Job.file_id).where(Job.file_id.is_not(None))
+        ).all():
             if file_id:
                 remaining_ids.add(str(file_id))
         protected_ids = _saved_file_ids(session)
@@ -659,7 +731,11 @@ def cleanup_jobs(
     deleted_documents: List[str] = []
     if remove_cache:
         keep = remaining_ids | protected_ids
-        candidates = {f"{file_id}{suffix}" for file_id in file_ids - keep for suffix in (".pdf", ".name")}
+        candidates = {
+            f"{file_id}{suffix}"
+            for file_id in file_ids - keep
+            for suffix in (".pdf", ".name")
+        }
         for suffix in (".pdf", ".name"):
             for path in CACHE_DIR.glob(f"*{suffix}"):
                 if path.stem not in keep:
@@ -688,6 +764,7 @@ def cleanup_jobs(
         "deleted_documents": deleted_documents,
         "statuses": wanted,
     }
+
 
 def emit_event(event_type: str, job_id: Optional[str], data: Dict[str, Any]) -> None:
     """SSE/stream event dipensiunkan pada Fase 3; dipertahankan sebagai no-op kompatibilitas."""

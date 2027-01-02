@@ -117,7 +117,9 @@ def create_backup_archive(
     return dest
 
 
-def restore_backup_archive(archive_path: Path, target_root: Optional[Path] = None) -> Dict[str, object]:
+def restore_backup_archive(
+    archive_path: Path, target_root: Optional[Path] = None
+) -> Dict[str, object]:
     """Pulihkan arsip backup ke root runtime. Menimpa file target yang ada."""
     archive = Path(archive_path)
     root = Path(target_root) if target_root else resolve_runtime_root()
@@ -137,11 +139,15 @@ def restore_backup_archive(archive_path: Path, target_root: Optional[Path] = Non
         else:
             # fallback: semua file di bawah files/
             files_root = staging / "files"
-            rels = [
-                p.relative_to(files_root).as_posix()
-                for p in files_root.rglob("*")
-                if p.is_file()
-            ] if files_root.exists() else []
+            rels = (
+                [
+                    p.relative_to(files_root).as_posix()
+                    for p in files_root.rglob("*")
+                    if p.is_file()
+                ]
+                if files_root.exists()
+                else []
+            )
 
         files_root = staging / "files"
         for rel in rels:
@@ -164,7 +170,9 @@ def restore_backup_archive(archive_path: Path, target_root: Optional[Path] = Non
 def _cli(argv: list[str]) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(description="Backup/restore data permanen OCR Arsip")
+    parser = argparse.ArgumentParser(
+        description="Backup/restore data permanen OCR Arsip"
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("backup", help="Buat arsip backup zip")
     b.add_argument("--output", default="", help="Path file zip tujuan")

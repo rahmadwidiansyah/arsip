@@ -58,7 +58,9 @@ def sort_dib_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     Input harus dalam urutan simpan asli agar fill-down nomor berkas benar.
     Jumlah anak tidak pernah dipakai sebagai kunci sortir.
     """
-    decorated: List[Tuple[Tuple[int, int, str, str, int], str, List[Dict[str, Any]]]] = []
+    decorated: List[
+        Tuple[Tuple[int, int, str, str, int], str, List[Dict[str, Any]]]
+    ] = []
     for sequence, group in enumerate(_group_rows(rows)):
         berkas = str(group[0].get("no_berkas") or "").strip().upper()
         key = parse_no_berkas(berkas) + (sequence,)

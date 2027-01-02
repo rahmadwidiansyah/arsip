@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+import logging
 import re
 import subprocess
 from difflib import get_close_matches
 from typing import Any, Dict, List
 
 from .master_loader import load_master_data
-from .normalization import normalize_kode_klasifikasi, normalize_no_berkas, normalize_nomor_surat
+from .normalization import (
+    normalize_kode_klasifikasi,
+    normalize_no_berkas,
+    normalize_nomor_surat,
+)
+
+logger = logging.getLogger("ocr-arsip.validator")
 
 FLAG_MESSAGES = {
     "OCR_LOW_QUALITY": (
@@ -53,8 +60,8 @@ def send_desktop_notification(title: str, body: str) -> None:
             stderr=subprocess.DEVNULL,
             timeout=3,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Notifikasi desktop gagal (abaikan): %s", exc)
 
 
 def _coerce_float(value: Any, default: float) -> float:
@@ -83,8 +90,7 @@ def validate_extraction(
 ) -> Dict[str, Any]:
     master = load_master_data()
     valid_codes = {
-        normalize_kode_klasifikasi(c["code"]): c
-        for c in master["classifications"]
+        normalize_kode_klasifikasi(c["code"]): c for c in master["classifications"]
     }
     valid_idx2_map = {it["index2"].lower(): it for it in master["indexes2"]}
 
@@ -102,9 +108,7 @@ def validate_extraction(
 
     kode = normalize_kode_klasifikasi(extraction.get("kode_klasifikasi"))
     extraction["kode_klasifikasi"] = kode
-    kode_disp = normalize_kode_klasifikasi(
-        extraction.get("kode_klasifikasi_disposisi")
-    )
+    kode_disp = normalize_kode_klasifikasi(extraction.get("kode_klasifikasi_disposisi"))
     if extraction.get("kode_klasifikasi_disposisi") is not None:
         extraction["kode_klasifikasi_disposisi"] = kode_disp or None
     suggested_codes: List[Dict[str, str]] = []
@@ -169,10 +173,7 @@ def validate_extraction(
     if disp_dates and other_dates and disp_dates[0] < min(other_dates):
         if "DATE_ANOMALY" not in flags:
             flags.append("DATE_ANOMALY")
-    if any(
-        isinstance(it, dict) and not it.get("tanggal_iso")
-        for it in items
-    ):
+    if any(isinstance(it, dict) and not it.get("tanggal_iso") for it in items):
         if "DATE_ANOMALY" not in flags:
             flags.append("DATE_ANOMALY")
 
@@ -182,8 +183,10 @@ def validate_extraction(
     # Flag kualitas rendah bila ada halaman minim teks DAN (belum terklasifikasi
     # via vision ATAU ada halaman scan_buram). Halaman foto/lampiran/kosong yang
     # sudah terklasifikasi tidak memicu penalti.
-    if low_text_pages > 0 and "OCR_LOW_QUALITY" not in flags and (
-        not low_text_classified or scan_buram_pages > 0
+    if (
+        low_text_pages > 0
+        and "OCR_LOW_QUALITY" not in flags
+        and (not low_text_classified or scan_buram_pages > 0)
     ):
         flags.append("OCR_LOW_QUALITY")
 

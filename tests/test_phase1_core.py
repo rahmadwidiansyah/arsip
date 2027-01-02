@@ -124,7 +124,9 @@ class SettingsSourceTests(unittest.TestCase):
         self.assertEqual(runtime["openai_api_key"], "")
 
     def test_defaults_and_coercion_for_sekre_and_numeric_fields(self) -> None:
-        self.assertEqual(DEFAULT_SETTINGS["sekre_uraian_disposisi_nomor"], "nomor_surat")
+        self.assertEqual(
+            DEFAULT_SETTINGS["sekre_uraian_disposisi_nomor"], "nomor_surat"
+        )
         self.assertEqual(DEFAULT_SETTINGS["sekre_no_berkas_terakhir"], "")
         self.assertEqual(DEFAULT_SETTINGS["theme"], "light")
         tmp = tempfile.TemporaryDirectory()
@@ -152,7 +154,9 @@ class SettingsSourceTests(unittest.TestCase):
         self.assertEqual(loaded["theme"], "light")
 
         path.write_text(
-            json.dumps({"sekre_uraian_disposisi_nomor": "nomor_agenda", "theme": "DARK"}),
+            json.dumps(
+                {"sekre_uraian_disposisi_nomor": "nomor_agenda", "theme": "DARK"}
+            ),
             encoding="utf-8",
         )
         reloaded = load_public_settings(path=path)
@@ -277,8 +281,14 @@ class SecretStoreTests(unittest.TestCase):
         root = Path(tmp.name)
         with (
             patch.dict(os.environ, {"OCR_ARSIP_DISABLE_KEYRING": "0"}, clear=False),
-            patch("keyring.set_password", side_effect=RuntimeError("backend tidak tersedia")),
-            patch("keyring.get_password", side_effect=RuntimeError("backend tidak tersedia")),
+            patch(
+                "keyring.set_password",
+                side_effect=RuntimeError("backend tidak tersedia"),
+            ),
+            patch(
+                "keyring.get_password",
+                side_effect=RuntimeError("backend tidak tersedia"),
+            ),
         ):
             store = SecretStore(
                 keyring_enabled=True,
@@ -419,7 +429,9 @@ class LegacyMigrationTests(unittest.TestCase):
 
         self.assertEqual(store.get(SECRET_LEGACY_GEMINI), "AIza-dari-settings")
         self.assertEqual(store.get(SECRET_LEGACY_OPENAI), "sk-dari-env")
-        self.assertEqual(store.get(account_secret_name(account_id)), "sk-legacy-account")
+        self.assertEqual(
+            store.get(account_secret_name(account_id)), "sk-legacy-account"
+        )
         self.assertEqual(store.get(SECRET_TELEGRAM_TOKEN), "123456789:ABCDEFGHIJKLMNOP")
 
         settings_after = json.loads(settings_path.read_text(encoding="utf-8"))
@@ -442,7 +454,9 @@ class LegacyMigrationTests(unittest.TestCase):
             self.assertEqual(account.api_key, "")
             self.assertEqual(
                 session.scalar(
-                    select(func.count(AiModel.id)).where(AiModel.account_id == account_id)
+                    select(func.count(AiModel.id)).where(
+                        AiModel.account_id == account_id
+                    )
                 ),
                 1,
             )
@@ -626,7 +640,9 @@ class OrphanJobAndPermanentDataTests(unittest.TestCase):
             self.assertEqual(done.status, "completed")
             self.assertEqual(done.progress, 100)
 
-        self.assertEqual(recover_orphaned_running_jobs(session_factory=session_factory), 0)
+        self.assertEqual(
+            recover_orphaned_running_jobs(session_factory=session_factory), 0
+        )
 
     def test_cleanup_jobs_removes_temp_jobs_but_keeps_permanent_data(self) -> None:
         session_factory, root = make_temp_session_factory(self)
@@ -838,7 +854,10 @@ class ReferenceAndBootstrapTests(unittest.TestCase):
     def test_bootstrap_continues_when_migration_fails(self) -> None:
         calls: list[str] = []
         master = MasterReferenceStatus(
-            exists=False, path=Path("/tmp/master.xlsx"), message="hilang", guidance="taruh file"
+            exists=False,
+            path=Path("/tmp/master.xlsx"),
+            message="hilang",
+            guidance="taruh file",
         )
 
         def failing_migrate() -> dict:
@@ -865,13 +884,16 @@ class ReferenceAndBootstrapTests(unittest.TestCase):
         import main as desktop_main
 
         self.assertTrue(callable(desktop_main.main))
-        self.assertIs(core_worker.recover_orphaned_running_jobs, recover_orphaned_running_jobs)
+        self.assertIs(
+            core_worker.recover_orphaned_running_jobs, recover_orphaned_running_jobs
+        )
         repo_root = Path(__file__).resolve().parent.parent
         self.assertIn(
             "freeze_support", (repo_root / "main.py").read_text(encoding="utf-8")
         )
         self.assertIn(
-            "freeze_support", (repo_root / "core" / "worker.py").read_text(encoding="utf-8")
+            "freeze_support",
+            (repo_root / "core" / "worker.py").read_text(encoding="utf-8"),
         )
         self.assertIn(
             "multiprocessing",
@@ -880,7 +902,9 @@ class ReferenceAndBootstrapTests(unittest.TestCase):
 
 
 class PlatformdirsRuntimeRootTests(unittest.TestCase):
-    def test_paths_uses_platformdirs_when_env_or_frozen_and_seeds_defaults(self) -> None:
+    def test_paths_uses_platformdirs_when_env_or_frozen_and_seeds_defaults(
+        self,
+    ) -> None:
         import core.paths as core_paths
         from core.paths import BASE_DIR, resolve_runtime_root, seed_bundled_defaults
 
@@ -889,13 +913,17 @@ class PlatformdirsRuntimeRootTests(unittest.TestCase):
         runtime_root = Path(tmp.name)
 
         # Branch frozen: tanpa env var, sys.frozen=1 mengarah ke platformdirs.
-        with patch.object(core_paths, "user_data_dir", return_value=str(runtime_root)), \
-             patch.object(sys, "frozen", True, create=True):
+        with (
+            patch.object(core_paths, "user_data_dir", return_value=str(runtime_root)),
+            patch.object(sys, "frozen", True, create=True),
+        ):
             self.assertEqual(resolve_runtime_root(), runtime_root)
 
         # Branch env: OCR_ARSIP_USE_PLATFORMDIRS=1 + seed defaults.
-        with patch.dict(os.environ, {"OCR_ARSIP_USE_PLATFORMDIRS": "1"}), \
-             patch.object(core_paths, "user_data_dir", return_value=str(runtime_root)):
+        with (
+            patch.dict(os.environ, {"OCR_ARSIP_USE_PLATFORMDIRS": "1"}),
+            patch.object(core_paths, "user_data_dir", return_value=str(runtime_root)),
+        ):
             self.assertEqual(resolve_runtime_root(), runtime_root)
             (runtime_root / "config").mkdir(parents=True, exist_ok=True)
             existing = runtime_root / "config" / "settings.json"
@@ -904,7 +932,9 @@ class PlatformdirsRuntimeRootTests(unittest.TestCase):
 
         # Skill di-seed dari bundle repo; file config yang sudah ada tak ditimpa.
         self.assertTrue((runtime_root / "skills" / "arsip_tvri_extractor.md").exists())
-        self.assertEqual(existing.read_text(encoding="utf-8"), '{"llm_provider": "keep"}')
+        self.assertEqual(
+            existing.read_text(encoding="utf-8"), '{"llm_provider": "keep"}'
+        )
         # Repo tidak tersentuh.
         self.assertTrue((BASE_DIR / "skills" / "arsip_tvri_extractor.md").exists())
 
@@ -917,14 +947,20 @@ class PlatformdirsRuntimeRootTests(unittest.TestCase):
         runtime_root = Path(tmp.name)
 
         try:
-            with patch("platformdirs.user_data_dir", return_value=str(runtime_root)), \
-                 patch.object(sys, "frozen", True, create=True):
+            with (
+                patch("platformdirs.user_data_dir", return_value=str(runtime_root)),
+                patch.object(sys, "frozen", True, create=True),
+            ):
                 reloaded = importlib.reload(core_paths)
 
             self.assertEqual(reloaded.RUNTIME_ROOT, runtime_root)
             self.assertEqual(reloaded.DATA_DIR, runtime_root / "data")
-            self.assertEqual(reloaded.DATABASE_PATH, runtime_root / "data" / "ocr_arsip.db")
-            self.assertEqual(reloaded.SETTINGS_FILE, runtime_root / "config" / "settings.json")
+            self.assertEqual(
+                reloaded.DATABASE_PATH, runtime_root / "data" / "ocr_arsip.db"
+            )
+            self.assertEqual(
+                reloaded.SETTINGS_FILE, runtime_root / "config" / "settings.json"
+            )
             self.assertNotIn(reloaded.BASE_DIR, reloaded.DATA_DIR.parents)
             self.assertNotIn(reloaded.BASE_DIR, reloaded.CONFIG_DIR.parents)
         finally:
@@ -937,12 +973,16 @@ class PlatformdirsRuntimeRootTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         temp_root = Path(tmp.name)
-        temp_engine = create_engine(f"sqlite:///{temp_root / 'ocr_arsip.db'}", future=True)
+        temp_engine = create_engine(
+            f"sqlite:///{temp_root / 'ocr_arsip.db'}", future=True
+        )
         self.addCleanup(temp_engine.dispose)
 
-        with patch.object(core_db, "engine", temp_engine), \
-             patch("platformdirs.user_data_dir", return_value=str(temp_root)), \
-             self.assertNoLogs("ocr-arsip", level="ERROR"):
+        with (
+            patch.object(core_db, "engine", temp_engine),
+            patch("platformdirs.user_data_dir", return_value=str(temp_root)),
+            self.assertNoLogs("ocr-arsip", level="ERROR"),
+        ):
             core_db.init_db()
 
         self.assertEqual(get_schema_version(temp_engine), SCHEMA_VERSION)
@@ -974,8 +1014,10 @@ class PlatformdirsRuntimeRootTests(unittest.TestCase):
         conn.commit()
         conn.close()
 
-        with patch.dict(os.environ, {"OCR_ARSIP_USE_PLATFORMDIRS": "1"}), \
-             patch.object(core_paths, "user_data_dir", return_value=str(runtime_root)):
+        with (
+            patch.dict(os.environ, {"OCR_ARSIP_USE_PLATFORMDIRS": "1"}),
+            patch.object(core_paths, "user_data_dir", return_value=str(runtime_root)),
+        ):
             archive = create_backup_archive()
             self.assertTrue(archive.exists())
             with zipfile.ZipFile(archive) as zf:
